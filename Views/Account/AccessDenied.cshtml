@@ -1,0 +1,16 @@
+@{
+    ViewData["Title"] = "Yetkisiz Erişim";
+}
+<div class="card border-danger">
+    <div class="card-body p-4 text-center">
+        <span class="badge bg-danger mb-2 px-3 py-2">403 - YETKİ KISITLAMASI</span>
+        <h4 class="fw-bold mt-2">Bu İşlem İçin Yetkiniz Bulunmuyor</h4>
+        <p class="text-muted mb-3">
+            Mevcut oturum profiliniz (<strong>@User.Identity?.Name</strong> - @User.FindFirst("RoleTitle")?.Value) bu modül veya onay aksiyonu için yetkilendirilmemiştir.
+        </p>
+        <div class="d-flex justify-content-center gap-2">
+            <a asp-controller="Home" asp-action="Index" class="btn btn-primary btn-sm">Dashboard / OEE Paneline Dön</a>
+            <a asp-controller="Account" asp-action="Login" class="btn btn-outline-secondary btn-sm">Farklı Rol ile Giriş Yap</a>
+        </div>
+    </div>
+</div>

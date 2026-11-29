@@ -1,0 +1,221 @@
+@model List<FabrikaVerimlilik.Models.Entities.ShiftClosureRecord>
+@{
+    ViewData["Title"] = "Vardiya Kapanış, OEE Kilidi & Revizyon Kontrolü";
+    string currentLine = ViewBag.Line ?? "Tümü";
+    string currentLock = ViewBag.LockState ?? "Tümü";
+    string currentSearch = (string)(ViewBag.Search ?? "");
+    var lines = ViewBag.Lines as List<string> ?? new List<string> { "HAT-01", "HAT-02", "HAT-03" };
+}
+
+<style>
+    @@media print {
+        .sidebar, .topbar, .btn, form, .alert { display: none !important; }
+        .content-wrap { margin: 0 !important; padding: 0 !important; }
+        .card { border: 1px solid #000 !important; box-shadow: none !important; }
+        .print-sign-box { display: block !important; }
+    }
+    .print-sign-box { display: none; }
+</style>
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Vardiya Sonu Kapanış Al &amp; OEE Kaydını Kilitle</div>
+    <div class="card-body">
+        <form method="post" action="/Portal/CloseShift" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Vardiya Kodu</label>
+                <input type="text" name="shiftCode" class="form-control form-control-sm" placeholder="VRD-2811-01" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Vardiya Adı</label>
+                <input type="text" name="shiftName" class="form-control form-control-sm" value="1. Vardiya (08:00-16:00)" />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Hat</label>
+                <select name="lineCode" class="form-select form-select-sm">
+                    @foreach (var ln in lines) { <option value="@ln">@ln</option> }
+                </select>
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Hedef</label>
+                <input type="number" name="plannedUnits" class="form-control form-control-sm" value="480" min="1" />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Üretim</label>
+                <input type="number" name="producedUnits" class="form-control form-control-sm" value="440" min="0" />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Fire</label>
+                <input type="number" name="scrapUnits" class="form-control form-control-sm" value="6" min="0" />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Duruş(dk)</label>
+                <input type="number" name="downtimeMinutes" class="form-control form-control-sm" value="20" min="0" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Teslim / Kapanış Notu</label>
+                <input type="text" name="notes" class="form-control form-control-sm" placeholder="Hat durumu ve devir notu..." />
+            </div>
+            <div class="col-md-1 d-grid">
+                <button type="submit" class="btn btn-primary btn-sm">Kilitle</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" action="/Portal/ShiftClosures" class="row g-2 align-items-center">
+            <div class="col-md-4">
+                <input type="text" name="search" value="@currentSearch" class="form-control form-control-sm" placeholder="Vardiya kodu, adı, onaylayan veya not ara..." />
+            </div>
+            <div class="col-md-2">
+                <select name="line" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentLine == "Tümü")">Tüm Hatlar</option>
+                    @foreach (var ln in lines) { <option value="@ln" selected="@(currentLine == ln)">@ln</option> }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="lockState" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentLock == "Tümü")">Tüm Kilitler</option>
+                    <option value="Kilitli" selected="@(currentLock == "Kilitli")">Kilitli</option>
+                    <option value="Açık" selected="@(currentLock == "Açık")">Açık</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-1 flex-wrap">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a href="/Portal/ShiftClosures" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+                <a href="/Portal/ExportShiftClosuresCsv?search=@Uri.EscapeDataString(currentSearch)&line=@Uri.EscapeDataString(currentLine)&lockState=@Uri.EscapeDataString(currentLock)" class="btn btn-outline-success btn-sm">CSV İndir</a>
+                <button type="button" onclick="window.print()" class="btn btn-outline-dark btn-sm">Devir Föyü Yazdır</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Kod</th>
+                    <th>Vardiya &amp; Zaman</th>
+                    <th>Hat</th>
+                    <th>Üretim / Hedef</th>
+                    <th>Fire</th>
+                    <th>Duruş</th>
+                    <th>OEE</th>
+                    <th>Onaylayan</th>
+                    <th>Kilit</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="10" class="text-center text-muted py-4">Seçili kriterlere uygun vardiya kapanış kaydı bulunamadı.</td></tr>
+                }
+                @foreach (var item in Model)
+                {
+                    var oeeColor = item.OeeScore >= 80 ? "bg-success" : (item.OeeScore >= 65 ? "bg-warning text-dark" : "bg-danger");
+                    <tr>
+                        <td class="fw-semibold">@item.ShiftCode</td>
+                        <td>
+                            <div class="fw-semibold">@item.ShiftName</div>
+                            <div class="text-muted small">@item.ClosedAt.ToString("dd.MM.yyyy HH:mm") • @item.Notes</div>
+                        </td>
+                        <td><span class="badge bg-light text-dark border">@item.LineCode</span></td>
+                        <td>@item.ProducedUnits / @item.PlannedUnits</td>
+                        <td>@item.ScrapUnits ad</td>
+                        <td>@item.DowntimeMinutes dk</td>
+                        <td><span class="badge @oeeColor">%@item.OeeScore.ToString("0.0")</span></td>
+                        <td class="small">@item.ClosedBy</td>
+                        <td>
+                            @if (item.IsLocked) { <span class="badge bg-dark">Kilitli</span> }
+                            else { <span class="badge bg-warning text-dark">Açık</span> }
+                        </td>
+                        <td class="text-end">
+                            <form method="post" action="/Portal/ToggleShiftLock" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsLocked ? "Kilidi Aç" : "Kilitle")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card mt-3 print-sign-box">
+    <div class="card-body">
+        <div class="fw-bold mb-3">Vardiya Devir &amp; Teslim Onay Tutanağı</div>
+        <div class="row small text-muted">
+            <div class="col-4">Devreden Vardiya Sorumlusu: _______________________</div>
+            <div class="col-4">Devralan Vardiya Mühendisi: _______________________</div>
+            <div class="col-4">Fabrika / Üretim Onayı: _______________________</div>
+        </div>
+    </div>
+</div>
+
+
+
+
+<!-- FV_CLOSESHIFT_4S_START -->
+<script>
+(function () {
+    var STORAGE_KEY = "fv_closeshift_lock_until";
+    var DURATION_MS = 4000;
+
+    function applyLockState() {
+        var form = document.querySelector('form[action="/Portal/CloseShift"]');
+        if (!form) return;
+        var btn = form.querySelector('button[type="submit"]');
+        if (!btn) return;
+
+        if (!btn.dataset.origText) {
+            btn.dataset.origText = btn.textContent.trim();
+        }
+
+        var until = parseInt(sessionStorage.getItem(STORAGE_KEY) || "0", 10);
+        var remaining = until - Date.now();
+
+        if (remaining > 0) {
+            btn.textContent = "İşleniyor...";
+            btn.disabled = true;
+            btn.classList.add("disabled");
+            setTimeout(applyLockState, remaining + 20);
+        } else {
+            sessionStorage.removeItem(STORAGE_KEY);
+            btn.disabled = false;
+            btn.classList.remove("disabled");
+            btn.textContent = btn.dataset.origText;
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", applyLockState);
+    window.addEventListener("pageshow", applyLockState);
+    applyLockState();
+
+    document.addEventListener("submit", function (e) {
+        var form = e.target;
+        if (!form || form.getAttribute("action") !== "/Portal/CloseShift") return;
+
+        var until = parseInt(sessionStorage.getItem(STORAGE_KEY) || "0", 10);
+        if (until > Date.now()) {
+            e.preventDefault();
+            return;
+        }
+
+        sessionStorage.setItem(STORAGE_KEY, String(Date.now() + DURATION_MS));
+        var btn = form.querySelector('button[type="submit"]');
+        if (btn) {
+            if (!btn.dataset.origText) btn.dataset.origText = btn.textContent.trim();
+            btn.textContent = "İşleniyor...";
+            btn.disabled = true;
+            btn.classList.add("disabled");
+        }
+    }, true);
+})();
+</script>
+<!-- FV_CLOSESHIFT_4S_END -->

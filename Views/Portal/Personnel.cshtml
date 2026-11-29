@@ -1,0 +1,109 @@
+@model List<FabrikaVerimlilik.Models.Entities.EmployeeRecord>
+@{
+    ViewData["Title"] = "Personel Listesi";
+    string currentStatus = ViewBag.Status ?? "Tümü";
+    string currentTeam = ViewBag.Team ?? "Tümü";
+    string currentRole = ViewBag.Role ?? "Tümü";
+    var teamList = ViewBag.Teams as List<string> ?? new List<string> { "A Ekibi", "B Ekibi", "Vardiya Liderleri" };
+    var roleList = ViewBag.Roles as List<string> ?? new List<string> { "Operatör", "Vardiya Mühendisi", "Üretim Şefi", "Bakım Teknisyeni", "Kalite Kontrol Uzmanı" };
+}
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Personel Ekle</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddPersonnel" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2"><label class="form-label small mb-1">Sicil</label><input type="text" name="code" class="form-control form-control-sm" placeholder="OP-110" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Ad Soyad</label><input type="text" name="fullName" class="form-control form-control-sm" placeholder="Ad Soyad" required /></div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Meslek / Görev</label>
+                <input type="text" name="role" list="meslekSecenekleri" class="form-control form-control-sm" value="Operatör" />
+                <datalist id="meslekSecenekleri">
+                    @foreach (var r in roleList)
+                    {
+                        <option value="@r"></option>
+                    }
+                </datalist>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Ekip</label>
+                <input type="text" name="teamName" list="ekipSecenekleri" class="form-control form-control-sm" value="A Ekibi" />
+                <datalist id="ekipSecenekleri">
+                    @foreach (var ek in teamList)
+                    {
+                        <option value="@ek"></option>
+                    }
+                </datalist>
+            </div>
+            <div class="col-md-2"><label class="form-label small mb-1">Şube</label><input type="text" name="branch" class="form-control form-control-sm" value="Merkez Fabrika" /></div>
+            <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Ekle</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="Personnel" class="row g-2 align-items-center">
+            <div class="col-md-3">
+                <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Ad soyad, sicil veya şube ara..." />
+            </div>
+            <div class="col-md-3">
+                <select name="role" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentRole == "Tümü")">Tüm Meslek / Görevler</option>
+                    @foreach (var r in roleList)
+                    {
+                        <option value="@r" selected="@(currentRole == r)">@r</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="team" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentTeam == "Tümü")">Tüm Ekipler</option>
+                    @foreach (var ek in teamList)
+                    {
+                        <option value="@ek" selected="@(currentTeam == ek)">@ek</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
+                    <option value="Aktif" selected="@(currentStatus == "Aktif")">Aktif</option>
+                    <option value="Pasif" selected="@(currentStatus == "Pasif")">Pasif</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm w-100">Filtrele</button>
+                <a href="/Portal/Personnel" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Sicil</th><th>Ad Soyad</th><th>Meslek / Görev</th><th>Ekip</th><th>Şube</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">Seçili meslek, ekip veya duruma uygun personel bulunamadı.</td></tr>
+                }
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td>
+                        <td>@item.FullName</td>
+                        <td>@item.Role</td>
+                        <td>@item.TeamName</td>
+                        <td>@item.Branch</td>
+                        <td><span class="badge @(item.IsActive ? "bg-success" : "bg-secondary")">@(item.IsActive ? "Aktif" : "Pasif")</span></td>
+                        <td class="text-end">
+                            <form method="post" asp-action="TogglePersonnel" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsActive ? "Pasife Al" : "Aktif Yap")</button></form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,384 @@
+@using FabrikaVerimlilik.Controllers
+@using FabrikaVerimlilik.Models.Entities
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Dashboard / Canlı OEE Kontrol Merkezi";
+    double oee = ViewBag.OeeScore ?? 0.0;
+    double avail = ViewBag.Availability ?? 0.0;
+    double perf = ViewBag.Performance ?? 0.0;
+    double qual = ViewBag.Quality ?? 0.0;
+    int downtimeMin = ViewBag.DowntimeMinutes ?? 0;
+    int scrapUnits = ViewBag.ScrapUnits ?? 0;
+    var lines = ViewBag.LineMetrics as List<LineOeeItem> ?? new List<LineOeeItem>();
+    var recentLogs = ViewBag.RecentLogs as List<AuditLogRecord> ?? new List<AuditLogRecord>();
+
+    var oeeBadge = oee >= 80 ? "bg-success" : (oee >= 65 ? "bg-warning text-dark" : "bg-danger");
+    var labelsJson = JsonSerializer.Serialize(lines.Select(x => x.LineCode));
+    var oeeSeriesJson = JsonSerializer.Serialize(lines.Select(x => x.OeeScore));
+    var downSeriesJson = JsonSerializer.Serialize(lines.Select(x => x.DowntimeMinutes));
+}
+
+@{
+    var opAlerts = ViewBag.OperationalAlerts as List<(string Severity, string Title, string Detail, string ActionUrl, string ActionText)>
+                   ?? new List<(string Severity, string Title, string Detail, string ActionUrl, string ActionText)>();
+}
+<div class="card mb-3 border-0 shadow-sm">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+        <span class="fw-semibold small text-uppercase text-muted">Operasyonel Uyarı &amp; Karar Destek Motoru</span>
+        <span class="badge bg-dark">@opAlerts.Count Aktif Kural</span>
+    </div>
+    <div class="card-body py-2">
+        @if (!opAlerts.Any())
+        {
+            <div class="text-success small py-1">Tüm hatlar ve vardiya göstergeleri normal sınırlar içinde.</div>
+        }
+        else
+        {
+            <div class="row g-2">
+                @foreach (var al in opAlerts)
+                {
+                    <div class="col-md-6">
+                        <div class="alert alert-@al.Severity mb-0 py-2 px-3 d-flex justify-content-between align-items-center gap-2">
+                            <div class="small">
+                                <div class="fw-bold">@al.Title</div>
+                                <div>@al.Detail</div>
+                            </div>
+                            <a href="@al.ActionUrl" class="btn btn-sm btn-light border text-nowrap">@al.ActionText</a>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+<div class="alert alert-light border d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 py-2 px-3 small">
+    <div>
+        <span class="fw-bold text-dark">Saha Güvenilirlik Göstergeleri:</span>
+        <span class="ms-2">MTBF (Arızalar Arası Süre): <strong>@(ViewBag.MtbfMinutes ?? 0) dk</strong></span>
+        <span class="ms-3">MTTR (Ort. Müdahale Süresi): <strong>@(ViewBag.MttrMinutes ?? 0) dk</strong></span>
+        <span class="ms-3">Kilitli Vardiya Kapanışı: <strong>@(ViewBag.ClosedShiftsCount ?? 0)</strong></span>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/Portal/ShiftClosures" class="btn btn-dark btn-sm">Vardiya Kapanış & Kilit</a>
+        <a href="/Portal/AuditLogs" class="btn btn-outline-secondary btn-sm">Denetim İzi</a>
+    </div>
+</div>
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="text-muted small fw-semibold">NET OEE SKORU</span>
+                    <span class="badge @oeeBadge">Hedef %80+</span>
+                </div>
+                <div class="fs-2 fw-bold text-dark">%@oee.ToString("0.0")</div>
+                <div class="small text-muted mt-1">Kullanılabilirlik × Performans × Kalite</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold mb-1">KULLANILABİLİRLİK</div>
+                <div class="fs-2 fw-bold text-primary">%@avail.ToString("0.0")</div>
+                <div class="small text-muted mt-1">Toplam Duruş: <strong>@downtimeMin dk</strong> / 480 dk vardiya</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold mb-1">PERFORMANS</div>
+                <div class="fs-2 fw-bold text-info">%@perf.ToString("0.0")</div>
+                <div class="small text-muted mt-1">Aktif Personel: <strong>@ViewBag.ActivePersonnel / @ViewBag.TotalPersonnel</strong></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <div class="text-muted small fw-semibold mb-1">KALİTE ORANI</div>
+                <div class="fs-2 fw-bold text-success">%@qual.ToString("0.0")</div>
+                <div class="small text-muted mt-1">Toplam Fire: <strong>@scrapUnits adet</strong></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <a asp-controller="Portal" asp-action="Attendance" class="text-decoration-none">
+            <div class="card h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-muted">Zamanında / Sapma Giriş</div>
+                        <div class="fw-bold fs-5 text-dark">@ViewBag.OnTimeCount Zamanında • <span class="text-danger">@ViewBag.LateCount Sapma</span></div>
+                    </div>
+                    <span class="badge bg-light text-dark border">PDKS</span>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <a asp-controller="Portal" asp-action="Tasks" class="text-decoration-none">
+            <div class="card h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-muted">Açık Saha Görevleri</div>
+                        <div class="fw-bold fs-5 text-dark">@ViewBag.OpenTasks Görev Açık</div>
+                    </div>
+                    <span class="badge bg-primary">Aksiyon</span>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <a asp-controller="Portal" asp-action="LeaveRequests" class="text-decoration-none">
+            <div class="card h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-muted">Onay Bekleyen İzinler</div>
+                        <div class="fw-bold fs-5 text-dark">@ViewBag.PendingLeaves Talep</div>
+                    </div>
+                    <span class="badge bg-warning text-dark">İK Onay</span>
+                </div>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <a asp-controller="Portal" asp-action="Payroll" class="text-decoration-none">
+            <div class="card h-100">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-muted">Bekleyen Bordro / Prim</div>
+                        <div class="fw-bold fs-5 text-dark">@ViewBag.PendingPayrolls Kişi</div>
+                    </div>
+                    <span class="badge bg-dark">Bordro</span>
+                </div>
+            </div>
+        </a>
+    </div>
+</div>
+
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+                <span>Üretim Hatları OEE & Duruş Analizi</span>
+                <a asp-controller="Portal" asp-action="DowntimeAnalysis" class="btn btn-outline-primary btn-sm">Duruş & Fire Kayıtları</a>
+            </div>
+            <div class="card-body">
+                <canvas id="oeeLineChart" height="120"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold">Hat Bazlı OEE Detay Tablosu</div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0 align-middle small">
+                    <thead>
+                        <tr>
+                            <th>Hat</th>
+                            <th>Duruş</th>
+                            <th>Fire</th>
+                            <th>Kull.</th>
+                            <th>Kalite</th>
+                            <th class="text-end">OEE</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in lines)
+                        {
+                            var rowBadge = item.OeeScore >= 80 ? "bg-success" : (item.OeeScore >= 65 ? "bg-warning text-dark" : "bg-danger");
+                            <tr>
+                                <td class="fw-semibold">@item.LineCode</td>
+                                <td>@item.DowntimeMinutes dk</td>
+                                <td>@item.ScrapUnits ad</td>
+                                <td>%@item.Availability</td>
+                                <td>%@item.Quality</td>
+                                <td class="text-end"><span class="badge @rowBadge">%@item.OeeScore</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+        <span>Son Sistem & Denetim Hareketleri (Audit Trail)</span>
+        <a asp-controller="Portal" asp-action="AuditLogs" class="btn btn-outline-secondary btn-sm">Tüm Logları Gör</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle small">
+            <thead>
+                <tr><th>Saat</th><th>Kullanıcı</th><th>Rol</th><th>Modül</th><th>İşlem</th><th>Detay</th></tr>
+            </thead>
+            <tbody>
+                @if (!recentLogs.Any())
+                {
+                    <tr><td colspan="6" class="text-center text-muted py-3">Henüz denetim kaydı bulunmuyor.</td></tr>
+                }
+                @foreach (var log in recentLogs)
+                {
+                    <tr>
+                        <td class="text-muted">@log.CreatedAt.ToString("HH:mm:ss")</td>
+                        <td class="fw-semibold">@log.UserName</td>
+                        <td><span class="badge bg-light text-dark border">@log.Role</span></td>
+                        <td>@log.Module</td>
+                        <td><span class="badge bg-primary">@log.Action</span></td>
+                        <td>@log.Detail</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    (function () {
+        const ctx = document.getElementById('oeeLineChart');
+        if (!ctx) return;
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: @Html.Raw(labelsJson),
+                datasets: [
+                    {
+                        label: 'OEE Skoru (%)',
+                        data: @Html.Raw(oeeSeriesJson),
+                        backgroundColor: 'rgba(37, 99, 235, 0.85)',
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Duruş Süresi (dk)',
+                        data: @Html.Raw(downSeriesJson),
+                        backgroundColor: 'rgba(239, 68, 68, 0.75)',
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+    })();
+</script>
+<div class="row g-3 mt-1">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-white fw-semibold">YBS Hat Kapasite &amp; OEE Kayıp Simülatörü</div>
+            <div class="card-body">
+                <div class="row g-2 mb-3">
+                    <div class="col-sm-4">
+                        <label class="form-label small mb-1">Hedef Hat</label>
+                        <select id="simLineSelect" class="form-select form-select-sm">
+                            <option value="HAT-01|480" selected>HAT-01 (480 dk vardiya)</option>
+                            <option value="HAT-02|480">HAT-02 (480 dk vardiya)</option>
+                            <option value="HAT-03|480">HAT-03 (480 dk vardiya)</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label small mb-1">Duruş Azaltma (dk)</label>
+                        <input type="number" id="simDowntimeGain" class="form-control form-control-sm" value="25" min="0" max="240" />
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label small mb-1">Fire Azaltma (adet)</label>
+                        <input type="number" id="simScrapGain" class="form-control form-control-sm" value="10" min="0" max="500" />
+                    </div>
+                </div>
+                <div class="p-3 bg-light rounded border">
+                    <div class="small text-muted mb-1" id="simLineLabel">HAT-01 • Simüle Edilen Vardiya İyileşmesi</div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <div>
+                            <div class="fw-bold text-success" id="simAvailGain">+%5,2 Kullanılabilirlik Kazancı</div>
+                            <div class="small" id="simCapacityGain">Tahmini Kazanılan Kapasite: ~35 adet / vardiya</div>
+                        </div>
+                        <span class="badge bg-primary" id="simScoreBadge">Öncelik: Yüksek</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span class="fw-semibold">Öncelikli Aksiyon Sıralaması (Etki × Aciliyet)</span>
+                <a href="/Portal/DowntimeAnalysis" class="btn btn-outline-dark btn-sm">Tüm Kayıtlar</a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Kod</th>
+                            <th>Hat</th>
+                            <th>Kayıp / Neden</th>
+                            <th>Durum</th>
+                            <th class="text-end">Skor</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (ViewBag.PriorityActions != null)
+                        {
+                            foreach (dynamic p in ViewBag.PriorityActions)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@p.Code</td>
+                                    <td>@p.LineCode</td>
+                                    <td class="small">@p.Title (@p.ImpactMinutesOrQty)</td>
+                                    <td class="small">@p.Status</td>
+                                    <td class="text-end"><span class="badge bg-dark">@p.Score</span></td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const lineSel = document.getElementById("simLineSelect");
+    const dtEl = document.getElementById("simDowntimeGain");
+    const scEl = document.getElementById("simScrapGain");
+    const lineLabelEl = document.getElementById("simLineLabel");
+    const availEl = document.getElementById("simAvailGain");
+    const capEl = document.getElementById("simCapacityGain");
+    const badgeEl = document.getElementById("simScoreBadge");
+
+    function recalcSim() {
+        const raw = lineSel?.value || "HAT-01|480";
+        const parts = raw.split("|");
+        const lineCode = parts[0] || "HAT-01";
+        const shiftMin = parseFloat(parts[1] || "480") || 480;
+        const dtGain = Math.max(0, parseFloat(dtEl?.value || "0") || 0);
+        const scGain = Math.max(0, parseFloat(scEl?.value || "0") || 0);
+        const availPct = ((dtGain / shiftMin) * 100).toFixed(1).replace(".", ",");
+        const estUnits = Math.round(dtGain * 1.0 + scGain * 1.0);
+
+        if (lineLabelEl) lineLabelEl.textContent = `${lineCode} • Simüle Edilen Vardiya İyileşmesi (${shiftMin} dk)`;
+        if (availEl) availEl.textContent = `+%${availPct} Kullanılabilirlik Kazancı`;
+        if (capEl) capEl.textContent = `Tahmini Kazanılan Kapasite: ~${estUnits} adet / vardiya (Duruş + Fire kazanımı)`;
+        if (badgeEl) {
+            badgeEl.textContent = estUnits >= 25 ? "Öncelik: Yüksek" : (estUnits >= 10 ? "Öncelik: Orta" : "Öncelik: Düşük");
+        }
+    }
+
+    dtEl?.addEventListener("input", recalcSim);
+    scEl?.addEventListener("input", recalcSim);
+    lineSel?.addEventListener("change", recalcSim);
+    recalcSim();
+})();
+</script>

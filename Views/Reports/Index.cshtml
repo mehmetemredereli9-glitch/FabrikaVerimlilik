@@ -1,0 +1,120 @@
+﻿@using FabrikaVerimlilik.Models.Entities
+@model List<ShiftRun>
+@{
+    ViewData["Title"] = "Üretim & OEE Raporları";
+    var lines = ViewBag.ProductionLines as List<ProductionLine> ?? new();
+    var shifts = ViewBag.Shifts as List<Shift> ?? new();
+    int? selectedLineId = ViewBag.SelectedLineId;
+    int? selectedShiftId = ViewBag.SelectedShiftId;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="mb-0">Üretim &amp; Vardiya Raporlama</h3>
+        <small class="text-muted">Tarih, hat ve vardiya bazlı filtreleme ve Excel (CSV) dışa aktarma</small>
+    </div>
+    <a class="btn btn-success btn-sm"
+       asp-action="ExportCsv"
+       asp-route-startDate="@ViewBag.StartDate"
+       asp-route-endDate="@ViewBag.EndDate"
+       asp-route-productionLineId="@selectedLineId"
+       asp-route-shiftId="@selectedShiftId">
+        Excel (CSV) İndir
+    </a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Başlangıç Tarihi</label>
+                <input type="date" name="startDate" value="@ViewBag.StartDate" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Bitiş Tarihi</label>
+                <input type="date" name="endDate" value="@ViewBag.EndDate" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Hat</label>
+                <select name="productionLineId" class="form-select form-select-sm">
+                    <option value="">Tümü</option>
+                    @foreach (var l in lines)
+                    {
+                        <option value="@l.Id" selected="@(selectedLineId == l.Id)">@l.Code - @l.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Vardiya</label>
+                <select name="shiftId" class="form-select form-select-sm">
+                    <option value="">Tümü</option>
+                    @foreach (var s in shifts)
+                    {
+                        <option value="@s.Id" selected="@(selectedShiftId == s.Id)">@s.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm w-100">Filtrele</button>
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>#</th>
+                    <th>Tarih</th>
+                    <th>Vardiya</th>
+                    <th>Hat</th>
+                    <th>Ürün</th>
+                    <th>Hedef</th>
+                    <th>Üretilen</th>
+                    <th>Fire</th>
+                    <th>Duruş</th>
+                    <th>Durum</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="11" class="text-center text-muted py-3">Filtreye uygun vardiya kaydı bulunamadı.</td></tr>
+                }
+                @foreach (var r in Model)
+                {
+                    var totalScrap = r.ScrapLogs.Any() ? r.ScrapLogs.Sum(s => s.Quantity) : r.ScrapQuantity;
+                    var totalDowntime = r.DowntimeLogs.Sum(d => d.DurationMinutes);
+                    <tr>
+                        <td>#@r.Id</td>
+                        <td>@r.RunDate.ToString("dd.MM.yyyy")</td>
+                        <td>@r.Shift?.Name</td>
+                        <td>@r.ProductionLine?.Code</td>
+                        <td>@r.Product?.Code</td>
+                        <td>@r.TargetQuantity</td>
+                        <td>@r.ProducedQuantity</td>
+                        <td>@totalScrap</td>
+                        <td>@totalDowntime dk</td>
+                        <td>
+                            @if (r.IsClosed)
+                            {
+                                <span class="badge bg-secondary">Kapalı</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success">Aktif</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <a class="btn btn-outline-dark btn-sm" asp-controller="Home" asp-action="Index" asp-route-shiftRunId="@r.Id">Panele Git</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

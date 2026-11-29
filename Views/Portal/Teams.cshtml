@@ -1,0 +1,71 @@
+@model List<FabrikaVerimlilik.Models.Entities.ShiftTeam>
+@{
+    ViewData["Title"] = "Operatör & Mühendis Ekipleri";
+    string currentLine = ViewBag.Line ?? "Tümü";
+    var lines = ViewBag.Lines as List<string> ?? new List<string> { "HAT-01", "HAT-02", "HAT-03", "Tüm Hatlar" };
+}
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Vardiya Ekibi Oluştur</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddTeam" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2"><label class="form-label small mb-1">Ekip Kodu</label><input type="text" name="code" class="form-control form-control-sm" placeholder="EKP-C" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Ekip Adı</label><input type="text" name="name" class="form-control form-control-sm" placeholder="Örn: C Ekibi (Gece)" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Ekip Lideri</label><input type="text" name="leader" class="form-control form-control-sm" value="Mehmet Kaya" /></div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Sorumlu Hat</label>
+                <input type="text" name="lineAssigned" list="hatSecenekleri" class="form-control form-control-sm" value="HAT-01" />
+                <datalist id="hatSecenekleri">
+                    @foreach (var ln in lines)
+                    {
+                        <option value="@ln"></option>
+                    }
+                </datalist>
+            </div>
+            <div class="col-md-1"><label class="form-label small mb-1">Kişi</label><input type="number" name="memberCount" class="form-control form-control-sm" value="10" /></div>
+            <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Ekle</button></div>
+        </form>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="Teams" class="row g-2 align-items-center">
+            <div class="col-md-5"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Ekip kodu, adı veya lider ara..." /></div>
+            <div class="col-md-3">
+                <select name="line" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentLine == "Tümü")">Tüm Hatlar (Genel)</option>
+                    @foreach (var ln in lines)
+                    {
+                        <option value="@ln" selected="@(currentLine == ln)">@ln</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a href="/Portal/Teams" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Kod</th><th>Ekip Adı</th><th>Ekip Lideri</th><th>Sorumlu Hat</th><th>Personel Sayısı</th><th>Durum</th></tr></thead>
+            <tbody>
+                @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun ekip bulunamadı.</td></tr> }
+                @foreach (var item in Model)
+                {
+                    var lineBadge = item.LineAssigned == "Tüm Hatlar" ? "bg-info text-dark" : "bg-light text-dark border";
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td>
+                        <td>@item.Name</td>
+                        <td>@item.Leader</td>
+                        <td><span class="badge @lineBadge">@item.LineAssigned</span></td>
+                        <td>@item.MemberCount kişi</td>
+                        <td><span class="badge bg-success">Aktif</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,49 @@
+@model List<FabrikaVerimlilik.Models.Entities.PayrollSummary>
+@{
+    ViewData["Title"] = "Vardiya Puantaj Cetveli";
+    string currentStatus = ViewBag.Status ?? "Tümü";
+    string currentTeam = ViewBag.Team ?? "Tümü";
+    var teams = ViewBag.Teams as List<string> ?? new List<string> { "A Ekibi", "B Ekibi", "Vardiya Liderleri" };
+}
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="Timesheet" class="row g-2 align-items-center">
+            <div class="col-md-4"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Personel veya sicil ara..." /></div>
+            <div class="col-md-3">
+                <select name="team" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentTeam == "Tümü")">Tüm Ekipler</option>
+                    @foreach (var t in teams) { <option value="@t" selected="@(currentTeam == t)">@t</option> }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
+                    <option value="Onaylandı" selected="@(currentStatus == "Onaylandı")">Onaylandı</option>
+                    <option value="Bekliyor" selected="@(currentStatus == "Bekliyor")">Bekliyor</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm w-100">Filtrele</button>
+                <a href="/Portal/Timesheet" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Sicil</th><th>Personel</th><th>Ekip</th><th>Çalışılan Gün</th><th>Normal Saat</th><th>Fazla Mesai</th><th>Durum</th></tr></thead>
+            <tbody>
+                @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted py-4">Kayıt bulunamadı.</td></tr> }
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td><td>@item.EmployeeName</td><td>@item.TeamName</td><td>@item.WorkedDays gün</td><td>@item.RegularHours saat</td>
+                        <td class="text-primary fw-semibold">+@item.OvertimeHours saat</td>
+                        <td><span class="badge @(item.Status == "Onaylandı" ? "bg-success" : "bg-warning text-dark")">@item.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

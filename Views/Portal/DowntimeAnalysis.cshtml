@@ -1,0 +1,231 @@
+@model List<FabrikaVerimlilik.Models.Entities.OperationTaskRecord>
+@{
+    ViewData["Title"] = "Duruş & Fire / Pareto Analizi";
+    string currentSearch = (string)(ViewBag.Search ?? "");
+    string currentCategory = (string)(ViewBag.Category ?? "Tümü");
+    string currentLine = (string)(ViewBag.Line ?? "Tümü");
+    string currentStatus = (string)(ViewBag.Status ?? "Tümü");
+    var lines = ViewBag.Lines as List<string> ?? new List<string> { "HAT-01", "HAT-02", "HAT-03" };
+    var categories = ViewBag.Categories as List<string> ?? new List<string> { "Duruş", "Fire" };
+    var statuses = ViewBag.Statuses as List<string> ?? new List<string> { "Açık", "İnceleniyor", "Kapandı" };
+}
+
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
+        @TempData["ErrorMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (TempData["SuccessMessage"] != null)
+{
+    <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
+        @TempData["SuccessMessage"]
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Duruş / Fire Kaydı Ekle</div>
+    <div class="card-body">
+        <form method="post" action="/Portal/AddDowntimeRecord" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Kod</label>
+                <input type="text" name="code" class="form-control form-control-sm" placeholder="DUR-03" required />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Kayıp Türü</label>
+                <select name="category" class="form-select form-select-sm">
+                    @foreach (var cat in categories)
+                    {
+                        <option value="@cat">@cat</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Kayıp Nedeni</label>
+                <input type="text" name="title" class="form-control form-control-sm" placeholder="Neden açıklaması" required />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Hat</label>
+                <select name="lineCode" class="form-select form-select-sm">
+                    @foreach (var ln in lines)
+                    {
+                        <option value="@ln">@ln</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Dk/Adet</label>
+                <input type="number" name="impactMinutesOrQty" class="form-control form-control-sm" value="20" min="0" required />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Sorumlu</label>
+                <input type="text" name="owner" class="form-control form-control-sm" value="Mehmet Kaya" required />
+            </div>
+            <div class="col-md-1 d-grid">
+                <button type="submit" class="btn btn-primary btn-sm">Ekle</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" action="/Portal/DowntimeAnalysis" class="row g-2 align-items-center">
+            <div class="col-md-3">
+                <input type="text" name="search" value="@currentSearch" class="form-control form-control-sm" placeholder="Kod, neden veya sorumlu ara..." />
+            </div>
+            <div class="col-md-2">
+                <select name="category" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentCategory == "Tümü")">Tüm Türler</option>
+                    @foreach (var cat in categories)
+                    {
+                        <option value="@cat" selected="@(currentCategory == cat)">@cat</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="line" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentLine == "Tümü")">Tüm Hatlar</option>
+                    @foreach (var ln in lines)
+                    {
+                        <option value="@ln" selected="@(currentLine == ln)">@ln</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
+                    @foreach (var st in statuses)
+                    {
+                        <option value="@st" selected="@(currentStatus == st)">@st</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-1 flex-wrap">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a href="/Portal/DowntimeAnalysis" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+                <a href="/Portal/ExportDowntimeCsv?search=@Uri.EscapeDataString(currentSearch)&category=@Uri.EscapeDataString(currentCategory)&line=@Uri.EscapeDataString(currentLine)&status=@Uri.EscapeDataString(currentStatus)" class="btn btn-outline-success btn-sm">CSV İndir</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Kod</th>
+                    <th>Tür</th>
+                    <th>Açıklama</th>
+                    <th>Hat</th>
+                    <th>Kayıp (Dk/Adet)</th>
+                    <th>Sorumlu</th>
+                    <th>Durum</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">Seçili kriterlere uygun duruş veya fire kaydı bulunamadı.</td>
+                    </tr>
+                }
+                @foreach (var item in Model)
+                {
+                    var badgeClass = item.Category == "Fire" ? "bg-warning text-dark" : "bg-danger";
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td>
+                        <td><span class="badge @badgeClass">@item.Category</span></td>
+                        <td>@item.Title</td>
+                        <td>@item.LineCode</td>
+                        <td>@item.ImpactMinutesOrQty</td>
+                        <td>@item.Owner</td>
+                        <td>@item.Status</td>
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#editModal-@item.Id">Düzenle</button>
+                            <form method="post" action="/Portal/DeleteRecord" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="entity" value="Task" />
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <input type="hidden" name="returnAction" value="DowntimeAnalysis" />
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@foreach (var item in Model)
+{
+    <div class="modal fade" id="editModal-@item.Id" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form method="post" action="/Portal/EditTask">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@item.Id" />
+                    <input type="hidden" name="returnAction" value="DowntimeAnalysis" />
+                    <div class="modal-header">
+                        <h5 class="modal-title">Kayıt Düzenle - @item.Code</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label small">Kod</label>
+                            <input type="text" name="code" class="form-control form-control-sm" value="@item.Code" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small">Tür</label>
+                            <select name="category" class="form-select form-select-sm">
+                                @foreach (var cat in categories)
+                                {
+                                    <option value="@cat" selected="@(item.Category == cat)">@cat</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Açıklama</label>
+                            <input type="text" name="title" class="form-control form-control-sm" value="@item.Title" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Hat</label>
+                            <select name="lineCode" class="form-select form-select-sm">
+                                @foreach (var ln in lines)
+                                {
+                                    <option value="@ln" selected="@(item.LineCode == ln)">@ln</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Dk/Adet</label>
+                            <input type="number" name="impactMinutesOrQty" class="form-control form-control-sm" value="@item.ImpactMinutesOrQty" min="0" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Durum</label>
+                            <select name="status" class="form-select form-select-sm">
+                                @foreach (var st in statuses)
+                                {
+                                    <option value="@st" selected="@(item.Status == st)">@st</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Sorumlu</label>
+                            <input type="text" name="owner" class="form-control form-control-sm" value="@item.Owner" required />
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">İptal</button>
+                        <button type="submit" class="btn btn-primary btn-sm">Kaydet</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}

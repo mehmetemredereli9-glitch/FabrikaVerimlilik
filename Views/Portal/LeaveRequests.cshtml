@@ -1,0 +1,92 @@
+@model List<FabrikaVerimlilik.Models.Entities.LeaveRequestRecord>
+@{
+    ViewData["Title"] = "İzin Yönetimi & Onay Talepleri";
+    string currentStatus = ViewBag.Status ?? "Tümü";
+    string currentType = ViewBag.LeaveType ?? "Tümü";
+    var types = ViewBag.LeaveTypes as List<string> ?? new List<string> { "Yıllık İzin", "Mazeret İzni", "Rapor / Sağlık", "Ücretsiz İzin" };
+}
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni İzin Talebi Oluştur</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddLeaveRequest" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-1"><label class="form-label small mb-1">Sicil</label><input type="text" name="code" class="form-control form-control-sm" placeholder="OP-101" required /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Personel</label><input type="text" name="employeeName" class="form-control form-control-sm" placeholder="Ad Soyad" required /></div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">İzin Türü</label>
+                <select name="leaveType" class="form-select form-select-sm">
+                    <option value="Yıllık İzin">Yıllık İzin</option>
+                    <option value="Mazeret İzni">Mazeret İzni</option>
+                    <option value="Rapor / Sağlık">Rapor / Sağlık</option>
+                    <option value="Ücretsiz İzin">Ücretsiz İzin</option>
+                </select>
+            </div>
+            <div class="col-md-2"><label class="form-label small mb-1">Başlangıç / Bitiş</label><div class="d-flex gap-1"><input type="text" name="startDate" class="form-control form-control-sm" value="05.12.2026" /><input type="text" name="endDate" class="form-control form-control-sm" value="06.12.2026" /></div></div>
+            <div class="col-md-1"><label class="form-label small mb-1">Gün</label><input type="number" name="days" class="form-control form-control-sm" value="2" min="1" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Açıklama</label><input type="text" name="reason" class="form-control form-control-sm" placeholder="İzin gerekçesi" /></div>
+            <div class="col-md-2 d-grid"><button type="submit" class="btn btn-primary btn-sm">Talep Gönder</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="LeaveRequests" class="row g-2 align-items-center">
+            <div class="col-md-4">
+                <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Personel, sicil veya açıklama ara..." />
+            </div>
+            <div class="col-md-3">
+                <select name="leaveType" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentType == "Tümü")">Tüm İzin Türleri</option>
+                    @foreach (var t in types)
+                    {
+                        <option value="@t" selected="@(currentType == t)">@t</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
+                    <option value="Bekliyor" selected="@(currentStatus == "Bekliyor")">Bekliyor</option>
+                    <option value="Onaylandı" selected="@(currentStatus == "Onaylandı")">Onaylandı</option>
+                    <option value="Reddedildi" selected="@(currentStatus == "Reddedildi")">Reddedildi</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm w-100">Filtrele</button>
+                <a href="/Portal/LeaveRequests" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Sicil</th><th>Personel</th><th>İzin Türü</th><th>Tarih Aralığı</th><th>Gün</th><th>Açıklama</th><th>Durum</th><th class="text-end">Onay</th></tr></thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-4">Seçili izin türü ve duruma uygun kayıt bulunamadı.</td></tr>
+                }
+                @foreach (var item in Model)
+                {
+                    var badge = item.Status switch { "Onaylandı" => "bg-success", "Reddedildi" => "bg-danger", _ => "bg-warning text-dark" };
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td>
+                        <td>@item.EmployeeName</td>
+                        <td>@item.LeaveType</td>
+                        <td>@item.StartDate - @item.EndDate</td>
+                        <td>@item.Days gün</td>
+                        <td>@item.Reason</td>
+                        <td><span class="badge @badge">@item.Status</span></td>
+                        <td class="text-end">
+                            <form method="post" asp-action="SetLeaveStatus" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="status" value="Onaylandı" /><button type="submit" class="btn btn-success btn-sm">Onayla</button></form>
+                            <form method="post" asp-action="SetLeaveStatus" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="status" value="Reddedildi" /><button type="submit" class="btn btn-outline-danger btn-sm">Reddet</button></form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

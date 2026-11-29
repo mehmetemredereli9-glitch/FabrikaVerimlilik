@@ -1,0 +1,93 @@
+@model List<FabrikaVerimlilik.Models.Entities.WorkSchedulePlan>
+@{
+    ViewData["Title"] = "Çalışma Saatleri & Mola Kuralları";
+    string currentStatus = ViewBag.Status ?? "Tümü";
+}
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Çalışma Planı / Vardiya Saati Ekle</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddSchedule" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-1"><label class="form-label small mb-1">Kod</label><input type="text" name="code" class="form-control form-control-sm" placeholder="V-04" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Plan / Vardiya Adı</label><input type="text" name="name" class="form-control form-control-sm" placeholder="Plan adı" required /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Başlangıç</label><input type="text" name="startTime" class="form-control form-control-sm" value="08:00" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Bitiş</label><input type="text" name="endTime" class="form-control form-control-sm" value="16:00" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Mola (dk) / Mesai</label><div class="d-flex gap-1"><input type="number" name="breakMinutes" class="form-control form-control-sm" value="45" /><input type="text" name="overtimeMultiplier" class="form-control form-control-sm" value="1,5" /></div></div>
+            <div class="col-md-2 d-grid"><button type="submit" class="btn btn-primary btn-sm">Plan Ekle</button></div>
+        </form>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="WorkSchedules" class="row g-2 align-items-center">
+            <div class="col-md-5">
+                <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Plan kodu veya adı ara..." />
+            </div>
+            <div class="col-md-3">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Planlar</option>
+                    <option value="Aktif" selected="@(currentStatus == "Aktif")">Aktif</option>
+                    <option value="Pasif" selected="@(currentStatus == "Pasif")">Pasif</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a href="/Portal/WorkSchedules" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Kod</th><th>Çalışma Planı</th><th>Saat Aralığı</th><th>Mola Süresi</th><th>Mesai Katsayısı</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">Kayıt bulunamadı.</td></tr>
+                }
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td>
+                        <td>@item.Name</td>
+                        <td>@item.StartTime - @item.EndTime</td>
+                        <td>@item.BreakMinutes dk</td>
+                        <td>@item.OvertimeMultiplier x</td>
+                        <td><span class="badge @(item.IsActive ? "bg-success" : "bg-secondary")">@(item.IsActive ? "Aktif" : "Pasif")</span></td>
+                        <td class="text-end">
+                            <form method="post" asp-action="ToggleSchedule" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsActive ? "Pasife Al" : "Aktif Yap")</button></form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+<!-- FV_WEEKLY_ROSTER_CARD_START -->
+<div class="card border-0 shadow-sm mt-3">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <div>
+            <span class="fw-semibold">Haftalık Vardiya &amp; Rotasyon Çizelgesi (Excel / CSV)</span>
+            <div class="text-muted small">Aktif personel, ekip hat atamaları, onaylı izinler ve 45 saatlik haftalık net mesai dağılımını dışa aktarır.</div>
+        </div>
+        <span class="badge bg-success-subtle text-success border border-success-subtle">Kurumsal Format</span>
+    </div>
+    <div class="card-body">
+        <form method="get" action="/Portal/ExportWeeklyShiftRosterCsv" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold mb-1">Hafta Başlangıcı (Pazartesi)</label>
+                <input type="date" name="weekStart" value="2026-11-23" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-5">
+                <button type="submit" class="btn btn-success btn-sm">
+                    Haftalık Vardiya Çizelgesini İndir (Excel / CSV)
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+<!-- FV_WEEKLY_ROSTER_CARD_END -->

@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - FabrikaVerimlilik MES</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <style>
+        body {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+        .sidebar {
+            width: 265px;
+            min-height: 100vh;
+            background: #0f172a;
+            color: #cbd5e1;
+            flex-shrink: 0;
+        }
+        .sidebar .brand-box {
+            padding: 1rem 1.15rem;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+        }
+        .sidebar .nav-section {
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #64748b;
+            padding: 0.85rem 1.15rem 0.25rem;
+        }
+        .sidebar .nav-link {
+            color: #cbd5e1;
+            font-size: 0.86rem;
+            padding: 0.42rem 1.15rem;
+            border-radius: 0;
+            transition: all 0.12s ease;
+        }
+        .sidebar .nav-link:hover {
+            color: #ffffff;
+            background: rgba(255,255,255,0.06);
+        }
+        .topbar {
+            background: #ffffff;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 0.7rem 1.5rem;
+        }
+        .content-wrap {
+            flex-grow: 1;
+            min-width: 0;
+        }
+        .card {
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        }
+        .table thead th {
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #475569;
+            background: #f8fafc;
+            border-bottom-width: 1px;
+        }
+    </style>
+</head>
+<body>
+<div class="d-flex">
+    <aside class="sidebar d-flex flex-column">
+        <div class="brand-box d-flex align-items-center gap-2">
+            <span class="badge bg-primary fs-6 px-2 py-1">FV</span>
+            <div>
+                <div class="fw-bold text-white lh-1">Fabrika MES</div>
+                <div class="text-secondary" style="font-size: 0.72rem;">Operasyon &amp; OEE Platformu</div>
+            </div>
+        </div>
+
+        <nav class="nav flex-column pb-4">
+            <div class="nav-section">Genel &amp; OEE</div>
+            <a class="nav-link" href="/">Dashboard / Canlı OEE</a>
+
+            <div class="nav-section">Giriş - Çıkış (PDKS)</div>
+            <a class="nav-link" href="/Portal/Attendance">Vardiya Giriş / Çıkış Hareketleri</a>
+            <a class="nav-link" href="/Portal/LateArrivals">Geç Kalan / Erken Çıkan Kayıtları</a>
+
+            <div class="nav-section">Konum &amp; Hatlar</div>
+            <a class="nav-link" href="/Portal/Branches">Şube / Fabrika Tesisleri</a>
+            <a class="nav-link" href="/Portal/Stations">Bölümler &amp; Hat İstasyonları</a>
+
+            <div class="nav-section">Personel &amp; Ekipler</div>
+            <a class="nav-link" href="/Portal/Personnel">Personel Listesi</a>
+            <a class="nav-link" href="/Portal/Teams">Operatör &amp; Mühendis Ekipleri</a>
+
+            <div class="nav-section">Çalışma Saatleri</div>
+            <a class="nav-link" href="/Portal/WorkSchedules">Standart Çalışma Planları</a>
+            <a class="nav-link" href="/Portal/OvertimeRules">Fazla Mesai &amp; Mola Kuralları</a>
+
+            <div class="nav-section">Vardiya &amp; Kapanış</div>
+            <a class="nav-link" href="/Portal/ShiftClosures">Vardiya Kapanış &amp; Kilit</a>
+
+            <div class="nav-section">Puantaj &amp; Maaş</div>
+            <a class="nav-link" href="/Portal/Timesheet">Vardiya Puantaj Cetveli</a>
+            <a class="nav-link" href="/Portal/Payroll">Mesai &amp; Prim / Maaş Özeti</a>
+
+            <div class="nav-section">Görevler &amp; Duruş/Fire</div>
+            <a class="nav-link" href="/Portal/Tasks">Vardiya Görevleri &amp; Aksiyonlar</a>
+            <a class="nav-link" href="/Portal/DowntimeAnalysis">Duruş &amp; Fire / Pareto Analizi</a>
+
+            <div class="nav-section">İzin Yönetimi</div>
+            <a class="nav-link" href="/Portal/LeaveRequests">İzin Talepleri</a>
+            <a class="nav-link" href="/Portal/LeaveBalances">İzin Bakiyeleri &amp; Onay Geçmişi</a>
+
+            <div class="nav-section">Raporlar &amp; Denetim</div>
+            <a class="nav-link" href="/Reports">Üretim &amp; Excel (CSV) Raporu</a>
+            <a class="nav-link" href="/Portal/AuditLogs">Revizyon Denetim Geçmişi</a>
+        </nav>
+    </aside>
+
+    <div class="content-wrap d-flex flex-column">
+        <header class="topbar d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h1 class="h5 fw-bold mb-0">@ViewData["Title"]</h1>
+                <div class="text-muted" style="font-size: 0.76rem;">Merkez Üretim &amp; Montaj Tesisi • Gerçek Zamanlı Saha İzleme</div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <a href="/" class="btn btn-outline-secondary btn-sm">OEE Paneli</a>
+                <a href="/Reports" class="btn btn-primary btn-sm">Raporlar &amp; CSV</a>
+
+                <div class="dropdown">
+                    <button class="btn btn-dark btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                        @(User.Identity?.Name ?? "Oturum") • @(User.FindFirst("RoleTitle")?.Value ?? "Yönetici")
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm small">
+                        <li class="dropdown-header">Hızlı Rol Değiştir</li>
+                        <li>
+                            <form method="post" action="/Account/QuickLogin" class="px-2 py-1">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="preset" value="admin" />
+                                <button type="submit" class="btn btn-sm btn-link text-decoration-none text-dark p-0">Selin Doğan (Fabrika Müdürü / İK)</button>
+                            </form>
+                        </li>
+                        <li>
+                            <form method="post" action="/Account/QuickLogin" class="px-2 py-1">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="preset" value="muhendis" />
+                                <button type="submit" class="btn btn-sm btn-link text-decoration-none text-dark p-0">Zeynep Koç (Vardiya Mühendisi)</button>
+                            </form>
+                        </li>
+                        <li>
+                            <form method="post" action="/Account/QuickLogin" class="px-2 py-1">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="preset" value="operator" />
+                                <button type="submit" class="btn btn-sm btn-link text-decoration-none text-dark p-0">Mehmet Kaya (Hat Operatörü)</button>
+                            </form>
+                        </li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li><a class="dropdown-item" href="/Portal/ShiftClosures">Vardiya Kapanış &amp; Kilit</a></li>
+                        <li><a class="dropdown-item" href="/Portal/AuditLogs">Revizyon Denetim Geçmişi</a></li>
+                        <li>
+                            <form method="post" action="/Account/Logout" class="px-2 py-1">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-sm btn-outline-danger w-100 mt-1">Çıkış Yap</button>
+                            </form>
+                        </li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Portal" asp-action="AuditLogs">Denetim İzi</a></li>
+</ul>
+                </div>
+            </div>
+        </header>
+
+        <main class="p-3 p-md-4 flex-grow-1">
+                        @if (TempData["Error"] != null)
+            {
+                <div class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+                    <strong>Uyarı:</strong> @TempData["Error"]
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            }
+            @if (TempData["Success"] != null)
+            {
+                <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+                    @TempData["Success"]
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            }
+            <!-- FABRIKA_UNIFIED_ALERTS_START -->
+@{
+    var okMsg = TempData["SuccessMessage"] as string ?? TempData["Success"] as string;
+    var errMsg = TempData["ErrorMessage"] as string ?? TempData["Error"] as string;
+}
+<div id="fv-alert-container" class="container-fluid px-3 pt-2">
+    @if (!string.IsNullOrWhiteSpace(okMsg))
+    {
+        <div class="alert alert-success alert-dismissible fade show shadow-sm border-0 d-flex align-items-center justify-content-between" role="alert">
+            <div><strong>Başarılı:</strong> @okMsg</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+        </div>
+    }
+    @if (!string.IsNullOrWhiteSpace(errMsg))
+    {
+        <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0 d-flex align-items-center justify-content-between" role="alert">
+            <div><strong>Uyarı / Kural Engeli:</strong> @errMsg</div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Kapat"></button>
+        </div>
+    }
+</div>
+<!-- FABRIKA_UNIFIED_ALERTS_END -->
+    @RenderBody()
+        </main>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

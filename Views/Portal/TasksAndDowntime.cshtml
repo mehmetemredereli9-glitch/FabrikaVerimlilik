@@ -1,0 +1,146 @@
+@model List<FabrikaVerimlilik.Models.Entities.OperationTaskRecord>
+@{
+    ViewData["Title"] = "Görevler, Duruşlar & Kayıp Analizi";
+    string currentCat = ViewBag.Category ?? "Tümü";
+}
+
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="card p-3">
+            <div class="text-muted small">Toplam Kayıt</div>
+            <div class="fs-4 fw-bold">@Model.Count</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3">
+            <div class="text-muted small">Duruş Kayıtları</div>
+            <div class="fs-4 fw-bold text-danger">@Model.Count(x => x.Category == "Duruş")</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3">
+            <div class="text-muted small">Fire Kayıtları</div>
+            <div class="fs-4 fw-bold text-warning">@Model.Count(x => x.Category == "Fire")</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-3">
+            <div class="text-muted small">Açık Görev / Aksiyon</div>
+            <div class="fs-4 fw-bold text-primary">@Model.Count(x => x.Category == "Görev" && x.Status != "Kapandı")</div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Görev / Duruş / Fire Kaydı Ekle</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddTaskDowntime" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Kod</label>
+                <input type="text" name="code" class="form-control form-control-sm" placeholder="DUR-05" required />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Tür</label>
+                <select name="category" class="form-select form-select-sm">
+                    <option value="Görev">Görev</option>
+                    <option value="Duruş">Duruş</option>
+                    <option value="Fire">Fire</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">Açıklama / Aksiyon</label>
+                <input type="text" name="title" class="form-control form-control-sm" placeholder="Kayıt açıklaması" required />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Hat</label>
+                <input type="text" name="lineCode" class="form-control form-control-sm" value="HAT-01" />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1">Dk / Adet</label>
+                <input type="number" name="impactMinutesOrQty" class="form-control form-control-sm" value="10" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Sorumlu</label>
+                <input type="text" name="owner" class="form-control form-control-sm" value="Mehmet Kaya" />
+            </div>
+            <div class="col-md-1 d-grid">
+                <button type="submit" class="btn btn-primary btn-sm">Ekle</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body border-bottom">
+        <form method="get" class="row g-2">
+            <div class="col-md-5">
+                <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Kod, açıklama veya sorumlu ara..." />
+            </div>
+            <div class="col-md-3">
+                <select name="category" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentCat == "Tümü")">Tümü</option>
+                    <option value="Görev" selected="@(currentCat == "Görev")">Görevler</option>
+                    <option value="Duruş" selected="@(currentCat == "Duruş")">Duruşlar</option>
+                    <option value="Fire" selected="@(currentCat == "Fire")">Fireler</option>
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a href="/Portal/TasksAndDowntime" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th>Kod</th>
+                    <th>Tür</th>
+                    <th>Açıklama</th>
+                    <th>Hat</th>
+                    <th>Etki (Dk/Adet)</th>
+                    <th>Sorumlu</th>
+                    <th>Durum</th>
+                    <th class="text-end">İşlem</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model)
+                {
+                    var catBadge = item.Category switch
+                    {
+                        "Duruş" => "bg-danger",
+                        "Fire" => "bg-warning text-dark",
+                        _ => "bg-primary"
+                    };
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td>
+                        <td><span class="badge @catBadge">@item.Category</span></td>
+                        <td>@item.Title</td>
+                        <td>@item.LineCode</td>
+                        <td>@item.ImpactMinutesOrQty</td>
+                        <td>@item.Owner</td>
+                        <td>
+                            @if (item.Status == "Kapandı")
+                            {
+                                <span class="badge bg-success">Kapandı</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">@item.Status</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <form method="post" asp-action="CloseTaskDowntime" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">@(item.Status == "Kapandı" ? "Yeniden Aç" : "Tamamla")</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

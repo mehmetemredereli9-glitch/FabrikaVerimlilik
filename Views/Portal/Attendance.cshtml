@@ -1,0 +1,65 @@
+@model List<FabrikaVerimlilik.Models.Entities.AttendanceRecord>
+@{
+    ViewData["Title"] = "Vardiya Giriş / Çıkış Hareketleri";
+    string currentStatus = ViewBag.Status ?? "Tümü";
+    string currentBranch = ViewBag.Branch ?? "Tümü";
+    var branches = ViewBag.Branches as List<string> ?? new List<string> { "Merkez Fabrika", "Montaj Tesisi" };
+}
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Giriş / Çıkış Kaydı Ekle</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddAttendance" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2"><label class="form-label small mb-1">Sicil</label><input type="text" name="code" class="form-control form-control-sm" placeholder="OP-112" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Personel</label><input type="text" name="employeeName" class="form-control form-control-sm" placeholder="Ad Soyad" required /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Şube</label><input type="text" name="branch" class="form-control form-control-sm" value="Merkez Fabrika" /></div>
+            <div class="col-md-1"><label class="form-label small mb-1">Giriş</label><input type="text" name="checkIn" class="form-control form-control-sm" value="08:00" /></div>
+            <div class="col-md-1"><label class="form-label small mb-1">Çıkış</label><input type="text" name="checkOut" class="form-control form-control-sm" value="-" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Durum</label><select name="status" class="form-select form-select-sm"><option value="Zamanında">Zamanında</option><option value="Geç Kalma">Geç Kalma</option><option value="Erken Çıkış">Erken Çıkış</option><option value="Bekleniyor">Bekleniyor</option></select></div>
+            <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Kaydet</button></div>
+        </form>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="Attendance" class="row g-2 align-items-center">
+            <div class="col-md-4"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Personel, sicil veya vardiya ara..." /></div>
+            <div class="col-md-3">
+                <select name="branch" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentBranch == "Tümü")">Tüm Şubeler</option>
+                    @foreach (var b in branches) { <option value="@b" selected="@(currentBranch == b)">@b</option> }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
+                    <option value="Zamanında" selected="@(currentStatus == "Zamanında")">Zamanında</option>
+                    <option value="Geç Kalma" selected="@(currentStatus == "Geç Kalma")">Geç Kalma</option>
+                    <option value="Erken Çıkış" selected="@(currentStatus == "Erken Çıkış")">Erken Çıkış</option>
+                    <option value="Bekleniyor" selected="@(currentStatus == "Bekleniyor")">Bekleniyor</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm w-100">Filtrele</button>
+                <a href="/Portal/Attendance" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Sicil</th><th>Personel</th><th>Şube</th><th>Vardiya</th><th>Giriş</th><th>Çıkış</th><th>Durum</th></tr></thead>
+            <tbody>
+                @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted py-4">Kritere uygun kayıt bulunamadı.</td></tr> }
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td><td>@item.EmployeeName</td><td>@item.Branch</td><td>@item.ShiftName</td><td>@item.CheckIn</td><td>@item.CheckOut</td>
+                        <td><span class="badge @(item.Status == "Zamanında" ? "bg-success" : "bg-danger")">@item.Status</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

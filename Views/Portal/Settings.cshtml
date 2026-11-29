@@ -1,0 +1,40 @@
+@{
+    ViewData["Title"] = "Sistem Ayarları, Roller & Yetkiler";
+}
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <div class="card p-4 h-100">
+            <h5 class="fw-semibold mb-2">Vardiya &amp; OEE Kuralları</h5>
+            <p class="text-muted small">Aktif vardiya kapatma, revizyon gerekçesi zorunluluğu ve Pareto kayıp eşikleri kurumsal standartlara göre yapılandırılmıştır.</p>
+            <ul class="list-group list-group-flush small mb-3">
+                <li class="list-group-item d-flex justify-content-between"><span>Kapalı Vardiya Revizyon Gerekçesi</span><span class="badge bg-success">Zorunlu</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Vardiya Devir Onay Akışı</span><span class="badge bg-success">Aktif</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>CSV / Excel Dışa Aktarım</span><span class="badge bg-primary">Aktif</span></li>
+            </ul>
+            <div class="d-flex gap-2">
+                <a asp-controller="Home" asp-action="Index" class="btn btn-primary btn-sm">OEE Paneli</a>
+                <a asp-controller="Portal" asp-action="Locations" class="btn btn-outline-secondary btn-sm">Hat &amp; Konumlar</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card p-4 h-100">
+            <h5 class="fw-semibold mb-2">Kullanıcı Rolleri &amp; Yetki Matrisi</h5>
+            <p class="text-muted small">Saha operasyonlarında görev dağılımı ve onay yetkileri.</p>
+            <table class="table table-sm mb-0">
+                <thead>
+                    <tr>
+                        <th>Rol</th>
+                        <th>Yetki Kapsamı</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td><strong>Operatör</strong></td><td>Üretim, duruş, fire girişi ve devir notu</td></tr>
+                    <tr><td><strong>Vardiya Mühendisi</strong></td><td>Vardiya kapatma, revizyon ve aksiyon onayı</td></tr>
+                    <tr><td><strong>Üretim Şefi</strong></td><td>Puantaj, izin, hat ve rapor yönetimi</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

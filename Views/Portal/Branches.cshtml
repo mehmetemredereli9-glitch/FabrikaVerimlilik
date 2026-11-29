@@ -1,0 +1,63 @@
+@model List<FabrikaVerimlilik.Models.Entities.BranchLocation>
+@{
+    ViewData["Title"] = "Şube / Fabrika Tesisleri";
+    string currentStatus = ViewBag.Status ?? "Tümü";
+    string currentCity = ViewBag.City ?? "Tümü";
+    var cities = ViewBag.Cities as List<string> ?? new List<string> { "Adana", "Mersin" };
+}
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Fabrika Tesisi / Şube Ekle</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddBranch" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2"><label class="form-label small mb-1">Kod</label><input type="text" name="code" class="form-control form-control-sm" placeholder="SUB-04" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Tesis / Şube Adı</label><input type="text" name="name" class="form-control form-control-sm" placeholder="Örn: Tarsus Ek Tesis" required /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Şehir</label><input type="text" name="city" class="form-control form-control-sm" value="Adana" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Tesis Sorumlusu</label><input type="text" name="manager" class="form-control form-control-sm" value="Selin Doğan" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Hat Sayısı</label><input type="number" name="lineCount" class="form-control form-control-sm" value="2" min="1" /></div>
+            <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Ekle</button></div>
+        </form>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="Branches" class="row g-2 align-items-center">
+            <div class="col-md-4"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Şube kodu, adı veya sorumlu ara..." /></div>
+            <div class="col-md-3">
+                <select name="city" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentCity == "Tümü")">Tüm Şehirler</option>
+                    @foreach (var c in cities) { <option value="@c" selected="@(currentCity == c)">@c</option> }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
+                    <option value="Aktif" selected="@(currentStatus == "Aktif")">Aktif</option>
+                    <option value="Pasif" selected="@(currentStatus == "Pasif")">Pasif</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm w-100">Filtrele</button>
+                <a href="/Portal/Branches" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Kod</th><th>Şube / Tesis</th><th>Şehir</th><th>Sorumlu</th><th>Hat Sayısı</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
+            <tbody>
+                @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted py-4">Kritere uygun şube bulunamadı.</td></tr> }
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold">@item.Code</td><td>@item.Name</td><td>@item.City</td><td>@item.Manager</td><td>@item.LineCount hat</td>
+                        <td><span class="badge @(item.IsActive ? "bg-success" : "bg-secondary")">@(item.IsActive ? "Aktif" : "Pasif")</span></td>
+                        <td class="text-end"><form method="post" asp-action="ToggleBranch" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsActive ? "Pasife Al" : "Aktif Yap")</button></form></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

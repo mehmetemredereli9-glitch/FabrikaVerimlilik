@@ -1,0 +1,41 @@
+@model List<FabrikaVerimlilik.Models.Entities.OvertimePolicy>
+@{ ViewData["Title"] = "Fazla Mesai & Mola Kuralları"; }
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Mesai / Mola Kuralı Ekle</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddOvertimeRule" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2"><label class="form-label small mb-1">Kural Kodu</label><input type="text" name="code" class="form-control form-control-sm" placeholder="KRL-04" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Kural Başlığı</label><input type="text" name="title" class="form-control form-control-sm" placeholder="Örn: Ek Vardiya Primi" required /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Çarpan</label><input type="text" name="multiplier" class="form-control form-control-sm" value="1.50x" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Maks. Günlük (Sa)</label><input type="number" name="maxDailyHours" class="form-control form-control-sm" value="3" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Mola Politikası</label><input type="text" name="breakPolicy" class="form-control form-control-sm" value="15 dk ara mola" /></div>
+            <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Ekle</button></div>
+        </form>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="OvertimeRules" class="row g-2 align-items-center">
+            <div class="col-md-8"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Kural kodu, başlık, çarpan veya mola politikası ara..." /></div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a href="/Portal/OvertimeRules" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Kod</th><th>Kural</th><th>Mesai Çarpanı</th><th>Günlük Üst Sınır</th><th>Mola Politikası</th><th>Durum</th></tr></thead>
+            <tbody>
+                @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun kural bulunamadı.</td></tr> }
+                @foreach (var item in Model)
+                {
+                    <tr><td class="fw-semibold">@item.Code</td><td>@item.Title</td><td><span class="badge bg-primary">@item.Multiplier</span></td><td>@item.MaxDailyHours saat</td><td>@item.BreakPolicy</td><td><span class="badge bg-success">Aktif</span></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

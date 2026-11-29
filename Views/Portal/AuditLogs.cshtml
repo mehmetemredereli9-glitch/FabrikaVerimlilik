@@ -1,0 +1,124 @@
+@model IEnumerable<dynamic>
+@{
+    ViewData["Title"] = "Denetim İzi (Audit Logs)";
+    var selectedModule = ViewBag.SelectedModule as string ?? "ALL";
+    var selectedActor = ViewBag.SelectedActor as string ?? string.Empty;
+    var selectedSearch = ViewBag.SelectedSearch as string ?? string.Empty;
+    var fromDate = ViewBag.FromDate as string ?? string.Empty;
+    var toDate = ViewBag.ToDate as string ?? string.Empty;
+    var modules = ViewBag.Modules as IEnumerable<string> ?? Enumerable.Empty<string>();
+    var list = Model?.ToList() ?? new List<dynamic>();
+}
+
+<div class="container-fluid py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h4 class="mb-0 fw-bold">Denetim İzi Kayıtları</h4>
+            <small class="text-muted">Vardiya kapanış, kilit, istasyon, personel ve sistem hareketlerinin kayıtları (en fazla 500 satır)</small>
+        </div>
+        <span class="badge bg-dark fs-6">Kayıt Sayısı: @list.Count</span>
+    </div>
+
+    <form method="get" asp-controller="Portal" asp-action="AuditLogs" class="card shadow-sm border-0 mb-3">
+        <div class="card-body row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Modül</label>
+                <select name="moduleName" class="form-select form-select-sm">
+                    @if (selectedModule == "ALL")
+                    {
+                        <option value="ALL" selected>Tüm Modüller</option>
+                    }
+                    else
+                    {
+                        <option value="ALL">Tüm Modüller</option>
+                    }
+                    @foreach (var m in modules)
+                    {
+                        if (selectedModule == m)
+                        {
+                            <option value="@m" selected>@m</option>
+                        }
+                        else
+                        {
+                            <option value="@m">@m</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Kullanıcı / Operatör</label>
+                <input type="text" name="actor" value="@selectedActor" class="form-control form-control-sm" placeholder="Örn: admin, vardiya..." />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">İşlem / Detay Arama</label>
+                <input type="text" name="search" value="@selectedSearch" class="form-control form-control-sm" placeholder="Vardiya, kilit, hat kodu..." />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Başlangıç</label>
+                <input type="date" name="fromDate" value="@fromDate" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Bitiş</label>
+                <input type="date" name="toDate" value="@toDate" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-1 d-flex gap-1">
+                <button type="submit" class="btn btn-primary btn-sm w-100">Filtrele</button>
+                <a asp-controller="Portal" asp-action="AuditLogs" class="btn btn-outline-secondary btn-sm" title="Sıfırla">✕</a>
+            </div>
+        </div>
+    </form>
+
+    <div class="card shadow-sm border-0">
+        <div class="table-responsive">
+            <table class="table table-striped table-hover table-sm align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width:70px;">#</th>
+                        <th style="width:170px;">Zaman</th>
+                        <th style="width:160px;">Modül</th>
+                        <th style="width:150px;">Kullanıcı</th>
+                        <th style="width:200px;">İşlem</th>
+                        <th>Detay</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (list.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">Filtre kriterlerine uygun denetim kaydı bulunamadı.</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var item in list)
+                        {
+                            var t = item.GetType();
+                            var idVal = t.GetProperty("Id")?.GetValue(item)?.ToString() ?? "-";
+                            var modVal = t.GetProperty("Module")?.GetValue(item)?.ToString() ?? "-";
+                            var actVal = t.GetProperty("Action")?.GetValue(item)?.ToString() ?? "-";
+                            var actorVal = t.GetProperty("Actor")?.GetValue(item)?.ToString()
+                                ?? t.GetProperty("UserName")?.GetValue(item)?.ToString()
+                                ?? t.GetProperty("CreatedBy")?.GetValue(item)?.ToString()
+                                ?? "Sistem";
+                            var detVal = t.GetProperty("Details")?.GetValue(item)?.ToString()
+                                ?? t.GetProperty("Detail")?.GetValue(item)?.ToString()
+                                ?? t.GetProperty("Description")?.GetValue(item)?.ToString()
+                                ?? "-";
+                            var dtObj = t.GetProperty("CreatedAt")?.GetValue(item) ?? t.GetProperty("Timestamp")?.GetValue(item);
+                            var dtStr = dtObj is DateTime dt ? dt.ToString("dd.MM.yyyy HH:mm:ss") : (dtObj?.ToString() ?? "-");
+
+                            <tr>
+                                <td class="text-muted">@idVal</td>
+                                <td class="text-nowrap">@dtStr</td>
+                                <td><span class="badge bg-secondary">@modVal</span></td>
+                                <td class="fw-medium">@actorVal</td>
+                                <td>@actVal</td>
+                                <td>@detVal</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

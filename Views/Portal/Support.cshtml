@@ -1,0 +1,50 @@
+@model List<FabrikaVerimlilik.Models.Entities.SupportTicketRecord>
+@{
+    ViewData["Title"] = "Teknik Destek & Talep Merkezi";
+    string currentStatus = ViewBag.Status ?? "Tümü";
+    var statuses = ViewBag.Statuses as List<string> ?? new List<string> { "Açık", "Yanıtlandı", "Kapandı" };
+}
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Destek Talebi Aç</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddSupportTicket" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-4"><label class="form-label small mb-1">Konu</label><input type="text" name="subject" class="form-control form-control-sm" placeholder="Talep konusu" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Modül</label><input type="text" name="module" class="form-control form-control-sm" value="Vardiya Yönetimi" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Talep Eden</label><input type="text" name="requester" class="form-control form-control-sm" value="Mehmet Kaya" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Öncelik</label><select name="priority" class="form-select form-select-sm"><option value="Düşük">Düşük</option><option value="Orta" selected>Orta</option><option value="Yüksek">Yüksek</option></select></div>
+            <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Gönder</button></div>
+        </form>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="Support" class="row g-2 align-items-center">
+            <div class="col-md-5"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Talep no, konu, modül veya kişi ara..." /></div>
+            <div class="col-md-3">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
+                    @foreach (var s in statuses) { <option value="@s" selected="@(currentStatus == s)">@s</option> }
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a href="/Portal/Support" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Talep No</th><th>Konu</th><th>Modül</th><th>Talep Eden</th><th>Öncelik</th><th>Durum</th></tr></thead>
+            <tbody>
+                @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun talep bulunamadı.</td></tr> }
+                @foreach (var item in Model)
+                {
+                    <tr><td class="fw-semibold">@item.TicketNo</td><td>@item.Subject</td><td>@item.Module</td><td>@item.Requester</td><td>@item.Priority</td><td><span class="badge bg-info text-dark">@item.Status</span></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

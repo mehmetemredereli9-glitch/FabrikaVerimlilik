@@ -1,0 +1,49 @@
+@model List<FabrikaVerimlilik.Models.Entities.MasterDataCode>
+@{
+    ViewData["Title"] = "Hat, Ürün & Neden Kodları (Master Data)";
+    string currentStatus = ViewBag.Status ?? "Tümü";
+    var codeTypes = ViewBag.CodeTypes as List<string> ?? new List<string> { "Üretim Hattı", "Ürün Kodu", "Duruş Nedeni", "Fire Nedeni" };
+}
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Ana Veri Kodu Ekle</div>
+    <div class="card-body">
+        <form method="post" asp-action="AddMasterCode" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2"><label class="form-label small mb-1">Kod</label><input type="text" name="code" class="form-control form-control-sm" placeholder="DUR-05" required /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Tanım Türü</label><select name="type" class="form-select form-select-sm"><option value="Üretim Hattı">Üretim Hattı</option><option value="Ürün Kodu">Ürün Kodu</option><option value="Duruş Nedeni">Duruş Nedeni</option><option value="Fire Nedeni">Fire Nedeni</option></select></div>
+            <div class="col-md-5"><label class="form-label small mb-1">Açıklama</label><input type="text" name="description" class="form-control form-control-sm" placeholder="Tanım açıklaması" required /></div>
+            <div class="col-md-2 d-grid"><button type="submit" class="btn btn-primary btn-sm">Tanım Ekle</button></div>
+        </form>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" asp-action="MasterCodes" class="row g-2 align-items-center">
+            <div class="col-md-5"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Kod veya açıklama ara..." /></div>
+            <div class="col-md-3">
+                <select name="status" class="form-select form-select-sm">
+                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Tanım Türleri</option>
+                    @foreach (var ct in codeTypes) { <option value="@ct" selected="@(currentStatus == ct)">@ct</option> }
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a href="/Portal/MasterCodes" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead><tr><th>Kod</th><th>Tür</th><th>Açıklama</th><th>Durum</th></tr></thead>
+            <tbody>
+                @if (!Model.Any()) { <tr><td colspan="4" class="text-center text-muted py-4">Kritere uygun kod bulunamadı.</td></tr> }
+                @foreach (var item in Model)
+                {
+                    <tr><td class="fw-semibold">@item.Code</td><td><span class="badge bg-light text-dark border">@item.Type</span></td><td>@item.Description</td><td><span class="badge bg-success">Aktif</span></td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
