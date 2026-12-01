@@ -1,7 +1,22 @@
+## .NET / Visual Studio / VS Code
 bin/
 obj/
 .vs/
 *.user
+*.userosscache
+*.sln.docstates
 *.suo
-*.db-shm
+*.cache
+*.log
+*.tmp
+*.bak
+
+## Yerel Yedek ve SQLite WAL/SHM Dosyalari
+Backups/
+*.db-journal
 *.db-wal
+*.db-shm
+
+## OS
+Thumbs.db
+.DS_Store

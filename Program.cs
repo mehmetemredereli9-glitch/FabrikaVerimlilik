@@ -1,3 +1,4 @@
+using FabrikaVerimlilik.Services;
 using FabrikaVerimlilik.Data;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -27,7 +28,13 @@ builder.Services.AddControllersWithViews(options =>
     options.Filters.Add(new AuthorizeFilter(policy));
 });
 
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession();
 var app = builder.Build();
+var reliabilitySvc = new EnterpriseReliabilityService(app.Environment.ContentRootPath);
+reliabilitySvc.HardenDatabaseAndEnsureIntegrityChain();
+var enterpriseSvc = new EnterpriseGovernanceService(app.Environment.ContentRootPath);
+enterpriseSvc.EnsureEnterpriseSchemaAndSeed();
 
 using (var scope = app.Services.CreateScope())
 {
@@ -61,6 +68,25 @@ using (var scope = app.Services.CreateScope())
             IsLocked INTEGER NOT NULL,
             Notes TEXT NOT NULL
         );");
+
+        db.Database.ExecuteSqlRaw(@"
+            CREATE TABLE IF NOT EXISTS SystemUsers (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                UserName TEXT NOT NULL UNIQUE,
+                FullName TEXT NOT NULL,
+                RoleCode TEXT NOT NULL,
+                RoleLabel TEXT NOT NULL,
+                PasswordHash TEXT NOT NULL,
+                IsActive INTEGER NOT NULL DEFAULT 1
+            );
+        ");
+        db.Database.ExecuteSqlRaw(@"
+            INSERT OR IGNORE INTO SystemUsers (UserName, FullName, RoleCode, RoleLabel, PasswordHash, IsActive) VALUES
+            ('selin.dogan', 'Selin Doğan', 'Admin', 'Fabrika Müdürü / Admin', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
+            ('zeynep.koc', 'Zeynep Koç', 'Engineer', 'Vardiya Mühendisi', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
+            ('mehmet.kaya', 'Mehmet Kaya', 'Worker', 'Hat Operatörü', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
+            ('ali.yilmaz', 'Ali Yılmaz', 'Worker', 'Düz İşçi / Saha Personeli', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1);
+        ");
 }
 
 if (!app.Environment.IsDevelopment())
@@ -71,6 +97,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseStaticFiles();
 app.UseRouting();
+app.UseSession();
 
 app.UseAuthentication();
 app.UseAuthorization();

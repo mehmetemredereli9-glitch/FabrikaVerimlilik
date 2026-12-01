@@ -1,93 +1,594 @@
-@model List<FabrikaVerimlilik.Models.Entities.WorkSchedulePlan>
+@using System.Globalization
+@using System.Text.Json
+@using FabrikaVerimlilik.Services
 @{
-    ViewData["Title"] = "Çalışma Saatleri & Mola Kuralları";
-    string currentStatus = ViewBag.Status ?? "Tümü";
+    ViewData["Title"] = "Haftalık ve Günlük Çalışma Çizelgesi";
+    var tr = new CultureInfo("tr-TR");
+    var svc = new EnterpriseWeeklyScheduleService(Directory.GetCurrentDirectory());
+
+    DateTime? weekInput = null;
+    if (DateTime.TryParse(Context.Request.Query["weekStart"], tr, DateTimeStyles.None, out var d1)) weekInput = d1;
+    else if (DateTime.TryParse(Context.Request.Query["weekStart"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d2)) weekInput = d2;
+
+    var team = Context.Request.Query["team"].ToString();
+    var line = Context.Request.Query["line"].ToString();
+    var shift = Context.Request.Query["shiftCode"].ToString();
+    var status = Context.Request.Query["status"].ToString();
+    var selectedEmployee = Context.Request.Query["employeeCode"].ToString();
+    if (string.IsNullOrWhiteSpace(selectedEmployee)) selectedEmployee = "TÜMÜ";
+
+    var dayFilterRaw = Context.Request.Query["dayIndex"].ToString();
+    int selectedDayIndex = -1; // -1 = Tum Hafta, 0..6 = Belirli Gun
+    if (int.TryParse(dayFilterRaw, out var parsedDay) && parsedDay >= 0 && parsedDay <= 6)
+    {
+        selectedDayIndex = parsedDay;
+    }
+
+    var board = svc.BuildBoard(weekInput, team, line, shift, status);
+    var prevBoard = svc.BuildBoard(board.WeekStartMonday.AddDays(-7), team, line, shift, status);
+
+    var allRoster = board.Rows.ToList();
+    var displayRows = string.Equals(selectedEmployee, "TÜMÜ", StringComparison.OrdinalIgnoreCase)
+        ? allRoster
+        : allRoster.Where(r => string.Equals(r.EmployeeCode, selectedEmployee, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    var trDayNames = new Dictionary<DayOfWeek, string>
+    {
+        [DayOfWeek.Monday] = "Pazartesi",
+        [DayOfWeek.Tuesday] = "Salı",
+        [DayOfWeek.Wednesday] = "Çarşamba",
+        [DayOfWeek.Thursday] = "Perşembe",
+        [DayOfWeek.Friday] = "Cuma",
+        [DayOfWeek.Saturday] = "Cumartesi",
+        [DayOfWeek.Sunday] = "Pazar"
+    };
+    var dayNames = Enumerable.Range(0, 7)
+        .Select(i => trDayNames[board.WeekStartMonday.AddDays(i).DayOfWeek])
+        .ToArray();
+    var visibleDayIndices = selectedDayIndex >= 0
+        ? new[] { selectedDayIndex }
+        : new[] { 0, 1, 2, 3, 4, 5, 6 };
+
+    var defaultWorkDate = selectedDayIndex >= 0
+        ? board.WeekStartMonday.AddDays(selectedDayIndex)
+        : board.WeekStartMonday;
+
+    // Ust ozet kartlari: secili gun varsa o gunun ozeti, yoksa tum haftanin ozeti
+    int summaryHeadcount = displayRows.Count;
+    double summaryRegular = 0;
+    double summaryOvertime = 0;
+    double summaryGross = 0;
+
+    if (selectedDayIndex >= 0)
+    {
+        foreach (var r in displayRows)
+        {
+            var s = r.Days[selectedDayIndex];
+            if (!s.IsRestDay)
+            {
+                summaryRegular += s.RegularHours;
+                summaryOvertime += s.OvertimeHours;
+                summaryGross += (s.RegularHours + s.OvertimeHours);
+            }
+        }
+    }
+    else
+    {
+        summaryRegular = displayRows.Sum(r => r.RegularHoursTotal);
+        summaryOvertime = displayRows.Sum(r => r.OvertimeHoursTotal);
+        summaryGross = displayRows.Sum(r => r.GrossPlannedHours);
+    }
+
+    summaryRegular = Math.Round(summaryRegular, 1);
+    summaryOvertime = Math.Round(summaryOvertime, 1);
+    summaryGross = Math.Round(summaryGross, 1);
+
+    var detailPayload = board.Rows.Select(curRow =>
+    {
+        var pastRow = prevBoard.Rows.FirstOrDefault(p => string.Equals(p.EmployeeCode, curRow.EmployeeCode, StringComparison.OrdinalIgnoreCase));
+        var curDays = new List<object>();
+        var pastDays = new List<object>();
+
+        for (int i = 0; i < 7; i++)
+        {
+            var cSlot = curRow.Days[i];
+            curDays.Add(new
+            {
+                dayIndex = i,
+                day = dayNames[i],
+                date = cSlot.Date.ToString("dd.MM.yyyy"),
+                shiftText = $"{cSlot.ShiftCode} ({cSlot.ShiftWindow})",
+                regular = cSlot.RegularHours,
+                overtime = cSlot.OvertimeHours,
+                total = cSlot.IsRestDay ? 0.0 : (cSlot.RegularHours + cSlot.OvertimeHours),
+                isOff = cSlot.IsRestDay
+            });
+
+            if (pastRow != null && pastRow.Days.Count > i)
+            {
+                var pSlot = pastRow.Days[i];
+                pastDays.Add(new
+                {
+                    dayIndex = i,
+                    day = dayNames[i],
+                    date = pSlot.Date.ToString("dd.MM.yyyy"),
+                    shiftText = $"{pSlot.ShiftCode} ({pSlot.ShiftWindow})",
+                    regular = pSlot.RegularHours,
+                    overtime = pSlot.OvertimeHours,
+                    total = pSlot.IsRestDay ? 0.0 : (pSlot.RegularHours + pSlot.OvertimeHours),
+                    isOff = pSlot.IsRestDay
+                });
+            }
+            else
+            {
+                var fallbackDate = board.WeekStartMonday.AddDays(-7 + i);
+                pastDays.Add(new
+                {
+                    dayIndex = i,
+                    day = dayNames[i],
+                    date = fallbackDate.ToString("dd.MM.yyyy"),
+                    shiftText = "Kayıt Yok",
+                    regular = 0.0,
+                    overtime = 0.0,
+                    total = 0.0,
+                    isOff = true
+                });
+            }
+        }
+
+        double curTotal = curRow.GrossPlannedHours;
+        double pastTotal = pastRow?.GrossPlannedHours ?? 0.0;
+        double curOt = curRow.OvertimeHoursTotal;
+        double pastOt = pastRow?.OvertimeHoursTotal ?? 0.0;
+
+        return new
+        {
+            code = curRow.EmployeeCode,
+            name = curRow.EmployeeName,
+            role = curRow.PositionTitle,
+            team = curRow.TeamCode,
+            line = curRow.PrimaryLine,
+            curRange = $"{board.WeekStartMonday:dd.MM.yyyy} - {board.WeekEndSunday:dd.MM.yyyy}",
+            pastRange = $"{prevBoard.WeekStartMonday:dd.MM.yyyy} - {prevBoard.WeekEndSunday:dd.MM.yyyy}",
+            curActiveDays = curRow.ActiveDays,
+            pastActiveDays = pastRow?.ActiveDays ?? 0,
+            curRegular = curRow.RegularHoursTotal,
+            pastRegular = pastRow?.RegularHoursTotal ?? 0.0,
+            curOt = curOt,
+            pastOt = pastOt,
+            curTotal = curTotal,
+            pastTotal = pastTotal,
+            diffTotal = Math.Round(curTotal - pastTotal, 1),
+            diffOt = Math.Round(curOt - pastOt, 1),
+            curDays = curDays,
+            pastDays = pastDays
+        };
+    }).ToDictionary(x => x.code, StringComparer.OrdinalIgnoreCase);
+
+    var jsonData = JsonSerializer.Serialize(detailPayload);
 }
 
-<div class="card mb-3">
-    <div class="card-header bg-white fw-semibold">Yeni Çalışma Planı / Vardiya Saati Ekle</div>
-    <div class="card-body">
-        <form method="post" asp-action="AddSchedule" class="row g-2 align-items-end">
-            @Html.AntiForgeryToken()
-            <div class="col-md-1"><label class="form-label small mb-1">Kod</label><input type="text" name="code" class="form-control form-control-sm" placeholder="V-04" required /></div>
-            <div class="col-md-3"><label class="form-label small mb-1">Plan / Vardiya Adı</label><input type="text" name="name" class="form-control form-control-sm" placeholder="Plan adı" required /></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Başlangıç</label><input type="text" name="startTime" class="form-control form-control-sm" value="08:00" /></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Bitiş</label><input type="text" name="endTime" class="form-control form-control-sm" value="16:00" /></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Mola (dk) / Mesai</label><div class="d-flex gap-1"><input type="number" name="breakMinutes" class="form-control form-control-sm" value="45" /><input type="text" name="overtimeMultiplier" class="form-control form-control-sm" value="1,5" /></div></div>
-            <div class="col-md-2 d-grid"><button type="submit" class="btn btn-primary btn-sm">Plan Ekle</button></div>
-        </form>
-    </div>
-</div>
-
-<div class="card mb-3">
-    <div class="card-body">
-        <form method="get" asp-action="WorkSchedules" class="row g-2 align-items-center">
-            <div class="col-md-5">
-                <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Plan kodu veya adı ara..." />
+<div class="container-fluid py-3" style="max-width: 1140px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h3 class="mb-0 fw-semibold">
+                @(selectedDayIndex >= 0
+                    ? $"Günlük Çalışma Çizelgesi — {dayNames[selectedDayIndex]} ({board.WeekStartMonday.AddDays(selectedDayIndex).ToString("dd.MM.yyyy")})"
+                    : "Haftalık Çalışma Çizelgesi")
+            </h3>
+            <div class="text-muted small">
+                @board.WeekStartMonday.ToString("dd.MM.yyyy") – @board.WeekEndSunday.ToString("dd.MM.yyyy") •
+                Görünüm: <strong>@(selectedDayIndex >= 0 ? "Tek Gün" : "Tüm Hafta (7 Gün)")</strong> •
+                Durum: <strong>@board.ApprovalStatus</strong>
             </div>
-            <div class="col-md-3">
-                <select name="status" class="form-select form-select-sm">
-                    <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Planlar</option>
-                    <option value="Aktif" selected="@(currentStatus == "Aktif")">Aktif</option>
-                    <option value="Pasif" selected="@(currentStatus == "Pasif")">Pasif</option>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/Portal/WorkSchedules" class="btn btn-outline-primary btn-sm">Bu Hafta</a>
+            <a href="/Portal/WorkSchedules?weekStart=@board.WeekStartMonday.AddDays(-7).ToString("yyyy-MM-dd")&amp;dayIndex=@selectedDayIndex&amp;team=@Uri.EscapeDataString(board.SelectedTeam)&amp;line=@Uri.EscapeDataString(board.SelectedLine)&amp;shiftCode=@Uri.EscapeDataString(board.SelectedShiftCode)&amp;status=@Uri.EscapeDataString(board.ApprovalStatus)&amp;employeeCode=@Uri.EscapeDataString(selectedEmployee)" class="btn btn-outline-secondary btn-sm">Önceki Hafta</a>
+            <a href="/Portal/WorkSchedules?weekStart=@board.WeekStartMonday.AddDays(7).ToString("yyyy-MM-dd")&amp;dayIndex=@selectedDayIndex&amp;team=@Uri.EscapeDataString(board.SelectedTeam)&amp;line=@Uri.EscapeDataString(board.SelectedLine)&amp;shiftCode=@Uri.EscapeDataString(board.SelectedShiftCode)&amp;status=@Uri.EscapeDataString(board.ApprovalStatus)&amp;employeeCode=@Uri.EscapeDataString(selectedEmployee)" class="btn btn-outline-secondary btn-sm">Sonraki Hafta</a>
+            <a href="/Portal/DownloadWeeklyScheduleCsv?weekStart=@board.WeekStartMonday.ToString("yyyy-MM-dd")&amp;team=@Uri.EscapeDataString(board.SelectedTeam)&amp;line=@Uri.EscapeDataString(board.SelectedLine)&amp;shiftCode=@Uri.EscapeDataString(board.SelectedShiftCode)&amp;status=@Uri.EscapeDataString(board.ApprovalStatus)" class="btn btn-dark btn-sm">CSV İndir</a>
+        </div>
+    </div>
+
+    @if (TempData["ScheduleToast"] != null)
+    {
+        <div class="alert alert-success py-2 small">@TempData["ScheduleToast"]</div>
+    }
+
+    <form id="scheduleFilterForm" method="get" action="/Portal/WorkSchedules" class="card mb-3">
+        <div class="card-body py-2 row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Hafta Başlangıcı</label>
+                <input type="date" id="weekStartInput" name="weekStart" value="@((weekInput ?? board.WeekStartMonday).ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Gün Seçimi</label>
+                <select name="dayIndex" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="-1" selected="@(selectedDayIndex == -1)">Tüm Hafta (7 Gün)</option>
+                    @for (int i = 0; i < 7; i++)
+                    {
+                        var dtOption = board.WeekStartMonday.AddDays(i);
+                        <option value="@i" selected="@(selectedDayIndex == i)">@dayNames[i] (@dtOption.ToString("dd.MM"))</option>
+                    }
                 </select>
             </div>
-            <div class="col-md-4 d-flex gap-2">
-                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Kişi</label>
+                <select name="employeeCode" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="TÜMÜ" selected="@(string.Equals(selectedEmployee, "TÜMÜ", StringComparison.OrdinalIgnoreCase))">Tüm Personel</option>
+                    @foreach (var p in allRoster)
+                    {
+                        <option value="@p.EmployeeCode" selected="@(string.Equals(selectedEmployee, p.EmployeeCode, StringComparison.OrdinalIgnoreCase))">@p.EmployeeName (@p.EmployeeCode)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Ekip</label>
+                <select name="team" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="TÜMÜ" selected="@(board.SelectedTeam == "TÜMÜ")">Tüm Ekipler</option>
+                    <option value="A Ekibi" selected="@(board.SelectedTeam == "A Ekibi")">A Ekibi</option>
+                    <option value="B Ekibi" selected="@(board.SelectedTeam == "B Ekibi")">B Ekibi</option>
+                    <option value="C Ekibi" selected="@(board.SelectedTeam == "C Ekibi")">C Ekibi</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Hat</label>
+                <select name="line" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="TÜMÜ" selected="@(board.SelectedLine == "TÜMÜ")">Tüm Hatlar</option>
+                    <option value="HAT-01" selected="@(board.SelectedLine == "HAT-01")">HAT-01</option>
+                    <option value="HAT-02" selected="@(board.SelectedLine == "HAT-02")">HAT-02</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <input type="hidden" name="shiftCode" value="@board.SelectedShiftCode" />
+                <input type="hidden" name="status" value="@board.ApprovalStatus" />
+                <button type="submit" class="btn btn-primary btn-sm w-100">Göster</button>
                 <a href="/Portal/WorkSchedules" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
             </div>
-        </form>
+        </div>
+    </form>
+
+    <div class="card mb-3">
+        <div class="card-header bg-light py-2">
+            <strong class="small">Hızlı Günlük Vardiya / İzin / Fazla Mesai Ataması</strong>
+        </div>
+        <div class="card-body py-2">
+            <form method="post" action="/Portal/SaveShiftAssignment" class="row g-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="weekStart" value="@board.WeekStartMonday.ToString("yyyy-MM-dd")" />
+                <input type="hidden" name="team" value="@board.SelectedTeam" />
+                <input type="hidden" name="line" value="@board.SelectedLine" />
+                <input type="hidden" name="status" value="@board.ApprovalStatus" />
+
+                <div class="col-md-2">
+                    <label class="form-label small mb-1">Tarih</label>
+                    <input type="date" name="workDate" value="@defaultWorkDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" required />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small mb-1">Personel</label>
+                    <select name="employeeCode" class="form-select form-select-sm" required>
+                        @foreach (var p in allRoster)
+                        {
+                            <option value="@p.EmployeeCode" selected="@(string.Equals(selectedEmployee, p.EmployeeCode, StringComparison.OrdinalIgnoreCase))">@p.EmployeeName (@p.EmployeeCode)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-1">Vardiya / Durum</label>
+                    <select name="shiftCode" class="form-select form-select-sm">
+                        <option value="V1">V1 (08:00-16:00)</option>
+                        <option value="V2">V2 (16:00-24:00)</option>
+                        <option value="V3">V3 (00:00-08:00)</option>
+                        <option value="HT">HT (Hafta Tatili)</option>
+                        <option value="Yİ">Yİ (Yıllık İzin)</option>
+                        <option value="RP">RP (Rapor)</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small mb-1">Fazla Mesai (sa)</label>
+                    <input type="number" step="0.5" min="0" max="12" name="overtimeHours" value="0" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <input type="text" name="note" placeholder="Açıklama (opsiyonel)" class="form-control form-control-sm" />
+                    <button type="submit" class="btn btn-success btn-sm">Kaydet</button>
+                </div>
+            </form>
+        </div>
     </div>
+
+    <div id="personDetailDrawer" class="card border-primary mb-3" style="display:none;">
+        <div class="card-header bg-primary text-white py-2 d-flex justify-content-between align-items-center">
+            <div>
+                <strong id="pdTitle">Personel Detayı</strong>
+                <span id="pdMeta" class="small ms-2 opacity-75"></span>
+            </div>
+            <button type="button" class="btn btn-sm btn-light py-0 px-2" onclick="closePersonDetail()">Kapat</button>
+        </div>
+        <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-6 col-md-3">
+                    <div class="border rounded p-2 bg-light">
+                        <div class="text-muted small">Geçen Hafta Toplam</div>
+                        <div id="pdPastTotal" class="fw-bold fs-6">-</div>
+                        <div id="pdPastSub" class="text-muted small">-</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="border rounded p-2 bg-light">
+                        <div class="text-muted small">Bu Hafta Toplam</div>
+                        <div id="pdCurTotal" class="fw-bold fs-6">-</div>
+                        <div id="pdCurSub" class="text-muted small">-</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="border rounded p-2 bg-light">
+                        <div class="text-muted small">Haftalık Saat Farkı</div>
+                        <div id="pdDiffTotal" class="fw-bold fs-6">-</div>
+                        <div class="text-muted small">Bu hafta - Geçen hafta</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="border rounded p-2 bg-light">
+                        <div class="text-muted small">Fazla Mesai Değişimi</div>
+                        <div id="pdDiffOt" class="fw-bold fs-6">-</div>
+                        <div id="pdOtCompare" class="text-muted small">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="border rounded">
+                        <div class="bg-light px-3 py-2 border-bottom d-flex justify-content-between">
+                            <strong class="small">Geçen Hafta Ne Yapmış?</strong>
+                            <span id="pdPastRange" class="small text-muted"></span>
+                        </div>
+                        <table class="table table-sm mb-0">
+                            <thead>
+                                <tr class="text-muted small">
+                                    <th>Gün</th>
+                                    <th>Vardiya / Durum</th>
+                                    <th class="text-end">FM</th>
+                                    <th class="text-end">Toplam</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pdPastBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="border rounded">
+                        <div class="bg-light px-3 py-2 border-bottom d-flex justify-content-between">
+                            <strong class="small">Bu Hafta Ne Yapmış / Planlı?</strong>
+                            <span id="pdCurRange" class="small text-muted"></span>
+                        </div>
+                        <table class="table table-sm mb-0">
+                            <thead>
+                                <tr class="text-muted small">
+                                    <th>Gün</th>
+                                    <th>Vardiya / Durum</th>
+                                    <th class="text-end">FM</th>
+                                    <th class="text-end">Toplam</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pdCurBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-2 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="card">
+                <div class="card-body py-2">
+                    <div class="text-muted small">@(selectedDayIndex >= 0 ? "Günlük Kadro" : "Aktif Kadro")</div>
+                    <div class="fw-bold fs-6">@summaryHeadcount kişi</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card">
+                <div class="card-body py-2">
+                    <div class="text-muted small">Normal Çalışma</div>
+                    <div class="fw-bold fs-6">@summaryRegular.ToString("0.0", tr) sa</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card">
+                <div class="card-body py-2">
+                    <div class="text-muted small">Planlı Fazla Mesai</div>
+                    <div class="fw-bold fs-6">@summaryOvertime.ToString("0.0", tr) sa</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card">
+                <div class="card-body py-2">
+                    <div class="text-muted small">Toplam Planlı</div>
+                    <div class="fw-bold fs-6">@summaryGross.ToString("0.0", tr) sa</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @foreach (int d in visibleDayIndices)
+    {
+        var dayDate = board.WeekStartMonday.AddDays(d);
+        var dayLabel = dayNames[d];
+
+        var workingRows = displayRows
+            .Select(r => new { Row = r, Slot = r.Days[d] })
+            .Where(x => !x.Slot.IsRestDay)
+            .OrderBy(x => x.Slot.ShiftCode)
+            .ThenBy(x => x.Row.PrimaryLine)
+            .ThenBy(x => x.Row.EmployeeCode)
+            .ToList();
+
+        var offRows = displayRows
+            .Select(r => new { Row = r, Slot = r.Days[d] })
+            .Where(x => x.Slot.IsRestDay)
+            .OrderBy(x => x.Row.EmployeeCode)
+            .ToList();
+
+        var v1Count = workingRows.Count(x => x.Slot.ShiftCode == "V1");
+        var v2Count = workingRows.Count(x => x.Slot.ShiftCode == "V2");
+        var v3Count = workingRows.Count(x => x.Slot.ShiftCode == "V3");
+
+        <div class="card mb-3">
+            <div class="card-header bg-light py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <strong>@dayLabel</strong>
+                    <span class="text-muted small ms-2">@dayDate.ToString("dd.MM.yyyy")</span>
+                </div>
+                <div class="small text-muted">
+                    V1: <strong>@v1Count</strong> •
+                    V2: <strong>@v2Count</strong> •
+                    V3: <strong>@v3Count</strong> •
+                    Tatil/İzin: <strong>@offRows.Count</strong>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead>
+                        <tr class="text-muted small">
+                            <th style="width: 100px;">Sicil</th>
+                            <th>Personel</th>
+                            <th style="width: 110px;">Ekip</th>
+                            <th style="width: 100px;">Hat</th>
+                            <th style="width: 220px;">Vardiya</th>
+                            <th class="text-end" style="width: 90px;">Süre</th>
+                            <th class="text-end" style="width: 85px;">Detay</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in workingRows)
+                        {
+                            var hoursForDay = item.Slot.RegularHours + item.Slot.OvertimeHours;
+                            <tr>
+                                <td>@item.Row.EmployeeCode</td>
+                                <td>
+                                    <a href="javascript:void(0)" class="text-decoration-none fw-semibold" onclick="openPersonDetail('@item.Row.EmployeeCode')">@item.Row.EmployeeName</a>
+                                    <span class="text-muted small">• @item.Row.PositionTitle</span>
+                                </td>
+                                <td>@item.Row.TeamCode</td>
+                                <td>@item.Row.PrimaryLine</td>
+                                <td>
+                                    @item.Slot.ShiftCode (@item.Slot.ShiftWindow)
+                                    @if (item.Slot.OvertimeHours > 0)
+                                    {
+                                        <span class="text-muted small">(+@item.Slot.OvertimeHours.ToString("0.0", tr)s FM)</span>
+                                    }
+                                </td>
+                                <td class="text-end fw-semibold">@hoursForDay.ToString("0.0", tr) sa</td>
+                                <td class="text-end">
+                                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="openPersonDetail('@item.Row.EmployeeCode')">Detay</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (offRows.Count > 0)
+                {
+                    <div class="px-3 py-2 bg-light border-top small text-muted">
+                        <strong>Hafta Tatili / İzin / Rapor:</strong>
+                        @string.Join(", ", offRows.Select(x => $"{x.Row.EmployeeName} ({x.Row.EmployeeCode} • {x.Slot.ShiftCode})"))
+                    </div>
+                }
+            </div>
+        </div>
+    }
 </div>
 
-<div class="card">
-    <div class="table-responsive">
-        <table class="table table-hover mb-0 align-middle">
-            <thead><tr><th>Kod</th><th>Çalışma Planı</th><th>Saat Aralığı</th><th>Mola Süresi</th><th>Mesai Katsayısı</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
-            <tbody>
-                @if (!Model.Any())
-                {
-                    <tr><td colspan="7" class="text-center text-muted py-4">Kayıt bulunamadı.</td></tr>
-                }
-                @foreach (var item in Model)
-                {
-                    <tr>
-                        <td class="fw-semibold">@item.Code</td>
-                        <td>@item.Name</td>
-                        <td>@item.StartTime - @item.EndTime</td>
-                        <td>@item.BreakMinutes dk</td>
-                        <td>@item.OvertimeMultiplier x</td>
-                        <td><span class="badge @(item.IsActive ? "bg-success" : "bg-secondary")">@(item.IsActive ? "Aktif" : "Pasif")</span></td>
-                        <td class="text-end">
-                            <form method="post" asp-action="ToggleSchedule" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsActive ? "Pasife Al" : "Aktif Yap")</button></form>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
-</div>
-<!-- FV_WEEKLY_ROSTER_CARD_START -->
-<div class="card border-0 shadow-sm mt-3">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center">
-        <div>
-            <span class="fw-semibold">Haftalık Vardiya &amp; Rotasyon Çizelgesi (Excel / CSV)</span>
-            <div class="text-muted small">Aktif personel, ekip hat atamaları, onaylı izinler ve 45 saatlik haftalık net mesai dağılımını dışa aktarır.</div>
-        </div>
-        <span class="badge bg-success-subtle text-success border border-success-subtle">Kurumsal Format</span>
-    </div>
-    <div class="card-body">
-        <form method="get" action="/Portal/ExportWeeklyShiftRosterCsv" class="row g-2 align-items-end">
-            <div class="col-md-3">
-                <label class="form-label small fw-semibold mb-1">Hafta Başlangıcı (Pazartesi)</label>
-                <input type="date" name="weekStart" value="2026-11-23" class="form-control form-control-sm" />
-            </div>
-            <div class="col-md-5">
-                <button type="submit" class="btn btn-success btn-sm">
-                    Haftalık Vardiya Çizelgesini İndir (Excel / CSV)
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-<!-- FV_WEEKLY_ROSTER_CARD_END -->
+<script>
+    const personDetailsMap = @Html.Raw(jsonData);
+
+    function fmtHours(v) {
+        return Number(v || 0).toFixed(1).replace('.', ',') + ' sa';
+    }
+
+    function fmtSignedHours(v) {
+        const num = Number(v || 0);
+        const sign = num > 0 ? '+' : '';
+        return sign + num.toFixed(1).replace('.', ',') + ' sa';
+    }
+
+    function renderDayRows(tbodyId, days) {
+        const tbody = document.getElementById(tbodyId);
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        for (const d of days) {
+            const trEl = document.createElement('tr');
+            trEl.innerHTML =
+                <td class="small"><strong></strong> <span class="text-muted">()</span></td> +
+                <td class="small"></td> +
+                <td class="small text-end"></td> +
+                <td class="small text-end fw-semibold"></td>;
+            tbody.appendChild(trEl);
+        }
+    }
+
+    function openPersonDetail(code) {
+        const info = personDetailsMap[code];
+        if (!info) return;
+
+        document.getElementById('pdTitle').textContent = ${info.name} () — Geçen Hafta & Bu Hafta Detayı;
+        document.getElementById('pdMeta').textContent = ${info.role} •  • ;
+
+        document.getElementById('pdPastTotal').textContent = fmtHours(info.pastTotal);
+        document.getElementById('pdPastSub').textContent = ${info.pastActiveDays} gün çalışma •  normal;
+
+        document.getElementById('pdCurTotal').textContent = fmtHours(info.curTotal);
+        document.getElementById('pdCurSub').textContent = ${info.curActiveDays} gün çalışma •  normal;
+
+        const diffTotalEl = document.getElementById('pdDiffTotal');
+        diffTotalEl.textContent = fmtSignedHours(info.diffTotal);
+        diffTotalEl.className = 'fw-bold fs-6 ' + (info.diffTotal > 0 ? 'text-success' : (info.diffTotal < 0 ? 'text-danger' : 'text-dark'));
+
+        const diffOtEl = document.getElementById('pdDiffOt');
+        diffOtEl.textContent = fmtSignedHours(info.diffOt);
+        document.getElementById('pdOtCompare').textContent = Geçen:  → Bu: ;
+
+        document.getElementById('pdPastRange').textContent = info.pastRange;
+        document.getElementById('pdCurRange').textContent = info.curRange;
+
+        renderDayRows('pdPastBody', info.pastDays);
+        renderDayRows('pdCurBody', info.curDays);
+
+        const drawer = document.getElementById('personDetailDrawer');
+        drawer.style.display = 'block';
+        drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function closePersonDetail() {
+        const drawer = document.getElementById('personDetailDrawer');
+        if (drawer) drawer.style.display = 'none';
+    }
+</script>
+<script>
+    (function () {
+        const form = document.getElementById('scheduleFilterForm');
+        const dateInput = document.getElementById('weekStartInput');
+        if (!form || !dateInput) return;
+
+        let lastSubmitted = dateInput.value;
+        function submitIfChanged() {
+            const val = (dateInput.value || '').trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(val) && val !== lastSubmitted) {
+                lastSubmitted = val;
+                form.submit();
+            }
+        }
+
+        dateInput.addEventListener('change', submitIfChanged);
+        dateInput.addEventListener('blur', submitIfChanged);
+        dateInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                submitIfChanged();
+            }
+        });
+    })();
+</script>

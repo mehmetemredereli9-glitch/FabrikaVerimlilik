@@ -1,3 +1,6 @@
+@{
+    var isWorkerRole = (Context.Session.GetString("CurrentRole") ?? "Admin") == "Worker";
+}
 @model List<FabrikaVerimlilik.Models.Entities.LeaveRequestRecord>
 @{
     ViewData["Title"] = "İzin Yönetimi & Onay Talepleri";
@@ -80,10 +83,10 @@
                         <td>@item.Days gün</td>
                         <td>@item.Reason</td>
                         <td><span class="badge @badge">@item.Status</span></td>
-                        <td class="text-end">
+                        @if (!isWorkerRole) { @if (!isWorkerRole) { <td class="text-end">
                             <form method="post" asp-action="SetLeaveStatus" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="status" value="Onaylandı" /><button type="submit" class="btn btn-success btn-sm">Onayla</button></form>
                             <form method="post" asp-action="SetLeaveStatus" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="status" value="Reddedildi" /><button type="submit" class="btn btn-outline-danger btn-sm">Reddet</button></form>
-                        </td>
+                        </td> } else { <td class="text-end"><span class="badge bg-secondary">Yetki Yok (Salt Okunur)</span></td> } } else { <td class="text-end"><span class="badge bg-secondary">Yetki Yok (Salt Okunur)</span></td> }
                     </tr>
                 }
             </tbody>

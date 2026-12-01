@@ -1,0 +1,342 @@
+@model FabrikaVerimlilik.Models.Enterprise.EnterpriseControlViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Kurumsal Kontrol Merkezi";
+    var tr = new CultureInfo("tr-TR");
+}
+
+<div class="container-fluid py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h2 class="mb-0">Kurumsal Kontrol Merkezi</h2>
+            <small class="text-muted">Maliyet &amp; Kök Neden • Sorumlu Aksiyon Takibi • Vardiya Devir Teslim • Kritik Eşik Uyarıları • Yedekleme</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a asp-controller="Enterprise" asp-action="ExportCostCsv" class="btn btn-outline-primary btn-sm">Maliyet CSV İndir</a>
+            <form asp-controller="Enterprise" asp-action="BackupDatabase" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-dark btn-sm">Veritabanı Yedeği Al</button>
+            </form>
+        </div>
+    </div>
+
+    @if (TempData["EnterpriseStatus"] != null)
+    {
+        <div class="alert alert-success py-2">@TempData["EnterpriseStatus"]</div>
+    }
+
+    @if (Model.ThresholdAlerts.Length > 0)
+    {
+        <div class="alert alert-warning">
+            <strong>Kritik Eşik Uyarıları:</strong>
+            <ul class="mb-0 mt-1">
+                @foreach (var alert in Model.ThresholdAlerts)
+                {
+                    <li>@alert</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card border-danger h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Tahmini Toplam Kayıp</div>
+                    <div class="fs-4 fw-bold text-danger">@Model.TotalEstimatedLossTry.ToString("N2", tr) TL</div>
+                    <div class="small text-muted mt-1">Duruş: @Model.DowntimeLossTry.ToString("N2", tr) TL • Fire: @Model.ScrapLossTry.ToString("N2", tr) TL</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Açık Aksiyonlar</div>
+                    <div class="fs-4 fw-bold">@Model.OpenActionCount</div>
+                    <div class="small text-danger mt-1">Gecikmiş: @Model.OverdueActionCount</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Bekleyen Vardiya Devirleri</div>
+                    <div class="fs-4 fw-bold">@Model.PendingHandoverCount</div>
+                    <div class="small text-muted mt-1">Devralan onay bekliyor</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Hedef OEE &amp; Limitler</div>
+                    <div class="fs-5 fw-bold">OEE ≥ %@Model.MinimumOeeTarget.ToString("0.0", tr)</div>
+                    <div class="small text-muted mt-1">Fire ≤ @Model.MaxScrapThreshold • Duruş ≤ @Model.MaxDowntimeThresholdMinutes dk</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header fw-bold">Hat Bazlı Duruş &amp; Fire Maliyet Dağılımı</div>
+                <div class="card-body p-0">
+                    <table class="table table-striped mb-0">
+                        <thead>
+                            <tr>
+                                <th>Hat</th>
+                                <th>Duruş</th>
+                                <th>Fire</th>
+                                <th>Duruş Kaybı</th>
+                                <th>Fire Kaybı</th>
+                                <th>Toplam Kayıp</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in Model.LineCosts)
+                            {
+                                <tr>
+                                    <td><strong>@line.LineCode</strong></td>
+                                    <td>@line.DowntimeMinutes dk</td>
+                                    <td>@line.ScrapUnits adet</td>
+                                    <td>@line.DowntimeCostTry.ToString("N2", tr) TL</td>
+                                    <td>@line.ScrapCostTry.ToString("N2", tr) TL</td>
+                                    <td class="fw-bold">@line.TotalCostTry.ToString("N2", tr) TL</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header fw-bold">Eşik Uyarıları ve Birim Maliyet Parametreleri</div>
+                <div class="card-body">
+                    <form asp-controller="Enterprise" asp-action="SaveThresholds" method="post" class="row g-2">
+                        @Html.AntiForgeryToken()
+                        <div class="col-6">
+                            <label class="form-label small">Minimum Hedef OEE (%)</label>
+                            <input type="number" step="0.1" name="minimumOeeTarget" value="@Model.MinimumOeeTarget.ToString(CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Maks. Fire Eşiği (Adet)</label>
+                            <input type="number" name="maxScrapThreshold" value="@Model.MaxScrapThreshold" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Maks. Duruş Eşiği (Dk)</label>
+                            <input type="number" name="maxDowntimeThresholdMinutes" value="@Model.MaxDowntimeThresholdMinutes" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Saatlik Duruş Maliyeti (TL)</label>
+                            <input type="number" step="10" name="hourlyDowntimeCostTry" value="@Model.HourlyDowntimeCostTry.ToString(CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Birim Fire Maliyeti (TL / Adet)</label>
+                            <input type="number" step="5" name="unitScrapCostTry" value="@Model.UnitScrapCostTry.ToString(CultureInfo.InvariantCulture)" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-12 mt-2">
+                            <button type="submit" class="btn btn-primary btn-sm w-100">Parametreleri Kaydet</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header fw-bold">Yeni Kök Neden Aksiyonu Ata</div>
+                <div class="card-body">
+                    <form asp-controller="Enterprise" asp-action="AddAction" method="post" class="row g-2">
+                        @Html.AntiForgeryToken()
+                        <div class="col-6">
+                            <label class="form-label small">Hat Kodu</label>
+                            <input type="text" name="lineCode" value="HAT-01" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Vardiya</label>
+                            <input type="text" name="shiftCode" value="VARDIYA-A" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Kök Neden</label>
+                            <select name="rootCause" class="form-select form-select-sm">
+                                <option>Duruş</option>
+                                <option>Fire</option>
+                                <option>Ekipman / Bakım</option>
+                                <option>Hammadde / Kalite</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Termin Tarihi</label>
+                            <input type="date" name="dueDate" value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Aksiyon Başlığı</label>
+                            <input type="text" name="title" placeholder="Örn: Konveyör kayış gerginlik ayarı" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Sorumlu Kişi</label>
+                            <input type="text" name="assigneeName" value="Zeynep Koç (MH-202)" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small">Tahmini Maliyet (TL)</label>
+                            <input type="number" step="50" name="estimatedCostTry" value="750" class="form-control form-control-sm" />
+                        </div>
+                        <input type="hidden" name="assigneeRole" value="Vardiya Mühendisi" />
+                        <div class="col-12 mt-2">
+                            <button type="submit" class="btn btn-success btn-sm w-100">Aksiyonu Kaydet</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header fw-bold">Aksiyon Takip Listesi</div>
+                <div class="card-body p-0">
+                    <table class="table table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Kod</th>
+                                <th>Hat / Neden</th>
+                                <th>Aksiyon</th>
+                                <th>Sorumlu</th>
+                                <th>Termin</th>
+                                <th>Durum</th>
+                                <th>İşlem</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.Actions)
+                            {
+                                <tr>
+                                    <td><strong>@a.Code</strong></td>
+                                    <td>@a.LineCode • @a.RootCauseCategory</td>
+                                    <td>@a.Title</td>
+                                    <td>@a.AssigneeName</td>
+                                    <td>@a.DueDate.ToString("dd.MM.yyyy")</td>
+                                    <td>
+                                        @if (a.Status == "Kapalı")
+                                        {
+                                            <span class="badge bg-secondary">Kapalı</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark">@a.Status</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (a.Status != "Kapalı")
+                                        {
+                                            <form asp-controller="Enterprise" asp-action="CloseAction" method="post" class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@a.Id" />
+                                                <button type="submit" class="btn btn-outline-success btn-sm py-0 px-2">Kapat</button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header fw-bold">Vardiya Devir Teslim Formu</div>
+                <div class="card-body">
+                    <form asp-controller="Enterprise" asp-action="AddHandover" method="post" class="row g-2">
+                        @Html.AntiForgeryToken()
+                        <div class="col-4">
+                            <label class="form-label small">Devreden</label>
+                            <input type="text" name="outgoingShiftCode" value="VARDIYA-A" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small">Devralan</label>
+                            <input type="text" name="incomingShiftCode" value="VARDIYA-B" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small">Hat</label>
+                            <input type="text" name="lineCode" value="HAT-01" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Devreden Personel</label>
+                            <input type="text" name="handoverBy" value="Zeynep Koç (MH-202)" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Açık Arıza / Üretim Notları</label>
+                            <textarea name="openIssuesSummary" rows="2" class="form-control form-control-sm" placeholder="Sonraki vardiyaya devredilen açık işler..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Stok ve İSG Durumu</label>
+                            <textarea name="stockAndSafetyNotes" rows="2" class="form-control form-control-sm" placeholder="Hammadde yeterliliği ve İSG kontrolleri..."></textarea>
+                        </div>
+                        <div class="col-12 mt-2">
+                            <button type="submit" class="btn btn-dark btn-sm w-100">Devir Teslim Kaydı Aç</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header fw-bold">Vardiya Devir Teslim Geçmişi ve Onayları</div>
+                <div class="card-body p-0">
+                    <table class="table table-striped mb-0">
+                        <thead>
+                            <tr>
+                                <th>Hat</th>
+                                <th>Vardiya Akışı</th>
+                                <th>Açık Konular &amp; İSG</th>
+                                <th>Onay Durumu</th>
+                                <th>Onay İşlemi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var h in Model.Handovers)
+                            {
+                                <tr>
+                                    <td><strong>@h.LineCode</strong></td>
+                                    <td>@h.OutgoingShiftCode → @h.IncomingShiftCode<br /><small class="text-muted">@h.HandoverBy</small></td>
+                                    <td>
+                                        <div>@h.OpenIssuesSummary</div>
+                                        <small class="text-muted">@h.StockAndSafetyNotes</small>
+                                    </td>
+                                    <td>
+                                        @if (h.IsAcknowledged)
+                                        {
+                                            <span class="badge bg-success">Onaylandı</span><br />
+                                            <small class="text-muted">@h.AcknowledgedBy</small>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning text-dark">Onay Bekliyor</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!h.IsAcknowledged)
+                                        {
+                                            <form asp-controller="Enterprise" asp-action="AcknowledgeHandover" method="post" class="d-flex gap-1">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@h.Id" />
+                                                <input type="text" name="acknowledgedBy" value="Selin Doğan (SF-301)" class="form-control form-control-sm" style="max-width:155px;" />
+                                                <button type="submit" class="btn btn-primary btn-sm">Onayla</button>
+                                            </form>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

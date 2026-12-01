@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using FabrikaVerimlilik.Models;
 using Microsoft.EntityFrameworkCore;
 using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Authorization;
@@ -1495,6 +1498,66 @@ public class PortalController : Controller
             : $"{item.ShiftCode} ({item.LineCode}) vardiya kilidi açıldı (denetim kaydı işlendi).";
         return RedirectToAction(nameof(ShiftClosures));
     }
+                [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult BulkToggleShiftLock(string mode, string? line, string? lockState, int[]? selectedIds)
+        {
+            var normalizedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
+            var query = _db.ShiftClosures.AsQueryable();
+
+            if (selectedIds != null && selectedIds.Length > 0)
+            {
+                query = query.Where(x => selectedIds.Contains(x.Id));
+            }
+            else if (!string.IsNullOrWhiteSpace(line) && !IsAll(line))
+            {
+                var ln = Normalize(line);
+                query = query.Where(x => x.LineCode != null && x.LineCode.ToUpper() == ln);
+            }
+
+            var records = query.ToList();
+            var changedCount = 0;
+
+            if (normalizedMode == "toggle")
+            {
+                // Tum kayitlar kilitliyse hepsini ac, degilse hepsini kilitle (toplu ac/kapa)
+                var allLocked = records.Count > 0 && records.All(x => x.IsLocked);
+                var targetState = !allLocked;
+                foreach (var rec in records)
+                {
+                    if (rec.IsLocked != targetState)
+                    {
+                        rec.IsLocked = targetState;
+                        changedCount++;
+                    }
+                }
+            }
+            else
+            {
+                var targetLock = normalizedMode == "lock";
+                foreach (var rec in records)
+                {
+                    if (rec.IsLocked != targetLock)
+                    {
+                        rec.IsLocked = targetLock;
+                        changedCount++;
+                    }
+                }
+            }
+
+            if (changedCount > 0)
+            {
+                _db.SaveChanges();
+            }
+
+            TempData["SuccessMessage"] = normalizedMode == "toggle"
+                ? $"Toplu aç/kapa tamamlandı ({changedCount} kayıt güncellendi)."
+                : (normalizedMode == "lock"
+                    ? $"{changedCount} vardiya kapanış kaydı kilitlendi."
+                    : $"{changedCount} vardiya kapanış kaydının kilidi açıldı.");
+
+            return RedirectToAction(nameof(ShiftClosures), new { line, lockState });
+        }
 
     [Authorize(Roles = "Yonetici")]
     [HttpPost]
@@ -1872,4 +1935,171 @@ public class PortalController : Controller
             return File(bytes, "text/csv; charset=utf-8", $"Haftalik_Vardiya_Cizelgesi_{monday:yyyyMMdd}_{sunday:yyyyMMdd}.csv");
         }
         // FV_WEEKLY_ROSTER_EXPORT_END
+
+        [HttpGet]
+        [HttpGet]
+        public IActionResult DownloadWeeklyScheduleCsv(DateTime? weekStart, string? team, string? line, string? shiftCode, string? status)
+        {
+            var svc = new FabrikaVerimlilik.Services.EnterpriseWeeklyScheduleService(Directory.GetCurrentDirectory());
+            var actor = User?.Identity?.IsAuthenticated == true ? User.Identity.Name : "Selin Doğan (SF-301)";
+            var csv = svc.BuildCleanEnterpriseCsv(weekStart, team, line, shiftCode, status, actor);
+            var preamble = System.Text.Encoding.UTF8.GetPreamble();
+            var body = System.Text.Encoding.UTF8.GetBytes(csv);
+            var payload = new byte[preamble.Length + body.Length];
+            System.Buffer.BlockCopy(preamble, 0, payload, 0, preamble.Length);
+            System.Buffer.BlockCopy(body, 0, payload, preamble.Length, body.Length);
+            return File(payload, "text/csv; charset=utf-8", "Kurumsal_Haftalik_Vardiya_Cizelgesi.csv");
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult SaveShiftAssignment(DateTime workDate, string employeeCode, string shiftCode, double overtimeHours, string? note, DateTime? weekStart, string? team, string? line, string? status)
+        {
+            if (!string.IsNullOrWhiteSpace(employeeCode))
+            {
+                var store = new FabrikaVerimlilik.Services.ShiftOverrideStore(Directory.GetCurrentDirectory());
+                var actor = User?.Identity?.IsAuthenticated == true ? User.Identity.Name : "Selin Doğan (SF-301)";
+                store.UpsertOverride(workDate, employeeCode, shiftCode ?? "V1", overtimeHours, note ?? string.Empty, actor ?? "Selin Doğan (SF-301)");
+                TempData["ScheduleToast"] = $"{workDate:dd.MM.yyyy} tarihi için {employeeCode.Trim()} kaydı güncellendi ({shiftCode}).";
+            }
+
+            var w = (weekStart ?? FabrikaVerimlilik.Services.EnterpriseWeeklyScheduleService.GetMonday(workDate)).ToString("yyyy-MM-dd");
+            return Redirect($"/Portal/WorkSchedules?weekStart={w}&team={Uri.EscapeDataString(team ?? "TÜMÜ")}&line={Uri.EscapeDataString(line ?? "TÜMÜ")}&status={Uri.EscapeDataString(status ?? "Onaylı")}");
+        }
+
+        
+        
+        [HttpGet]
+        public IActionResult Login()
+        {
+            return View();
+        }
+
+                        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public IActionResult Login(string? username, string? password, string? roleName)
+        {
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+            {
+                ViewBag.Error = "Kullanıcı adı ve şifre zorunludur.";
+                return View();
+            }
+
+            var rawInput = username.Trim();
+            var normalizedKey = rawInput.ToLowerInvariant()
+                .Replace(" ", ".")
+                .Replace("ı", "i")
+                .Replace("ğ", "g")
+                .Replace("ü", "u")
+                .Replace("ş", "s")
+                .Replace("ö", "o")
+                .Replace("ç", "c");
+
+            var passwordHash = FvComputeSha256(password);
+
+            try
+            {
+                _db.Database.ExecuteSqlRaw(@"
+                    CREATE TABLE IF NOT EXISTS SystemUsers (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        UserName TEXT NOT NULL UNIQUE,
+                        FullName TEXT NOT NULL,
+                        RoleCode TEXT NOT NULL,
+                        RoleLabel TEXT NOT NULL,
+                        PasswordHash TEXT NOT NULL,
+                        IsActive INTEGER NOT NULL DEFAULT 1
+                    );
+                ");
+                _db.Database.ExecuteSqlRaw(@"
+                    INSERT OR IGNORE INTO SystemUsers (UserName, FullName, RoleCode, RoleLabel, PasswordHash, IsActive) VALUES
+                    ('selin.dogan', 'Selin Doğan', 'Admin', 'Fabrika Müdürü / Admin', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
+                    ('zeynep.koc', 'Zeynep Koç', 'Engineer', 'Vardiya Mühendisi', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
+                    ('mehmet.kaya', 'Mehmet Kaya', 'Worker', 'Hat Operatörü', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
+                    ('ali.yilmaz', 'Ali Yılmaz', 'Worker', 'Düz İşçi / Saha Personeli', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1);
+                ");
+            }
+            catch
+            {
+                // Tablo hazirlik hatasi yutulur
+            }
+
+            var dbUser = _db.Database.SqlQueryRaw<DbAuthUser>(
+                @"SELECT UserName, FullName, RoleCode, RoleLabel, PasswordHash, IsActive
+                  FROM SystemUsers
+                  WHERE LOWER(UserName) = {0} OR LOWER(FullName) = {1}
+                  LIMIT 1",
+                normalizedKey, rawInput.ToLowerInvariant()
+            ).ToList().FirstOrDefault();
+
+            if (dbUser == null)
+            {
+                ViewBag.Error = "Kullanıcı bulunamadı. Kayıtlı kullanıcı adıyla veya tam adıyla giriş yapın.";
+                return View();
+            }
+
+            if (dbUser.IsActive == 0)
+            {
+                ViewBag.Error = "Bu kullanıcı hesabı pasif durumdadır.";
+                return View();
+            }
+
+            if (!string.Equals(dbUser.PasswordHash, passwordHash, StringComparison.OrdinalIgnoreCase))
+            {
+                FvWriteAudit("Kimlik & Oturum", "Hatalı Şifre Denemesi", $"{dbUser.FullName} ({dbUser.UserName}) için hatalı şifre girildi.");
+                ViewBag.Error = "Şifre hatalı.";
+                return View();
+            }
+
+            // Rol her zaman veritabanindaki RoleCode ve RoleLabel degerinden alinir
+            var resolvedRole = string.IsNullOrWhiteSpace(dbUser.RoleCode) ? "Worker" : dbUser.RoleCode.Trim();
+            var resolvedLabel = string.IsNullOrWhiteSpace(dbUser.RoleLabel) ? resolvedRole : dbUser.RoleLabel.Trim();
+            var displayUser = $"{dbUser.FullName} ({resolvedLabel})";
+
+            HttpContext.Session.SetString("CurrentUser", displayUser);
+            HttpContext.Session.SetString("CurrentRole", resolvedRole);
+            FvWriteAudit("Kimlik & Oturum", "Oturum Açıldı", $"{displayUser} [{resolvedRole}] veritabanından doğrulanarak giriş yaptı.");
+
+            TempData["SuccessMessage"] = $"Oturum açıldı: {displayUser}";
+            return RedirectToAction("Index", "Home");
+        }
+
+        public IActionResult Logout()
+        {
+            HttpContext.Session.Clear();
+            TempData["SuccessMessage"] = "Oturum kapatıldı.";
+            return RedirectToAction(nameof(Login));
+        }
+        
+        private void FvWriteAudit(string moduleName, string actionName, string detail)
+        {
+            try
+            {
+                var u = HttpContext.Session.GetString("CurrentUser") ?? "Sistem Kullanıcısı";
+                var r = HttpContext.Session.GetString("CurrentRole") ?? "Admin";
+                var t = DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss");
+                _db.Database.ExecuteSqlRaw(
+                    "INSERT INTO AuditLogs (CreatedAt, UserName, Role, Module, Action, Detail) VALUES ({0}, {1}, {2}, {3}, {4}, {5})",
+                    t, u, r, moduleName, actionName, detail);
+            }
+            catch
+            {
+                // Denetim logu hatasi ana akisi kesintiye ugratmasin
+            }
+        }
+
+        private static string FvComputeSha256(string input)
+        {
+            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(input));
+            return Convert.ToHexString(bytes).ToLowerInvariant();
+        }
+
+        public sealed class DbAuthUser
+        {
+            public string UserName { get; set; } = string.Empty;
+            public string FullName { get; set; } = string.Empty;
+            public string RoleCode { get; set; } = string.Empty;
+            public string RoleLabel { get; set; } = string.Empty;
+            public string PasswordHash { get; set; } = string.Empty;
+            public int IsActive { get; set; }
+        }
 }
