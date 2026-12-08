@@ -1,6 +1,6 @@
 # FabrikaVerimlilik MES
 
-[![CI](https://github.com/mehmetredereli9-glitch/FabrikaVerimlilik/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetredereli9-glitch/FabrikaVerimlilik/actions/workflows/ci.yml)
+[![CI](https://github.com/mehmetemredereli9-glitch/FabrikaVerimlilik/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetemredereli9-glitch/FabrikaVerimlilik/actions/workflows/ci.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)
 ![SQLite](https://img.shields.io/badge/veritaban%C4%B1-SQLite-003B57)
 
@@ -60,7 +60,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 Gereksinim: [.NET 10 SDK](https://dotnet.microsoft.com/download)
 
 ```bash
-git clone https://github.com/mehmetredereli9-glitch/FabrikaVerimlilik.git
+git clone https://github.com/mehmetemredereli9-glitch/FabrikaVerimlilik.git
 cd FabrikaVerimlilik
 dotnet run
 ```
@@ -269,4 +269,4 @@ için listededir.
 
 ---
 
-Yönetim Bilişim Sistemleri bitirme dönemi portfolyo projesi — [GitHub](https://github.com/mehmetredereli9-glitch)
+Yönetim Bilişim Sistemleri bitirme dönemi portfolyo projesi — [GitHub](https://github.com/mehmetemredereli9-glitch)
