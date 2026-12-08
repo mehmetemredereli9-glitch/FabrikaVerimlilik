@@ -16,6 +16,11 @@ namespace FabrikaVerimlilik.Models.Enterprise
         public string Status { get; set; } = "Açık"; // Açık, Devam Ediyor, Kapalı
         public decimal EstimatedCostTry { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+        // Kim açtı, kim ne zaman kapattı: aksiyonun izlenebilirliği için.
+        public string CreatedBy { get; set; } = string.Empty;
+        public DateTime? ClosedAt { get; set; }
+        public string? ClosedBy { get; set; }
     }
 
     public sealed class ShiftHandoverRecord
@@ -57,6 +62,9 @@ namespace FabrikaVerimlilik.Models.Enterprise
         public int OpenActionCount { get; set; }
         public int OverdueActionCount { get; set; }
         public int PendingHandoverCount { get; set; }
+        public int CostPeriodDays { get; set; }
+        public int ClosedShiftCount { get; set; }
+        public string CurrentActor { get; set; } = string.Empty;
         public string[] ThresholdAlerts { get; set; } = Array.Empty<string>();
         public ActionItemRecord[] Actions { get; set; } = Array.Empty<ActionItemRecord>();
         public ShiftHandoverRecord[] Handovers { get; set; } = Array.Empty<ShiftHandoverRecord>();

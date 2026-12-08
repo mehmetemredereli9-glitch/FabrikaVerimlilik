@@ -1,0 +1,71 @@
+using System.ComponentModel.DataAnnotations;
+using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Services;
+
+namespace FabrikaVerimlilik.Controllers.Api;
+
+// API sözleşmesi: veritabanı entity'leri dışarı açılmaz, yalnızca bu kayıtlar (DTO) döner.
+// Böylece tablo yapısı değişse de API istemcileri bozulmaz ve gereksiz alan sızmaz.
+
+public sealed record CurrentUserDto(string UserName, string FullName, string Role, string RoleTitle, string? EmployeeCode);
+
+public sealed record ProductionLineDto(string Code, string Name, int TargetUnitsPerHour, bool IsActive);
+
+public sealed record OeeDto(double Availability, double Performance, double Quality, double Oee)
+{
+    public static OeeDto From(OeeBreakdown b) => new(b.Availability, b.Performance, b.Quality, b.Oee);
+}
+
+public sealed record OeeTotalsDto(int ClosedShifts, long PlannedUnits, long ProducedUnits, long ScrapUnits, long GoodUnits, long DowntimeMinutes, OeeDto Oee)
+{
+    public static OeeTotalsDto From(OeeTotals t) =>
+        new(t.ClosedShifts, t.PlannedUnits, t.ProducedUnits, t.ScrapUnits, Math.Max(0, t.ProducedUnits - t.ScrapUnits), t.DowntimeMinutes, OeeDto.From(t.Oee));
+}
+
+public sealed record OeeGroupDto(string Key, OeeTotalsDto Totals);
+
+public sealed record OeeSummaryDto(DateOnly From, DateOnly To, string? LineCode, string? ShiftName,
+    OeeTotalsDto Overall, IReadOnlyList<OeeGroupDto> ByLine, IReadOnlyList<OeeGroupDto> ByShift);
+
+public sealed record ShiftClosureDto(
+    int Id, string ShiftCode, string ShiftName, string LineCode, DateTime ClosedAt, string ClosedBy,
+    int PlannedUnits, int ProducedUnits, int ScrapUnits, int DowntimeMinutes, OeeDto Oee, bool IsLocked, string Notes)
+{
+    public static ShiftClosureDto From(ShiftClosureRecord c) => new(
+        c.Id, c.ShiftCode, c.ShiftName, c.LineCode, c.ClosedAt, c.ClosedBy,
+        c.PlannedUnits, c.ProducedUnits, c.ScrapUnits, c.DowntimeMinutes,
+        OeeDto.From(ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits)),
+        c.IsLocked, c.Notes);
+}
+
+/// <summary>Vardiya kapanışı isteği. İş kuralları (hat aktif mi, fire üretimi aşıyor mu...) ShiftClosureService'te.</summary>
+public sealed class CloseShiftApiRequest
+{
+    [StringLength(30, MinimumLength = 3)]
+    public string? ShiftCode { get; init; }
+
+    [Required, StringLength(60)]
+    public string ShiftName { get; init; } = "1. Vardiya (08:00-16:00)";
+
+    [Required, StringLength(24)]
+    public string LineCode { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Yalnızca saatlik hedefi tanımlı olmayan hatlarda kullanılır. Hedefi tanımlı hatlarda planlanan adet
+    /// (OEE'nin ideal hızı) hattın ana verisinden hesaplanır ve bu alan yok sayılır.
+    /// </summary>
+    [Range(0, 1_000_000)]
+    public int PlannedUnits { get; init; }
+
+    [Range(0, 1_000_000)]
+    public int ProducedUnits { get; init; }
+
+    [Range(0, 500_000)]
+    public int ScrapUnits { get; init; }
+
+    [Range(0, ShiftClosureService.ShiftMinutes)]
+    public int DowntimeMinutes { get; init; }
+
+    [StringLength(500)]
+    public string? Notes { get; init; }
+}

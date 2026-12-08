@@ -1,103 +1,174 @@
 using System.Security.Claims;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 
 namespace FabrikaVerimlilik.Controllers;
 
-[AllowAnonymous]
+// Dikkat: [AllowAnonymous] sınıfın tamamına değil, sadece giriş yapmamış kişinin
+// görmesi gereken action'lara konur. Sınıf seviyesinde olsaydı [Authorize]'ı ezer ve
+// şifre değiştirme ekranı da herkese açık olurdu.
 public class AccountController : Controller
 {
     private readonly AppDbContext _db;
+    private readonly UserAuthService _auth;
+    private readonly AuditTrail _audit;
+    private readonly IWebHostEnvironment _env;
 
-    public AccountController(AppDbContext db)
+    public AccountController(AppDbContext db, UserAuthService auth, AuditTrail audit, IWebHostEnvironment env)
     {
         _db = db;
+        _auth = auth;
+        _audit = audit;
+        _env = env;
     }
 
+    // ----------------------------------------------------------------------------------
+    // Giriş
+    // ----------------------------------------------------------------------------------
+
+    [AllowAnonymous]
     [HttpGet]
     public IActionResult Login(string? returnUrl = null)
     {
+        if (User.Identity?.IsAuthenticated == true)
+            return RedirectToAction("Index", "Home");
+
         ViewBag.ReturnUrl = returnUrl;
         return View();
     }
 
+    private const string InvalidLoginMessage =
+        "Kullanıcı adı veya şifre hatalı. Art arda hatalı denemelerde hesap güvenlik için 15 dakika kilitlenir.";
+
+    [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Login(string username, string password, string? returnUrl = null)
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> Login(string? username, string? password, string? returnUrl = null)
     {
-        var user = (username ?? string.Empty).Trim().ToLowerInvariant();
+        var result = await _auth.ValidateCredentialsAsync(username, password);
+        ViewBag.ReturnUrl = returnUrl;
 
-        var accounts = new Dictionary<string, (string FullName, string Role, string RoleTitle, string Sicil, string Department)>
+        if (result.Status == LoginStatus.LockedOut)
         {
-            ["admin"] = ("Selin Do\u011fan", "Yonetici", "Fabrika M\u00fcd\u00fcr\u00fc / \u0130K", "SF-301", "\u00dcretim Y\u00f6netimi"),
-            ["muhendis"] = ("Zeynep Ko\u00e7", "Muhendis", "Vardiya M\u00fchendisi", "MH-202", "Montaj & Hat Operasyon"),
-            ["operator"] = ("Mehmet Kaya", "Operator", "K\u0131demli Hat Operat\u00f6r\u00fc", "OP-101", "HAT-01 Montaj")
-        };
+            var minutesLeft = Math.Max(1, (int)Math.Ceiling((result.LockoutEnd!.Value - DateTimeOffset.UtcNow).TotalMinutes));
 
-        if (!accounts.TryGetValue(user, out var info) || string.IsNullOrWhiteSpace(password))
-        {
-            ViewBag.Error = "Ge\u00e7ersiz kullan\u0131c\u0131 ad\u0131 veya \u015fifre. A\u015fa\u011f\u0131daki kurumsal hesaplardan biriyle tek t\u0131kla giri\u015f yapabilirsiniz.";
-            ViewBag.ReturnUrl = returnUrl;
+            await WriteAuditAsync(Truncate(username, 100), "-", "Kilitli Hesaba Giriş Denemesi / Hesap Kilitlendi",
+                $"{UserAuthService.MaxFailedAttempts} hatalı deneme sınırına ulaşıldı. Kilit bitimine ~{minutesLeft} dk.");
+
+            // Kilit ekranda AYRI bir mesajla gösterilmez: aksi halde 5 deneme, kullanıcı adının var olup
+            // olmadığını ele verir. Kilit bilgisi ve kalan süre denetim izinde.
+            ViewBag.Error = InvalidLoginMessage;
             return View();
         }
 
-        await SignInUserAsync(info.FullName, info.Role, info.RoleTitle, info.Sicil, info.Department);
+        if (result.Status == LoginStatus.InvalidCredentials)
+        {
+            // Kullanıcı yok / şifre yanlış / hesap pasif: hepsine AYNI mesaj.
+            // Farklı mesaj verirsek saldırgan hangi kullanıcı adlarının var olduğunu öğrenir.
+            await WriteAuditAsync(Truncate(username, 100), "-", "Hatalı Giriş Denemesi",
+                "Kullanıcı adı veya şifre doğrulanamadı.");
 
+            ViewBag.Error = InvalidLoginMessage;
+            return View();
+        }
+
+        var user = result.User!;
+        await SignInUserAsync(user);
+
+        // İlk giriş ya da admin tarafından sıfırlanmış şifre: önce şifre değiştirilmeli.
+        if (user.MustChangePassword)
+            return RedirectToAction(nameof(ChangePassword));
+
+        // Open redirect koruması: sadece kendi sitemizdeki adreslere yönlendir.
         if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
             return Redirect(returnUrl);
 
         return RedirectToAction("Index", "Home");
     }
 
+    /// <summary>
+    /// Demo için tek tıkla giriş. Şifre sormadığı için YALNIZCA Development ortamında çalışır;
+    /// canlı ortamda bu adres hiç yokmuş gibi 404 döner.
+    /// </summary>
+    [AllowAnonymous]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> QuickLogin(string preset)
+    [EnableRateLimiting("login")]
+    public async Task<IActionResult> QuickLogin(string? preset)
     {
-        var (fullName, role, roleTitle, sicil, dept) = preset switch
+        if (!_env.IsDevelopment())
+            return NotFound();
+
+        var userName = preset switch
         {
-            "muhendis" => ("Zeynep Ko\u00e7", "Muhendis", "Vardiya M\u00fchendisi", "MH-202", "Montaj & Hat Operasyon"),
-            "operator" => ("Mehmet Kaya", "Operator", "K\u0131demli Hat Operat\u00f6r\u00fc", "OP-101", "HAT-01 Montaj"),
-            _ => ("Selin Do\u011fan", "Yonetici", "Fabrika M\u00fcd\u00fcr\u00fc / \u0130K", "SF-301", "\u00dcretim Y\u00f6netimi")
+            "muhendis" => "zeynep.koc",
+            "operator" => "mehmet.kaya",
+            "saha" => "ali.yilmaz",
+            _ => "selin.dogan"
         };
 
-        await SignInUserAsync(fullName, role, roleTitle, sicil, dept);
+        var user = await _auth.FindActiveUserAsync(userName);
+        if (user is null)
+        {
+            ViewBag.Error = "Demo kullanıcısı veritabanında bulunamadı.";
+            return View(nameof(Login));
+        }
+
+        await SignInUserAsync(user, method: "geliştirme ortamı hızlı demo girişiyle");
         return RedirectToAction("Index", "Home");
     }
 
-    private async Task SignInUserAsync(string fullName, string role, string roleTitle, string sicil, string dept)
+    // ----------------------------------------------------------------------------------
+    // Şifre değiştirme (giriş yapmış kullanıcılar)
+    // ----------------------------------------------------------------------------------
+
+    [HttpGet]
+    public IActionResult ChangePassword()
     {
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.Name, fullName),
-            new(ClaimTypes.Role, role),
-            new("RoleTitle", roleTitle),
-            new("Sicil", sicil),
-            new("Department", dept)
-        };
-
-        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-        var principal = new ClaimsPrincipal(identity);
-
-        await HttpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            principal,
-            new AuthenticationProperties { IsPersistent = true, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(12) });
-
-        _db.Database.EnsureCreated();
-        _db.AuditLogs.Add(new AuditLogRecord
-        {
-            UserName = $"{fullName} ({sicil})",
-            Role = roleTitle,
-            Module = "Kimlik Do\u011frulama",
-            Action = "Oturum A\u00e7\u0131ld\u0131",
-            Detail = $"{dept} yetki profiliyle sisteme giri\u015f yap\u0131ld\u0131."
-        });
-        _db.SaveChanges();
+        ViewBag.Forced = User.HasClaim(AppClaims.MustChangePassword, "true");
+        return View();
     }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("login")] // mevcut şifreyi deneme yanılmayla bulmaya karşı
+    public async Task<IActionResult> ChangePassword(string? currentPassword, string? newPassword, string? confirmPassword)
+    {
+        var userName = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userName))
+            return RedirectToAction(nameof(Login));
+
+        var errors = await _auth.ChangePasswordAsync(userName, currentPassword, newPassword, confirmPassword);
+        if (errors.Count > 0)
+        {
+            ViewBag.Forced = User.HasClaim(AppClaims.MustChangePassword, "true");
+            ViewBag.Errors = errors;
+            return View();
+        }
+
+        await WriteAuditAsync(DisplayName(), User.FindFirstValue(AppClaims.RoleTitle) ?? "-",
+            "Şifre Değiştirildi", $"{userName} kullanıcısı şifresini değiştirdi.");
+
+        // Cookie'deki "MustChangePassword" bilgisini temizlemek için oturumu yenile.
+        var user = await _auth.FindActiveUserAsync(userName);
+        if (user is not null)
+            await SignInUserAsync(user, writeAudit: false);
+
+        TempData["SuccessMessage"] = "Şifreniz başarıyla değiştirildi.";
+        return RedirectToAction("Index", "Home");
+    }
+
+    // ----------------------------------------------------------------------------------
+    // Çıkış ve erişim reddi
+    // ----------------------------------------------------------------------------------
 
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -107,8 +178,69 @@ public class AccountController : Controller
         return RedirectToAction(nameof(Login));
     }
 
+    [AllowAnonymous]
     public IActionResult AccessDenied()
     {
         return View();
+    }
+
+    // ----------------------------------------------------------------------------------
+    // Yardımcılar
+    // ----------------------------------------------------------------------------------
+
+    private async Task SignInUserAsync(AuthenticatedUser user, bool writeAudit = true, string method = "şifre doğrulamasıyla")
+    {
+        // Sicil ve bölüm, hesabın BAĞLI OLDUĞU personel kartından gelir (eskiden ad soyad metniyle
+        // eşleştiriliyordu). Bağlı kart yoksa "-" yazılır.
+        var sicil = string.IsNullOrWhiteSpace(user.EmployeeCode) ? "-" : user.EmployeeCode;
+        var department = string.IsNullOrWhiteSpace(user.Department) ? "-" : user.Department;
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.UserName),
+            new(ClaimTypes.Name, user.FullName),
+            new(ClaimTypes.Role, user.RoleCode),
+            new(AppClaims.RoleTitle, user.RoleLabel),
+            new(AppClaims.Sicil, sicil),
+            new(AppClaims.Department, department),
+            new(AppClaims.SecurityStamp, user.SecurityStamp)
+        };
+
+        if (user.MustChangePassword)
+            claims.Add(new Claim(AppClaims.MustChangePassword, "true"));
+
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            new ClaimsPrincipal(identity),
+            // IsPersistent = false: tarayıcı kapanınca oturum biter. Fabrikadaki ortak
+            // bilgisayarlarda bir sonraki kişinin önceki kullanıcının oturumunda kalmasını önler.
+            new AuthenticationProperties { IsPersistent = false });
+
+        if (writeAudit)
+        {
+            await WriteAuditAsync($"{user.FullName} ({sicil})", user.RoleLabel, "Oturum Açıldı",
+                $"{user.UserName} kullanıcısı {method} giriş yaptı.");
+        }
+    }
+
+    private string DisplayName()
+    {
+        var name = User.FindFirstValue(ClaimTypes.Name) ?? "-";
+        var sicil = User.FindFirstValue(AppClaims.Sicil) ?? "-";
+        return $"{name} ({sicil})";
+    }
+
+    private async Task WriteAuditAsync(string userName, string role, string action, string detail)
+    {
+        _audit.Add(userName, role, "Kimlik Doğrulama", action, detail);
+        await _db.SaveChangesAsync();
+    }
+
+    private static string Truncate(string? value, int max)
+    {
+        var v = (value ?? string.Empty).Trim();
+        return v.Length <= max ? v : v[..max];
     }
 }

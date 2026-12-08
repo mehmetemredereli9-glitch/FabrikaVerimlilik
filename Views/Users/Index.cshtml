@@ -1,0 +1,133 @@
+@model List<FabrikaVerimlilik.Services.UserListItem>
+@using FabrikaVerimlilik.Services
+@{
+    ViewData["Title"] = "Kullanıcı Yönetimi";
+    var employees = ViewBag.Employees as List<EmployeeOption> ?? new List<EmployeeOption>();
+    var tempPassword = TempData["TemporaryPassword"] as string;
+    var tempUser = TempData["TemporaryPasswordUser"] as string;
+    string RoleBadge(string role) => role switch
+    {
+        AppRoles.Admin => "bg-primary",
+        AppRoles.Engineer => "bg-info text-dark",
+        _ => "bg-secondary"
+    };
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h4 class="fw-bold mb-0">Kullanıcı Yönetimi</h4>
+        <div class="small text-muted">Hesap oluşturma, rol ve personel bağlama, kilit açma, şifre sıfırlama. Tüm işlemler denetim izine yazılır.</div>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(tempPassword))
+{
+    <div class="alert alert-warning border-warning">
+        <div class="fw-bold mb-1">Geçici şifre@(string.IsNullOrEmpty(tempUser) ? "" : $" ({tempUser})")</div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <code class="fs-5 bg-white border rounded px-3 py-1" id="tempPassword">@tempPassword</code>
+            <button type="button" class="btn btn-sm btn-outline-dark" data-copy-target="#tempPassword">Kopyala</button>
+        </div>
+        <div class="small mt-2">
+            Bu şifre <strong>yalnızca şimdi</strong> gösteriliyor ve hiçbir yerde saklanmıyor (denetim izi dahil).
+            Kullanıcıya güvenli bir kanalla iletin; ilk girişte kendi şifresini belirlemesi istenecek.
+        </div>
+    </div>
+}
+
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Yeni Kullanıcı</div>
+    <div class="card-body">
+        <form method="post" asp-action="Create" class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="userName">Kullanıcı adı</label>
+                <input id="userName" name="userName" class="form-control form-control-sm" placeholder="ayse.yilmaz"
+                       pattern="[a-z0-9._-]{3,50}" title="küçük harf, rakam, nokta, alt çizgi, tire (3-50)" required />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1" for="employeeId">Personel kartı</label>
+                <select id="employeeId" name="employeeId" class="form-select form-select-sm">
+                    <option value="">(Bağlama)</option>
+                    @foreach (var e in employees)
+                    {
+                        <option value="@e.Id">@e.Code - @e.FullName</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="fullName">Ad soyad</label>
+                <input id="fullName" name="fullName" class="form-control form-control-sm" maxlength="100" placeholder="Kart seçilirse boş bırakın" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="role">Rol</label>
+                <select id="role" name="role" class="form-select form-select-sm">
+                    @foreach (var r in UserManagementService.Roles)
+                    {
+                        <option value="@r" selected="@(r == AppRoles.Worker)">@RoleName(r)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="roleLabel">Unvan</label>
+                <input id="roleLabel" name="roleLabel" class="form-control form-control-sm" maxlength="100" placeholder="Rolden otomatik" />
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-success btn-sm w-100">Oluştur</button>
+            </div>
+        </form>
+        <div class="small text-muted mt-2">Hesap rastgele bir geçici şifreyle oluşturulur ve ilk girişte şifre değişikliği zorunludur.</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead>
+                <tr><th>Kullanıcı</th><th>Ad Soyad</th><th>Rol</th><th>Personel</th><th>Durum</th><th class="text-end">İşlemler</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model)
+                {
+                    <tr class="@(u.IsActive ? "" : "table-secondary")">
+                        <td class="fw-semibold">@u.UserName</td>
+                        <td>@u.FullName</td>
+                        <td><span class="badge @RoleBadge(u.RoleCode)">@RoleName(u.RoleCode)</span><div class="text-muted">@u.RoleLabel</div></td>
+                        <td>@(u.EmployeeCode is null ? "—" : $"{u.EmployeeCode} - {u.EmployeeName}")</td>
+                        <td>
+                            @if (!u.IsActive) { <span class="badge bg-dark">Pasif</span> }
+                            else { <span class="badge bg-success">Aktif</span> }
+                            @if (u.IsLockedOut) { <span class="badge bg-danger">Kilitli</span> }
+                            @if (u.MustChangePassword) { <span class="badge bg-warning text-dark">Şifre değişimi bekliyor</span> }
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <a asp-action="Edit" asp-route-id="@u.Id" class="btn btn-outline-primary btn-sm">Düzenle</a>
+                            @if (u.IsLockedOut)
+                            {
+                                <form method="post" asp-action="Unlock" asp-route-id="@u.Id" class="d-inline">
+                                    <button type="submit" class="btn btn-outline-success btn-sm">Kilidi Aç</button>
+                                </form>
+                            }
+                            <form method="post" asp-action="ResetPassword" asp-route-id="@u.Id" class="d-inline"
+                                  data-confirm="Kullanıcının şifresi sıfırlanacak ve açık oturumu sonlandırılacak. Devam edilsin mi?">
+                                <button type="submit" class="btn btn-outline-warning btn-sm">Şifre Sıfırla</button>
+                            </form>
+                            @if (!string.Equals(u.UserName, User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, StringComparison.OrdinalIgnoreCase))
+                            {
+                                <form method="post" asp-action="SetActive" asp-route-id="@u.Id" asp-route-isActive="@(!u.IsActive)" class="d-inline">
+                                    <button type="submit" class="btn btn-outline-@(u.IsActive ? "danger" : "success") btn-sm">@(u.IsActive ? "Pasife Al" : "Aktifleştir")</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="badge bg-light text-muted border">Siz</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+@functions {
+    static string RoleName(string role) => role switch { "Admin" => "Yönetici (Admin)", "Engineer" => "Mühendis", "Worker" => "Operatör", _ => role };
+}

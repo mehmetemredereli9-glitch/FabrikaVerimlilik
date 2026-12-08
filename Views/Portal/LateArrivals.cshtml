@@ -33,13 +33,13 @@
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0 align-middle">
-            <thead><tr><th>Sicil</th><th>Personel</th><th>Şube</th><th>Vardiya</th><th>Giriş</th><th>Çıkış</th><th>Durum</th></tr></thead>
+            <thead><tr><th>Tarih</th><th>Sicil</th><th>Personel</th><th>Şube</th><th>Vardiya</th><th>Giriş</th><th>Çıkış</th><th>Durum</th></tr></thead>
             <tbody>
-                @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted py-4">Kritere uygun sapma kaydı bulunamadı.</td></tr> }
+                @if (!Model.Any()) { <tr><td colspan="8" class="text-center text-muted py-4">Kritere uygun sapma kaydı bulunamadı.</td></tr> }
                 @foreach (var item in Model)
                 {
                     <tr>
-                        <td class="fw-semibold">@item.Code</td><td>@item.EmployeeName</td><td>@item.Branch</td><td>@item.ShiftName</td><td>@item.CheckIn</td><td>@item.CheckOut</td>
+                        <td>@item.WorkDate.ToString("dd.MM.yyyy")</td><td class="fw-semibold">@item.Code</td><td>@item.EmployeeName</td><td>@item.Branch</td><td>@item.ShiftName</td><td>@(item.CheckIn?.ToString("HH:mm") ?? "-")</td><td>@(item.CheckOut?.ToString("HH:mm") ?? "-")</td>
                         <td><span class="badge bg-danger">@item.Status</span></td>
                     </tr>
                 }

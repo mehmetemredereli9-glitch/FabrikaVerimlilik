@@ -1,120 +1,148 @@
-﻿@using FabrikaVerimlilik.Models.Entities
-@model List<ShiftRun>
+﻿@using FabrikaVerimlilik.Services
+@using System.Globalization
+@model ShiftReport
 @{
-    ViewData["Title"] = "Üretim & OEE Raporları";
-    var lines = ViewBag.ProductionLines as List<ProductionLine> ?? new();
-    var shifts = ViewBag.Shifts as List<Shift> ?? new();
-    int? selectedLineId = ViewBag.SelectedLineId;
-    int? selectedShiftId = ViewBag.SelectedShiftId;
+    ViewData["Title"] = "Üretim & OEE Raporu";
+    var tr = new CultureInfo("tr-TR");
+    var f = Model.Filter;
+    var t = Model.Overall;
+    string Pct(double v) => "%" + v.ToString("0.0", tr);
+    var oeeTarget = ViewBag.OeeTarget is double target ? target : OeeTarget.Default;
+    string OeeClass(double v) => OeeTarget.BadgeClass(v, oeeTarget);
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
-        <h3 class="mb-0">Üretim &amp; Vardiya Raporlama</h3>
-        <small class="text-muted">Tarih, hat ve vardiya bazlı filtreleme ve Excel (CSV) dışa aktarma</small>
+        <h3 class="mb-0">Üretim &amp; OEE Raporu</h3>
+        <small class="text-muted">
+            Kaynak: vardiya kapanışları · @f.From.ToString("dd.MM.yyyy", tr) – @f.To.ToString("dd.MM.yyyy", tr)
+            · Hat: @(f.LineCode ?? "Tümü") · Vardiya: @(f.ShiftName ?? "Tümü")
+        </small>
     </div>
-    <a class="btn btn-success btn-sm"
-       asp-action="ExportCsv"
-       asp-route-startDate="@ViewBag.StartDate"
-       asp-route-endDate="@ViewBag.EndDate"
-       asp-route-productionLineId="@selectedLineId"
-       asp-route-shiftId="@selectedShiftId">
-        Excel (CSV) İndir
-    </a>
+    <a class="btn btn-success btn-sm" asp-action="ExportCsv"
+       asp-route-from="@f.From.ToString("yyyy-MM-dd")" asp-route-to="@f.To.ToString("yyyy-MM-dd")"
+       asp-route-line="@f.LineCode" asp-route-shift="@f.ShiftName">Excel (CSV) İndir</a>
 </div>
 
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" class="row g-2 align-items-end">
-            <div class="col-md-3">
-                <label class="form-label small mb-1">Başlangıç Tarihi</label>
-                <input type="date" name="startDate" value="@ViewBag.StartDate" class="form-control form-control-sm" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label small mb-1">Bitiş Tarihi</label>
-                <input type="date" name="endDate" value="@ViewBag.EndDate" class="form-control form-control-sm" />
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Başlangıç</label>
+                <input type="date" name="from" value="@f.From.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
             </div>
             <div class="col-md-2">
+                <label class="form-label small mb-1">Bitiş</label>
+                <input type="date" name="to" value="@f.To.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-3">
                 <label class="form-label small mb-1">Hat</label>
-                <select name="productionLineId" class="form-select form-select-sm">
+                <select name="line" class="form-select form-select-sm">
                     <option value="">Tümü</option>
-                    @foreach (var l in lines)
-                    {
-                        <option value="@l.Id" selected="@(selectedLineId == l.Id)">@l.Code - @l.Name</option>
-                    }
+                    @foreach (var l in Model.AvailableLines) { <option value="@l" selected="@(l == f.LineCode)">@l</option> }
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label class="form-label small mb-1">Vardiya</label>
-                <select name="shiftId" class="form-select form-select-sm">
+                <select name="shift" class="form-select form-select-sm">
                     <option value="">Tümü</option>
-                    @foreach (var s in shifts)
-                    {
-                        <option value="@s.Id" selected="@(selectedShiftId == s.Id)">@s.Name</option>
-                    }
+                    @foreach (var s in Model.AvailableShifts) { <option value="@s" selected="@(s == f.ShiftName)">@s</option> }
                 </select>
             </div>
-            <div class="col-md-2 d-flex gap-1">
-                <button type="submit" class="btn btn-primary btn-sm w-100">Filtrele</button>
-                <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm w-100">Filtrele</button>
+                <a href="/Reports" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
             </div>
         </form>
+        <div class="small text-muted mt-2">Tarih aralığı en fazla @ShiftReportFilter.MaxRangeDays gün olabilir. Boş bırakılırsa son 30 gün gösterilir.</div>
     </div>
 </div>
 
-<div class="card">
-    <div class="table-responsive">
-        <table class="table table-sm table-hover mb-0 align-middle">
-            <thead class="table-light">
-                <tr>
-                    <th>#</th>
-                    <th>Tarih</th>
-                    <th>Vardiya</th>
-                    <th>Hat</th>
-                    <th>Ürün</th>
-                    <th>Hedef</th>
-                    <th>Üretilen</th>
-                    <th>Fire</th>
-                    <th>Duruş</th>
-                    <th>Durum</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (!Model.Any())
-                {
-                    <tr><td colspan="11" class="text-center text-muted py-3">Filtreye uygun vardiya kaydı bulunamadı.</td></tr>
-                }
-                @foreach (var r in Model)
-                {
-                    var totalScrap = r.ScrapLogs.Any() ? r.ScrapLogs.Sum(s => s.Quantity) : r.ScrapQuantity;
-                    var totalDowntime = r.DowntimeLogs.Sum(d => d.DurationMinutes);
-                    <tr>
-                        <td>#@r.Id</td>
-                        <td>@r.RunDate.ToString("dd.MM.yyyy")</td>
-                        <td>@r.Shift?.Name</td>
-                        <td>@r.ProductionLine?.Code</td>
-                        <td>@r.Product?.Code</td>
-                        <td>@r.TargetQuantity</td>
-                        <td>@r.ProducedQuantity</td>
-                        <td>@totalScrap</td>
-                        <td>@totalDowntime dk</td>
-                        <td>
-                            @if (r.IsClosed)
-                            {
-                                <span class="badge bg-secondary">Kapalı</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-success">Aktif</span>
-                            }
-                        </td>
-                        <td class="text-end">
-                            <a class="btn btn-outline-dark btn-sm" asp-controller="Home" asp-action="Index" asp-route-shiftRunId="@r.Id">Panele Git</a>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </table>
+@if (t.ClosedShifts == 0)
+{
+    <div class="alert alert-secondary">Seçilen aralıkta vardiya kapanışı yok. Tarih aralığını genişletmeyi deneyin.</div>
+}
+else
+{
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body">
+            <div class="small text-muted">OEE</div>
+            <div class="fs-4 fw-bold"><span class="badge @OeeClass(t.Oee.Oee)">@Pct(t.Oee.Oee)</span></div>
+        </div></div></div>
+        <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Kullanılabilirlik</div><div class="fs-5 fw-semibold">@Pct(t.Oee.Availability)</div>
+        </div></div></div>
+        <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Performans</div><div class="fs-5 fw-semibold">@Pct(t.Oee.Performance)</div>
+        </div></div></div>
+        <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Kalite</div><div class="fs-5 fw-semibold">@Pct(t.Oee.Quality)</div>
+        </div></div></div>
+        <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Sağlam / Üretilen</div>
+            <div class="fs-6 fw-semibold">@((t.ProducedUnits - t.ScrapUnits).ToString("N0", tr)) / @t.ProducedUnits.ToString("N0", tr)</div>
+        </div></div></div>
+        <div class="col-6 col-lg-2"><div class="card h-100"><div class="card-body">
+            <div class="small text-muted">Duruş</div>
+            <div class="fs-6 fw-semibold">@t.DowntimeMinutes.ToString("N0", tr) dk · @t.ClosedShifts vardiya</div>
+        </div></div></div>
     </div>
-</div>
+
+    <div class="row g-3 mb-3">
+        @foreach (var (title, rows) in new[] { ("Hat Bazında", Model.ByLine), ("Vardiya Bazında", Model.ByShift) })
+        {
+            <div class="col-lg-6">
+                <div class="card h-100">
+                    <div class="card-header bg-white fw-semibold">@title</div>
+                    <div class="table-responsive">
+                        <table class="table table-sm mb-0 align-middle">
+                            <thead><tr><th></th><th class="text-end">Vardiya</th><th class="text-end">Üretilen</th><th class="text-end">Fire</th><th class="text-end">Duruş</th><th class="text-end">OEE</th></tr></thead>
+                            <tbody>
+                                @foreach (var r in rows)
+                                {
+                                    <tr>
+                                        <td class="fw-semibold">@r.Key</td>
+                                        <td class="text-end">@r.Totals.ClosedShifts</td>
+                                        <td class="text-end">@r.Totals.ProducedUnits.ToString("N0", tr)</td>
+                                        <td class="text-end">@r.Totals.ScrapUnits.ToString("N0", tr)</td>
+                                        <td class="text-end">@r.Totals.DowntimeMinutes dk</td>
+                                        <td class="text-end"><span class="badge @OeeClass(r.Totals.Oee.Oee)">@Pct(r.Totals.Oee.Oee)</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="card">
+        <div class="card-header bg-white fw-semibold">Vardiya Kapanışları (@Model.Closures.Count)</div>
+        <div class="table-responsive">
+            <table class="table table-hover table-sm mb-0 align-middle">
+                <thead>
+                    <tr><th>Kapanış</th><th>Vardiya</th><th>Hat</th><th class="text-end">Plan</th><th class="text-end">Üretilen</th><th class="text-end">Fire</th><th class="text-end">Duruş</th><th class="text-end">OEE</th><th>Kilit</th><th>Kapatan</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Closures)
+                    {
+                        var oee = ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits);
+                        <tr>
+                            <td>@c.ClosedAt.ToString("dd.MM.yyyy HH:mm", tr)</td>
+                            <td><div class="fw-semibold">@c.ShiftCode</div><div class="small text-muted">@c.ShiftName</div></td>
+                            <td>@c.LineCode</td>
+                            <td class="text-end">@c.PlannedUnits</td>
+                            <td class="text-end">@c.ProducedUnits</td>
+                            <td class="text-end">@c.ScrapUnits</td>
+                            <td class="text-end">@c.DowntimeMinutes dk</td>
+                            <td class="text-end"><span class="badge @OeeClass(oee.Oee)">@Pct(oee.Oee)</span></td>
+                            <td>@(c.IsLocked ? "Kilitli" : "Açık")</td>
+                            <td class="small">@c.ClosedBy</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}

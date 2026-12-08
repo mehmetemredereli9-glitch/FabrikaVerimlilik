@@ -1,4 +1,114 @@
-﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
-// for details on configuring this project to bundle and minify static web assets.
+﻿// FabrikaVerimlilik MES — tüm sayfalarda ortak davranışlar.
+//
+// Sayfalarda gömülü JavaScript (onclick="...", <script>...</script>) YOKTUR: Content-Security-Policy
+// yalnızca bu sunucudaki .js dosyalarının çalışmasına izin verir (script-src 'self'). Böylece bir
+// alana kötü niyetli HTML/JS yazılsa bile tarayıcı onu çalıştırmaz. Davranışlar data-* öznitelikleriyle
+// işaretlenir ve burada olay dinleyicileriyle bağlanır.
+(function () {
+    'use strict';
 
-// Write your JavaScript code.
+    // <form data-confirm="Emin misiniz?"> : gönderimden önce onay sorar.
+    // POST formları çift gönderime karşı korunur: düğme "İşleniyor..." olur, 4 sn sonra (veya geri
+    // tuşuyla dönülünce) eski hâline gelir. Asıl koruma sunucudadır (benzersiz index, kilit kuralları).
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+
+        var message = form.getAttribute('data-confirm');
+        if (message && !window.confirm(message)) {
+            e.preventDefault();
+            return;
+        }
+
+        if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+        if (form.dataset.fvSubmitted === '1') {
+            e.preventDefault();
+            return;
+        }
+        form.dataset.fvSubmitted = '1';
+        // Düğmeler bir sonraki adımda kilitlenir: tarayıcı form verisini topladıktan sonra. (Gönderen
+        // düğme o anda disabled olsaydı, name/value taşıyorsa değeri forma eklenmezdi.)
+        setTimeout(function () {
+            form.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]').forEach(function (b) {
+                if (!b.dataset.fvOrigLabel) b.dataset.fvOrigLabel = b.tagName === 'BUTTON' ? b.textContent.trim() : b.value;
+                if (b.tagName === 'BUTTON') b.textContent = 'İşleniyor...'; else b.value = 'İşleniyor...';
+                b.disabled = true;
+            });
+        }, 0);
+        setTimeout(function () { restoreForm(form); }, 4000);
+    });
+
+    function restoreForm(form) {
+        delete form.dataset.fvSubmitted;
+        form.querySelectorAll('[data-fv-orig-label]').forEach(function (b) {
+            if (b.tagName === 'BUTTON') b.textContent = b.dataset.fvOrigLabel; else b.value = b.dataset.fvOrigLabel;
+            b.disabled = false;
+        });
+    }
+
+    // Tarayıcının geri tuşuyla (bfcache) dönülen sayfada düğmeler kilitli kalmasın.
+    window.addEventListener('pageshow', function () {
+        document.querySelectorAll('form[data-fv-submitted]').forEach(restoreForm);
+    });
+
+    // <select data-auto-submit> / <input type="date" data-auto-submit> : değişince formu gönderir.
+    document.addEventListener('change', function (e) {
+        var el = e.target;
+        if (!(el instanceof HTMLElement) || !el.hasAttribute('data-auto-submit') || !el.form) return;
+        if (el instanceof HTMLInputElement && el.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(el.value)) return;
+        el.form.submit();
+    });
+
+    document.addEventListener('click', function (e) {
+        var target = e.target instanceof Element ? e.target : null;
+        if (!target) return;
+
+        // <button data-print> : sayfayı yazdırır.
+        if (target.closest('[data-print]')) {
+            window.print();
+            return;
+        }
+
+        // <a data-history-back> : bir önceki sayfaya döner (javascript: bağlantısı CSP ile yasak).
+        var back = target.closest('[data-history-back]');
+        if (back) {
+            e.preventDefault();
+            if (window.history.length > 1) window.history.back(); else window.location.href = '/';
+            return;
+        }
+
+        // <input type="checkbox" data-select-all=".secici"> : eşleşen tüm kutuları işaretler/kaldırır.
+        var all = target.closest('[data-select-all]');
+        if (all instanceof HTMLInputElement) {
+            document.querySelectorAll(all.getAttribute('data-select-all')).forEach(function (c) { c.checked = all.checked; });
+            return;
+        }
+
+        // <button data-collect-ids="kapsayiciId" data-collect-from=".secici"> : seçili kutuların değerlerini
+        // gönderilecek formun içine gizli "selectedIds" alanları olarak ekler.
+        var collect = target.closest('[data-collect-ids]');
+        if (collect) {
+            var box = document.getElementById(collect.getAttribute('data-collect-ids'));
+            if (!box) return;
+            box.replaceChildren();
+            document.querySelectorAll((collect.getAttribute('data-collect-from') || '') + ':checked').forEach(function (chk) {
+                var input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'selectedIds';
+                input.value = chk.value;
+                box.appendChild(input);
+            });
+            return;
+        }
+
+        // <button data-copy-target="#id"> : hedef elemanın metnini panoya kopyalar.
+        var copy = target.closest('[data-copy-target]');
+        if (copy) {
+            var source = document.querySelector(copy.getAttribute('data-copy-target'));
+            if (!source || !navigator.clipboard) { copy.textContent = 'Elle kopyalayın'; return; }
+            navigator.clipboard.writeText(source.textContent.trim()).then(
+                function () { copy.textContent = 'Kopyalandı'; },
+                function () { copy.textContent = 'Elle kopyalayın'; });
+        }
+    });
+})();

@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Operatör & Mühendis Ekipleri";
     string currentLine = ViewBag.Line ?? "Tümü";
-    var lines = ViewBag.Lines as List<string> ?? new List<string> { "HAT-01", "HAT-02", "HAT-03", "Tüm Hatlar" };
+    var lines = ViewBag.Lines as List<string> ?? new List<string> { "Tüm Hatlar" };
 }
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Yeni Vardiya Ekibi Oluştur</div>
@@ -11,7 +11,7 @@
             @Html.AntiForgeryToken()
             <div class="col-md-2"><label class="form-label small mb-1">Ekip Kodu</label><input type="text" name="code" class="form-control form-control-sm" placeholder="EKP-C" required /></div>
             <div class="col-md-3"><label class="form-label small mb-1">Ekip Adı</label><input type="text" name="name" class="form-control form-control-sm" placeholder="Örn: C Ekibi (Gece)" required /></div>
-            <div class="col-md-3"><label class="form-label small mb-1">Ekip Lideri</label><input type="text" name="leader" class="form-control form-control-sm" value="Mehmet Kaya" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Ekip Lideri</label><input type="text" name="leader" class="form-control form-control-sm" placeholder="Ad Soyad" /></div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Sorumlu Hat</label>
                 <input type="text" name="lineAssigned" list="hatSecenekleri" class="form-control form-control-sm" value="HAT-01" />

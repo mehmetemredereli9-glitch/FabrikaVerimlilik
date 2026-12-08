@@ -4,7 +4,6 @@
 @{
     ViewData["Title"] = "Haftalık ve Günlük Çalışma Çizelgesi";
     var tr = new CultureInfo("tr-TR");
-    var svc = new EnterpriseWeeklyScheduleService(Directory.GetCurrentDirectory());
 
     DateTime? weekInput = null;
     if (DateTime.TryParse(Context.Request.Query["weekStart"], tr, DateTimeStyles.None, out var d1)) weekInput = d1;
@@ -24,8 +23,9 @@
         selectedDayIndex = parsedDay;
     }
 
-    var board = svc.BuildBoard(weekInput, team, line, shift, status);
-    var prevBoard = svc.BuildBoard(board.WeekStartMonday.AddDays(-7), team, line, shift, status);
+    // Çizelge verisi controller'da (WorkSchedulesController.WorkSchedules) hazırlanıp buraya verilir.
+    var board = (EnterpriseScheduleBoardViewModel)ViewBag.ScheduleBoard;
+    var prevBoard = (EnterpriseScheduleBoardViewModel)ViewBag.PreviousScheduleBoard;
 
     var allRoster = board.Rows.ToList();
     var displayRows = string.Equals(selectedEmployee, "TÜMÜ", StringComparison.OrdinalIgnoreCase)
@@ -199,11 +199,11 @@
         <div class="card-body py-2 row g-2 align-items-end">
             <div class="col-md-2">
                 <label class="form-label small mb-1">Hafta Başlangıcı</label>
-                <input type="date" id="weekStartInput" name="weekStart" value="@((weekInput ?? board.WeekStartMonday).ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
+                <input type="date" id="weekStartInput" data-auto-submit name="weekStart" value="@((weekInput ?? board.WeekStartMonday).ToString("yyyy-MM-dd"))" class="form-control form-control-sm" />
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Gün Seçimi</label>
-                <select name="dayIndex" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="dayIndex" class="form-select form-select-sm" data-auto-submit>
                     <option value="-1" selected="@(selectedDayIndex == -1)">Tüm Hafta (7 Gün)</option>
                     @for (int i = 0; i < 7; i++)
                     {
@@ -214,7 +214,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Kişi</label>
-                <select name="employeeCode" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="employeeCode" class="form-select form-select-sm" data-auto-submit>
                     <option value="TÜMÜ" selected="@(string.Equals(selectedEmployee, "TÜMÜ", StringComparison.OrdinalIgnoreCase))">Tüm Personel</option>
                     @foreach (var p in allRoster)
                     {
@@ -224,7 +224,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Ekip</label>
-                <select name="team" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="team" class="form-select form-select-sm" data-auto-submit>
                     <option value="TÜMÜ" selected="@(board.SelectedTeam == "TÜMÜ")">Tüm Ekipler</option>
                     <option value="A Ekibi" selected="@(board.SelectedTeam == "A Ekibi")">A Ekibi</option>
                     <option value="B Ekibi" selected="@(board.SelectedTeam == "B Ekibi")">B Ekibi</option>
@@ -233,10 +233,12 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Hat</label>
-                <select name="line" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select name="line" class="form-select form-select-sm" data-auto-submit>
                     <option value="TÜMÜ" selected="@(board.SelectedLine == "TÜMÜ")">Tüm Hatlar</option>
-                    <option value="HAT-01" selected="@(board.SelectedLine == "HAT-01")">HAT-01</option>
-                    <option value="HAT-02" selected="@(board.SelectedLine == "HAT-02")">HAT-02</option>
+                    @foreach (var ln in ViewData["ActiveLines"] as List<string> ?? new List<string>())
+                    {
+                        <option value="@ln" selected="@(board.SelectedLine == ln)">@ln</option>
+                    }
                 </select>
             </div>
             <div class="col-md-2 d-flex gap-1">
@@ -286,7 +288,7 @@
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small mb-1">Fazla Mesai (sa)</label>
-                    <input type="number" step="0.5" min="0" max="12" name="overtimeHours" value="0" class="form-control form-control-sm" />
+                    <input type="number" step="0.5" min="0" max="6" name="overtimeHours" value="0" class="form-control form-control-sm" />
                 </div>
                 <div class="col-md-3 d-flex gap-2">
                     <input type="text" name="note" placeholder="Açıklama (opsiyonel)" class="form-control form-control-sm" />
@@ -296,13 +298,13 @@
         </div>
     </div>
 
-    <div id="personDetailDrawer" class="card border-primary mb-3" style="display:none;">
+    <div id="personDetailDrawer" class="card border-primary mb-3" hidden>
         <div class="card-header bg-primary text-white py-2 d-flex justify-content-between align-items-center">
             <div>
                 <strong id="pdTitle">Personel Detayı</strong>
                 <span id="pdMeta" class="small ms-2 opacity-75"></span>
             </div>
-            <button type="button" class="btn btn-sm btn-light py-0 px-2" onclick="closePersonDetail()">Kapat</button>
+            <button type="button" class="btn btn-sm btn-light py-0 px-2" data-close-person-detail>Kapat</button>
         </div>
         <div class="card-body">
             <div class="row g-2 mb-3">
@@ -470,7 +472,7 @@
                             <tr>
                                 <td>@item.Row.EmployeeCode</td>
                                 <td>
-                                    <a href="javascript:void(0)" class="text-decoration-none fw-semibold" onclick="openPersonDetail('@item.Row.EmployeeCode')">@item.Row.EmployeeName</a>
+                                    <a href="#" class="text-decoration-none fw-semibold" data-person-detail="@item.Row.EmployeeCode">@item.Row.EmployeeName</a>
                                     <span class="text-muted small">• @item.Row.PositionTitle</span>
                                 </td>
                                 <td>@item.Row.TeamCode</td>
@@ -484,7 +486,7 @@
                                 </td>
                                 <td class="text-end fw-semibold">@hoursForDay.ToString("0.0", tr) sa</td>
                                 <td class="text-end">
-                                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="openPersonDetail('@item.Row.EmployeeCode')">Detay</button>
+                                    <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" data-person-detail="@item.Row.EmployeeCode">Detay</button>
                                 </td>
                             </tr>
                         }
@@ -502,93 +504,5 @@
     }
 </div>
 
-<script>
-    const personDetailsMap = @Html.Raw(jsonData);
-
-    function fmtHours(v) {
-        return Number(v || 0).toFixed(1).replace('.', ',') + ' sa';
-    }
-
-    function fmtSignedHours(v) {
-        const num = Number(v || 0);
-        const sign = num > 0 ? '+' : '';
-        return sign + num.toFixed(1).replace('.', ',') + ' sa';
-    }
-
-    function renderDayRows(tbodyId, days) {
-        const tbody = document.getElementById(tbodyId);
-        if (!tbody) return;
-        tbody.innerHTML = '';
-        for (const d of days) {
-            const trEl = document.createElement('tr');
-            trEl.innerHTML =
-                <td class="small"><strong></strong> <span class="text-muted">()</span></td> +
-                <td class="small"></td> +
-                <td class="small text-end"></td> +
-                <td class="small text-end fw-semibold"></td>;
-            tbody.appendChild(trEl);
-        }
-    }
-
-    function openPersonDetail(code) {
-        const info = personDetailsMap[code];
-        if (!info) return;
-
-        document.getElementById('pdTitle').textContent = ${info.name} () — Geçen Hafta & Bu Hafta Detayı;
-        document.getElementById('pdMeta').textContent = ${info.role} •  • ;
-
-        document.getElementById('pdPastTotal').textContent = fmtHours(info.pastTotal);
-        document.getElementById('pdPastSub').textContent = ${info.pastActiveDays} gün çalışma •  normal;
-
-        document.getElementById('pdCurTotal').textContent = fmtHours(info.curTotal);
-        document.getElementById('pdCurSub').textContent = ${info.curActiveDays} gün çalışma •  normal;
-
-        const diffTotalEl = document.getElementById('pdDiffTotal');
-        diffTotalEl.textContent = fmtSignedHours(info.diffTotal);
-        diffTotalEl.className = 'fw-bold fs-6 ' + (info.diffTotal > 0 ? 'text-success' : (info.diffTotal < 0 ? 'text-danger' : 'text-dark'));
-
-        const diffOtEl = document.getElementById('pdDiffOt');
-        diffOtEl.textContent = fmtSignedHours(info.diffOt);
-        document.getElementById('pdOtCompare').textContent = Geçen:  → Bu: ;
-
-        document.getElementById('pdPastRange').textContent = info.pastRange;
-        document.getElementById('pdCurRange').textContent = info.curRange;
-
-        renderDayRows('pdPastBody', info.pastDays);
-        renderDayRows('pdCurBody', info.curDays);
-
-        const drawer = document.getElementById('personDetailDrawer');
-        drawer.style.display = 'block';
-        drawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    function closePersonDetail() {
-        const drawer = document.getElementById('personDetailDrawer');
-        if (drawer) drawer.style.display = 'none';
-    }
-</script>
-<script>
-    (function () {
-        const form = document.getElementById('scheduleFilterForm');
-        const dateInput = document.getElementById('weekStartInput');
-        if (!form || !dateInput) return;
-
-        let lastSubmitted = dateInput.value;
-        function submitIfChanged() {
-            const val = (dateInput.value || '').trim();
-            if (/^\d{4}-\d{2}-\d{2}$/.test(val) && val !== lastSubmitted) {
-                lastSubmitted = val;
-                form.submit();
-            }
-        }
-
-        dateInput.addEventListener('change', submitIfChanged);
-        dateInput.addEventListener('blur', submitIfChanged);
-        dateInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                submitIfChanged();
-            }
-        });
-    })();
-</script>
+<script type="application/json" id="personDetailsData">@Html.Raw(jsonData)</script>
+<script src="~/js/work-schedules.js" asp-append-version="true"></script>

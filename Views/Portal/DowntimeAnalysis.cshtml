@@ -5,25 +5,14 @@
     string currentCategory = (string)(ViewBag.Category ?? "Tümü");
     string currentLine = (string)(ViewBag.Line ?? "Tümü");
     string currentStatus = (string)(ViewBag.Status ?? "Tümü");
-    var lines = ViewBag.Lines as List<string> ?? new List<string> { "HAT-01", "HAT-02", "HAT-03" };
+    string currentFrom = (string)(ViewBag.From ?? "");
+    string currentTo = (string)(ViewBag.To ?? "");
+    var lines = ViewBag.Lines as List<string> ?? new List<string>();
+    var activeLines = ViewData["ActiveLines"] as List<string> ?? new List<string>();
     var categories = ViewBag.Categories as List<string> ?? new List<string> { "Duruş", "Fire" };
     var statuses = ViewBag.Statuses as List<string> ?? new List<string> { "Açık", "İnceleniyor", "Kapandı" };
 }
 
-@if (TempData["ErrorMessage"] != null)
-{
-    <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
-        @TempData["ErrorMessage"]
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-}
-@if (TempData["SuccessMessage"] != null)
-{
-    <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
-        @TempData["SuccessMessage"]
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-}
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Yeni Duruş / Fire Kaydı Ekle</div>
     <div class="card-body">
@@ -48,8 +37,8 @@
             </div>
             <div class="col-md-1">
                 <label class="form-label small mb-1">Hat</label>
-                <select name="lineCode" class="form-select form-select-sm">
-                    @foreach (var ln in lines)
+                <select name="lineCode" class="form-select form-select-sm" required>
+                    @foreach (var ln in activeLines)
                     {
                         <option value="@ln">@ln</option>
                     }
@@ -61,7 +50,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Sorumlu</label>
-                <input type="text" name="owner" class="form-control form-control-sm" value="Mehmet Kaya" required />
+                <input type="text" name="owner" class="form-control form-control-sm" value="@User.Identity?.Name" required />
             </div>
             <div class="col-md-1 d-grid">
                 <button type="submit" class="btn btn-primary btn-sm">Ekle</button>
@@ -73,10 +62,14 @@
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" action="/Portal/DowntimeAnalysis" class="row g-2 align-items-center">
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <input type="text" name="search" value="@currentSearch" class="form-control form-control-sm" placeholder="Kod, neden veya sorumlu ara..." />
             </div>
-            <div class="col-md-2">
+            <div class="col-md-2 d-flex gap-1">
+                <input type="date" name="from" value="@currentFrom" class="form-control form-control-sm" title="Başlangıç tarihi" aria-label="Başlangıç tarihi" />
+                <input type="date" name="to" value="@currentTo" class="form-control form-control-sm" title="Bitiş tarihi" aria-label="Bitiş tarihi" />
+            </div>
+            <div class="col-md-1">
                 <select name="category" class="form-select form-select-sm">
                     <option value="Tümü" selected="@(currentCategory == "Tümü")">Tüm Türler</option>
                     @foreach (var cat in categories)
@@ -94,7 +87,7 @@
                     }
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-1">
                 <select name="status" class="form-select form-select-sm">
                     <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
                     @foreach (var st in statuses)
@@ -106,7 +99,7 @@
             <div class="col-md-3 d-flex gap-1 flex-wrap">
                 <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
                 <a href="/Portal/DowntimeAnalysis" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
-                <a href="/Portal/ExportDowntimeCsv?search=@Uri.EscapeDataString(currentSearch)&category=@Uri.EscapeDataString(currentCategory)&line=@Uri.EscapeDataString(currentLine)&status=@Uri.EscapeDataString(currentStatus)" class="btn btn-outline-success btn-sm">CSV İndir</a>
+                <a href="/Portal/ExportDowntimeCsv?search=@Uri.EscapeDataString(currentSearch)&category=@Uri.EscapeDataString(currentCategory)&line=@Uri.EscapeDataString(currentLine)&status=@Uri.EscapeDataString(currentStatus)&from=@currentFrom&to=@currentTo" class="btn btn-outline-success btn-sm">CSV İndir</a>
             </div>
         </form>
     </div>
@@ -117,6 +110,7 @@
         <table class="table table-hover mb-0 align-middle">
             <thead>
                 <tr>
+                    <th>Tarih</th>
                     <th>Kod</th>
                     <th>Tür</th>
                     <th>Açıklama</th>
@@ -131,13 +125,14 @@
                 @if (!Model.Any())
                 {
                     <tr>
-                        <td colspan="8" class="text-center text-muted py-4">Seçili kriterlere uygun duruş veya fire kaydı bulunamadı.</td>
+                        <td colspan="9" class="text-center text-muted py-4">Seçili kriterlere uygun duruş veya fire kaydı bulunamadı.</td>
                     </tr>
                 }
                 @foreach (var item in Model)
                 {
                     var badgeClass = item.Category == "Fire" ? "bg-warning text-dark" : "bg-danger";
                     <tr>
+                        <td class="text-nowrap small">@item.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
                         <td class="fw-semibold">@item.Code</td>
                         <td><span class="badge @badgeClass">@item.Category</span></td>
                         <td>@item.Title</td>
@@ -196,7 +191,7 @@
                         <div class="col-md-4">
                             <label class="form-label small">Hat</label>
                             <select name="lineCode" class="form-select form-select-sm">
-                                @foreach (var ln in lines)
+                                @foreach (var ln in (activeLines.Contains(item.LineCode) ? activeLines : activeLines.Prepend(item.LineCode)))
                                 {
                                     <option value="@ln" selected="@(item.LineCode == ln)">@ln</option>
                                 }

@@ -1,5 +1,6 @@
-using FabrikaVerimlilik.Models;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.Enterprise;
+using FabrikaVerimlilik.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace FabrikaVerimlilik.Data;
@@ -11,70 +12,49 @@ public class AppDbContext : DbContext
     {
     }
 
-    public DbSet<Shift> Shifts => Set<Shift>();
     public DbSet<ProductionLine> ProductionLines => Set<ProductionLine>();
-    public DbSet<Product> Products => Set<Product>();
-    public DbSet<ReasonCode> ReasonCodes => Set<ReasonCode>();
-    public DbSet<ShiftRun> ShiftRuns => Set<ShiftRun>();
-    public DbSet<DowntimeLog> DowntimeLogs => Set<DowntimeLog>();
-    public DbSet<ScrapLog> ScrapLogs => Set<ScrapLog>();
-    public DbSet<ShiftRevisionLog> ShiftRevisionLogs => Set<ShiftRevisionLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        modelBuilder.Entity<ShiftRun>()
-            .HasOne(r => r.Shift)
-            .WithMany(s => s.ShiftRuns)
-            .HasForeignKey(r => r.ShiftId)
-            .OnDelete(DeleteBehavior.Restrict);
+        // --- Benzersizlik kuralları: uygulama kontrolünün yanında veritabanı seviyesinde son savunma ---
 
-        modelBuilder.Entity<ShiftRun>()
-            .HasOne(r => r.ProductionLine)
-            .WithMany(l => l.ShiftRuns)
-            .HasForeignKey(r => r.ProductionLineId)
-            .OnDelete(DeleteBehavior.Restrict);
+        // Aynı kullanıcı adıyla iki hesap olamaz.
+        modelBuilder.Entity<SystemUser>()
+            .HasIndex(u => u.UserName)
+            .IsUnique();
 
-        modelBuilder.Entity<ShiftRun>()
-            .HasOne(r => r.Product)
-            .WithMany(p => p.ShiftRuns)
-            .HasForeignKey(r => r.ProductId)
-            .OnDelete(DeleteBehavior.Restrict);
+        // Bir personel kartı en fazla bir kullanıcı hesabına bağlanabilir. Personel kartı silinirse
+        // hesap silinmez, bağlantısı boşalır.
+        modelBuilder.Entity<SystemUser>()
+            .HasOne(u => u.Employee)
+            .WithMany()
+            .HasForeignKey(u => u.EmployeeId)
+            .OnDelete(DeleteBehavior.SetNull);
 
-        modelBuilder.Entity<DowntimeLog>()
-            .HasOne(d => d.ShiftRun)
-            .WithMany(r => r.DowntimeLogs)
-            .HasForeignKey(d => d.ShiftRunId)
-            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<SystemUser>()
+            .HasIndex(u => u.EmployeeId)
+            .IsUnique();
 
-        modelBuilder.Entity<DowntimeLog>()
-            .HasOne(d => d.ReasonCode)
-            .WithMany(rc => rc.DowntimeLogs)
-            .HasForeignKey(d => d.ReasonCodeId)
-            .OnDelete(DeleteBehavior.Restrict);
+        // Bir hattın bir vardiyası yalnızca bir kez kapatılır.
+        modelBuilder.Entity<ShiftClosureRecord>()
+            .HasIndex(c => new { c.ShiftCode, c.LineCode })
+            .IsUnique();
 
-        modelBuilder.Entity<ScrapLog>()
-            .HasOne(s => s.ShiftRun)
-            .WithMany(r => r.ScrapLogs)
-            .HasForeignKey(s => s.ShiftRunId)
-            .OnDelete(DeleteBehavior.Cascade);
+        // Bir personelin bir günü için tek vardiya değişikliği kaydı.
+        modelBuilder.Entity<ShiftAssignmentOverrideRecord>()
+            .ToTable("ShiftAssignmentOverrides")
+            .HasIndex(o => new { o.WorkDate, o.EmployeeCode })
+            .IsUnique();
 
-        modelBuilder.Entity<ScrapLog>()
-            .HasOne(s => s.ReasonCode)
-            .WithMany(rc => rc.ScrapLogs)
-            .HasForeignKey(s => s.ReasonCodeId)
-            .OnDelete(DeleteBehavior.Restrict);
-
-        modelBuilder.Entity<ShiftRevisionLog>()
-            .HasOne(rev => rev.ShiftRun)
-            .WithMany(r => r.RevisionLogs)
-            .HasForeignKey(rev => rev.ShiftRunId)
-            .OnDelete(DeleteBehavior.Cascade);
+        // Her eşik metriği tek satır.
+        modelBuilder.Entity<ThresholdRuleRecord>()
+            .HasIndex(r => r.MetricName)
+            .IsUnique();
     }
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<BranchLocation> BranchLocations => Set<BranchLocation>();
-    public DbSet<LineStation> LineStations => Set<LineStation>();
     public DbSet<EmployeeRecord> EmployeeRecords => Set<EmployeeRecord>();
     public DbSet<ShiftTeam> ShiftTeams => Set<ShiftTeam>();
     public DbSet<WorkSchedulePlan> WorkSchedulePlans => Set<WorkSchedulePlan>();
@@ -86,4 +66,76 @@ public class AppDbContext : DbContext
     public DbSet<SupportTicketRecord> SupportTicketRecords => Set<SupportTicketRecord>();
     public DbSet<AuditLogRecord> AuditLogs => Set<AuditLogRecord>();
     public DbSet<ShiftClosureRecord> ShiftClosures => Set<ShiftClosureRecord>();
+
+    // Kullanıcılar ve haftalık plan değişiklikleri
+    public DbSet<SystemUser> SystemUsers => Set<SystemUser>();
+    public DbSet<ShiftAssignmentOverrideRecord> ShiftAssignmentOverrides => Set<ShiftAssignmentOverrideRecord>();
+
+    // Kurumsal Kontrol Merkezi tabloları
+    public DbSet<ActionItemRecord> ActionItems => Set<ActionItemRecord>();
+    public DbSet<ShiftHandoverRecord> ShiftHandovers => Set<ShiftHandoverRecord>();
+    public DbSet<ThresholdRuleRecord> ThresholdRules => Set<ThresholdRuleRecord>();
+
+    // ----------------------------------------------------------------------------------
+    // Denetim izi hash zinciri
+    // ----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Yeni denetim kayıtlarının özeti, son kaydın özetine bağlanarak burada hesaplanır. Kilit, iki isteğin
+    /// aynı "son özeti" okuyup zinciri çatallamasını önler (uygulama tek süreç + SQLite tek yazar).
+    /// </summary>
+    private static readonly SemaphoreSlim AuditChainLock = new(1, 1);
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        var pending = PendingAuditRecords();
+        if (pending.Count == 0)
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+
+        AuditChainLock.Wait();
+        try
+        {
+            ChainAuditRecords(pending, LastAuditHash());
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        finally
+        {
+            AuditChainLock.Release();
+        }
+    }
+
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var pending = PendingAuditRecords();
+        if (pending.Count == 0)
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        await AuditChainLock.WaitAsync(cancellationToken);
+        try
+        {
+            var last = await AuditLogs.AsNoTracking().OrderByDescending(a => a.Id).Select(a => a.ChainHash).FirstOrDefaultAsync(cancellationToken);
+            ChainAuditRecords(pending, last);
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        finally
+        {
+            AuditChainLock.Release();
+        }
+    }
+
+    private List<AuditLogRecord> PendingAuditRecords() =>
+        ChangeTracker.Entries<AuditLogRecord>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
+
+    private string? LastAuditHash() =>
+        AuditLogs.AsNoTracking().OrderByDescending(a => a.Id).Select(a => a.ChainHash).FirstOrDefault();
+
+    private static void ChainAuditRecords(List<AuditLogRecord> pending, string? previousHash)
+    {
+        var previous = previousHash ?? string.Empty;
+        foreach (var record in pending)
+        {
+            record.ChainHash = AuditChain.Compute(previous, record);
+            previous = record.ChainHash;
+        }
+    }
 }

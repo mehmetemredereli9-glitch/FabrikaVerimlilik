@@ -1,0 +1,17 @@
+# İmaja girmemesi gerekenler: derleme çıktıları, yerel veritabanı ve yedekler, git geçmişi, testler.
+**/bin/
+**/obj/
+*.db
+*.db-*
+Backups/
+.git/
+.github/
+.vs/
+.vscode/
+tests/
+TestResults/
+*.user
+appsettings.*.local.json
+.env*
+Dockerfile
+docker-compose.yml

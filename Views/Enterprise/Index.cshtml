@@ -1,8 +1,10 @@
 @model FabrikaVerimlilik.Models.Enterprise.EnterpriseControlViewModel
 @using System.Globalization
+@using FabrikaVerimlilik.Services
 @{
     ViewData["Title"] = "Kurumsal Kontrol Merkezi";
     var tr = new CultureInfo("tr-TR");
+    var activeLines = ViewBag.ActiveLines as List<string> ?? new List<string>();
 }
 
 <div class="container-fluid py-3">
@@ -23,6 +25,11 @@
     @if (TempData["EnterpriseStatus"] != null)
     {
         <div class="alert alert-success py-2">@TempData["EnterpriseStatus"]</div>
+    }
+
+    @if (TempData["EnterpriseError"] != null)
+    {
+        <div class="alert alert-danger py-2">@TempData["EnterpriseError"]</div>
     }
 
     @if (Model.ThresholdAlerts.Length > 0)
@@ -80,7 +87,10 @@
     <div class="row g-3 mb-4">
         <div class="col-lg-7">
             <div class="card h-100">
-                <div class="card-header fw-bold">Hat Bazlı Duruş &amp; Fire Maliyet Dağılımı</div>
+                <div class="card-header fw-bold">
+                    Hat Bazlı Duruş &amp; Fire Maliyet Dağılımı
+                    <small class="text-muted fw-normal">(son @Model.CostPeriodDays gün, @Model.ClosedShiftCount vardiya kapanışı)</small>
+                </div>
                 <div class="card-body p-0">
                     <table class="table table-striped mb-0">
                         <thead>
@@ -94,6 +104,12 @@
                             </tr>
                         </thead>
                         <tbody>
+                            @if (Model.LineCosts.Length == 0)
+                            {
+                                <tr>
+                                    <td colspan="6" class="text-center text-muted py-3">Son @Model.CostPeriodDays günde kapatılmış vardiya yok.</td>
+                                </tr>
+                            }
                             @foreach (var line in Model.LineCosts)
                             {
                                 <tr>
@@ -154,7 +170,12 @@
                         @Html.AntiForgeryToken()
                         <div class="col-6">
                             <label class="form-label small">Hat Kodu</label>
-                            <input type="text" name="lineCode" value="HAT-01" class="form-control form-control-sm" required />
+                            <select name="lineCode" class="form-select form-select-sm" required>
+                                @foreach (var l in activeLines)
+                                {
+                                    <option value="@l">@l</option>
+                                }
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Vardiya</label>
@@ -163,27 +184,27 @@
                         <div class="col-6">
                             <label class="form-label small">Kök Neden</label>
                             <select name="rootCause" class="form-select form-select-sm">
-                                <option>Duruş</option>
-                                <option>Fire</option>
-                                <option>Ekipman / Bakım</option>
-                                <option>Hammadde / Kalite</option>
+                                @foreach (var c in EnterpriseGovernanceService.RootCauses)
+                                {
+                                    <option value="@c">@c</option>
+                                }
                             </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Termin Tarihi</label>
-                            <input type="date" name="dueDate" value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" class="form-control form-control-sm" required />
+                            <input type="date" name="dueDate" value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" required />
                         </div>
                         <div class="col-12">
                             <label class="form-label small">Aksiyon Başlığı</label>
-                            <input type="text" name="title" placeholder="Örn: Konveyör kayış gerginlik ayarı" class="form-control form-control-sm" required />
+                            <input type="text" name="title" placeholder="Örn: Konveyör kayış gerginlik ayarı" minlength="5" maxlength="200" class="form-control form-control-sm" required />
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Sorumlu Kişi</label>
-                            <input type="text" name="assigneeName" value="Zeynep Koç (MH-202)" class="form-control form-control-sm" required />
+                            <input type="text" name="assigneeName" placeholder="Örn: Zeynep Koç (MH-202)" maxlength="100" class="form-control form-control-sm" required />
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Tahmini Maliyet (TL)</label>
-                            <input type="number" step="50" name="estimatedCostTry" value="750" class="form-control form-control-sm" />
+                            <input type="number" step="any" min="0" name="estimatedCostTry" value="750" class="form-control form-control-sm" />
                         </div>
                         <input type="hidden" name="assigneeRole" value="Vardiya Mühendisi" />
                         <div class="col-12 mt-2">
@@ -222,10 +243,18 @@
                                         @if (a.Status == "Kapalı")
                                         {
                                             <span class="badge bg-secondary">Kapalı</span>
+                                            @if (!string.IsNullOrEmpty(a.ClosedBy))
+                                            {
+                                                <br /><small class="text-muted">@a.ClosedBy</small>
+                                            }
                                         }
                                         else
                                         {
                                             <span class="badge bg-warning text-dark">@a.Status</span>
+                                            @if (a.DueDate.Date < DateTime.Today)
+                                            {
+                                                <span class="badge bg-danger">Gecikmiş</span>
+                                            }
                                         }
                                     </td>
                                     <td>
@@ -264,19 +293,24 @@
                         </div>
                         <div class="col-4">
                             <label class="form-label small">Hat</label>
-                            <input type="text" name="lineCode" value="HAT-01" class="form-control form-control-sm" required />
+                            <select name="lineCode" class="form-select form-select-sm" required>
+                                @foreach (var l in activeLines)
+                                {
+                                    <option value="@l">@l</option>
+                                }
+                            </select>
                         </div>
                         <div class="col-12">
                             <label class="form-label small">Devreden Personel</label>
-                            <input type="text" name="handoverBy" value="Zeynep Koç (MH-202)" class="form-control form-control-sm" required />
+                            <input type="text" value="@Model.CurrentActor" class="form-control form-control-sm" readonly />
                         </div>
                         <div class="col-12">
                             <label class="form-label small">Açık Arıza / Üretim Notları</label>
-                            <textarea name="openIssuesSummary" rows="2" class="form-control form-control-sm" placeholder="Sonraki vardiyaya devredilen açık işler..."></textarea>
+                            <textarea name="openIssuesSummary" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="Sonraki vardiyaya devredilen açık işler..." required></textarea>
                         </div>
                         <div class="col-12">
                             <label class="form-label small">Stok ve İSG Durumu</label>
-                            <textarea name="stockAndSafetyNotes" rows="2" class="form-control form-control-sm" placeholder="Hammadde yeterliliği ve İSG kontrolleri..."></textarea>
+                            <textarea name="stockAndSafetyNotes" rows="2" maxlength="1000" class="form-control form-control-sm" placeholder="Hammadde yeterliliği ve İSG kontrolleri..." required></textarea>
                         </div>
                         <div class="col-12 mt-2">
                             <button type="submit" class="btn btn-dark btn-sm w-100">Devir Teslim Kaydı Aç</button>
@@ -321,13 +355,16 @@
                                         }
                                     </td>
                                     <td>
-                                        @if (!h.IsAcknowledged)
+                                        @if (!h.IsAcknowledged && string.Equals(h.HandoverBy, Model.CurrentActor, StringComparison.OrdinalIgnoreCase))
                                         {
-                                            <form asp-controller="Enterprise" asp-action="AcknowledgeHandover" method="post" class="d-flex gap-1">
+                                            <small class="text-muted">Devralan vardiya onaylamalı</small>
+                                        }
+                                        else if (!h.IsAcknowledged)
+                                        {
+                                            <form asp-controller="Enterprise" asp-action="AcknowledgeHandover" method="post" class="d-inline">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="id" value="@h.Id" />
-                                                <input type="text" name="acknowledgedBy" value="Selin Doğan (SF-301)" class="form-control form-control-sm" style="max-width:155px;" />
-                                                <button type="submit" class="btn btn-primary btn-sm">Onayla</button>
+                                                <button type="submit" class="btn btn-primary btn-sm">Devraldım, Onayla</button>
                                             </form>
                                         }
                                     </td>

@@ -1,0 +1,216 @@
+using System.Text;
+using FabrikaVerimlilik.Data;
+using FabrikaVerimlilik.Models.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace FabrikaVerimlilik.Services;
+
+/// <summary>Görev / duruş / fire formundan gelen değerler.</summary>
+public sealed record OperationRecordInput(
+    string? Code,
+    string? Category,
+    string? Title,
+    string? LineCode,
+    int ImpactMinutesOrQty,
+    string? Owner,
+    string? Status = null);
+
+/// <summary>Liste ve CSV filtresi. Tarihler dahil (bitiş gününün tamamı).</summary>
+public sealed record OperationRecordFilter(
+    IReadOnlyCollection<string> Categories,
+    string? Search = null,
+    string? Category = null,
+    string? Line = null,
+    string? Status = null,
+    DateOnly? From = null,
+    DateOnly? To = null);
+
+public sealed record OperationResult(bool Success, string Message, int? RecordId = null);
+
+/// <summary>
+/// Vardiya görevleri ile duruş / fire kayıtlarının iş kuralları. Eskiden ekleme, düzenleme ve CSV
+/// kuralları controller'da üç kez (birbirinden farklı) yazılmıştı; artık tek yerde ve birim testli.
+///
+/// Kurallar: kod benzersiz (3-24 karakter), tür ve durum sabit listeden, hat aktif olmalı,
+/// duruş tek vardiyayı (480 dk) aşamaz, açıklama en az 4 karakter. Her kayıt oluşturulma zamanını taşır;
+/// dashboard ve raporlar bu zamana göre dönem filtreler.
+/// </summary>
+public sealed class OperationRecordService
+{
+    public const string CategoryDowntime = "Duruş";
+    public const string CategoryScrap = "Fire";
+    public const string CategoryTask = "Görev";
+
+    public const string Open = "Açık";
+    public const string InReview = "İnceleniyor";
+    public const string Closed = "Kapandı";
+
+    public static readonly IReadOnlyList<string> Categories = new[] { CategoryDowntime, CategoryScrap, CategoryTask };
+    public static readonly IReadOnlyList<string> Statuses = new[] { Open, InReview, Closed };
+    public static readonly IReadOnlyList<string> LossCategories = new[] { CategoryDowntime, CategoryScrap };
+
+    public const int MaxDowntimeMinutes = ShiftClosureService.ShiftMinutes;
+    public const int MaxImpact = 50_000;
+
+    private readonly AppDbContext _db;
+    private readonly AuditTrail _audit;
+
+    public OperationRecordService(AppDbContext db, AuditTrail audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
+
+    // ------------------------------------------------------------------
+    // Sorgu ve CSV
+    // ------------------------------------------------------------------
+
+    public async Task<List<OperationTaskRecord>> QueryAsync(OperationRecordFilter filter)
+    {
+        var query = _db.OperationTaskRecords.AsNoTracking().AsQueryable();
+
+        // Tarih filtresi veritabanında; metin filtreleri Türkçe karşılaştırma için bellekte (ListFilter).
+        if (filter.From is { } from)
+            query = query.Where(r => r.CreatedAt >= from.ToDateTime(TimeOnly.MinValue));
+        if (filter.To is { } to)
+            query = query.Where(r => r.CreatedAt < to.AddDays(1).ToDateTime(TimeOnly.MinValue));
+
+        var categories = filter.Categories.Select(ListFilter.Normalize).ToHashSet();
+        return (await query.ToListAsync())
+            .Where(r => categories.Contains(ListFilter.Normalize(r.Category)))
+            .Search(filter.Search, r => r.Code, r => r.Title, r => r.Owner, r => r.LineCode)
+            .WhereEquals(filter.Category, r => r.Category)
+            .WhereEquals(filter.Line, r => r.LineCode)
+            .WhereEquals(filter.Status, r => r.Status)
+            .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
+            .ToList();
+    }
+
+    public static string ToCsv(IEnumerable<OperationTaskRecord> records)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Tarih;Kod;Tür;Açıklama;Hat;Kayıp (dk / adet);Sorumlu;Durum");
+        foreach (var r in records)
+        {
+            sb.AppendLine(string.Join(";",
+                r.CreatedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                CsvText.Cell(r.Code), CsvText.Cell(r.Category), CsvText.Cell(r.Title), CsvText.Cell(r.LineCode),
+                r.ImpactMinutesOrQty, CsvText.Cell(r.Owner), CsvText.Cell(r.Status)));
+        }
+        return sb.ToString();
+    }
+
+    // ------------------------------------------------------------------
+    // Kayıt işlemleri
+    // ------------------------------------------------------------------
+
+    public async Task<OperationResult> AddAsync(OperationRecordInput input, IReadOnlyCollection<string> allowedCategories, AuditActor actor)
+    {
+        var record = new OperationTaskRecord { Status = Open, CreatedAt = DateTime.Now };
+        var error = await ApplyAsync(record, input, allowedCategories, actor, isNew: true);
+        if (error is not null)
+            return new OperationResult(false, error);
+
+        _db.OperationTaskRecords.Add(record);
+        _audit.Add(actor, AuditModule(record.Category), "Kayıt Eklendi",
+            $"{record.Code} ({record.LineCode}) - {record.Category}: {record.Title} | Değer: {record.ImpactMinutesOrQty}");
+        await _db.SaveChangesAsync();
+        return new OperationResult(true, $"{record.Code} kaydı eklendi.", record.Id);
+    }
+
+    public async Task<OperationResult> UpdateAsync(int id, OperationRecordInput input, AuditActor actor)
+    {
+        var record = await _db.OperationTaskRecords.FirstOrDefaultAsync(r => r.Id == id);
+        if (record is null)
+            return new OperationResult(false, "Düzenlenecek kayıt bulunamadı.");
+
+        var before = $"{record.Category} | {record.Status} | {record.ImpactMinutesOrQty}";
+        var error = await ApplyAsync(record, input, Categories, actor, isNew: false);
+        if (error is not null)
+            return new OperationResult(false, error);
+
+        _audit.Add(actor, AuditModule(record.Category), "Kayıt Güncellendi",
+            $"{record.Code} ({record.LineCode}) | {before} → {record.Category} | {record.Status} | {record.ImpactMinutesOrQty}");
+        await _db.SaveChangesAsync();
+        return new OperationResult(true, $"{record.Code} kaydı güncellendi.", record.Id);
+    }
+
+    public async Task<OperationResult> ToggleStatusAsync(int id, AuditActor actor)
+    {
+        var record = await _db.OperationTaskRecords.FirstOrDefaultAsync(r => r.Id == id);
+        if (record is null)
+            return new OperationResult(false, "Kayıt bulunamadı.");
+
+        var old = record.Status;
+        record.Status = record.Status == Closed ? Open : Closed;
+        _audit.Add(actor, AuditModule(record.Category), "Durum Değişti", $"{record.Code} - {record.Title} | {old} → {record.Status}");
+        await _db.SaveChangesAsync();
+        return new OperationResult(true, $"{record.Code} '{record.Status}' durumuna alındı.", record.Id);
+    }
+
+    /// <summary>Form değerlerini doğrular ve kayda yazar. Hata varsa kayda dokunmaz, mesaj döner.</summary>
+    private async Task<string?> ApplyAsync(OperationTaskRecord record, OperationRecordInput input,
+        IReadOnlyCollection<string> allowedCategories, AuditActor actor, bool isNew)
+    {
+        var code = (input.Code ?? string.Empty).Trim().ToUpperInvariant();
+        var category = Pick(input.Category, isNew ? allowedCategories.First() : record.Category, allowedCategories);
+        var status = Pick(input.Status, isNew ? Open : record.Status, Statuses);
+        var title = (input.Title ?? string.Empty).Trim();
+        var line = string.IsNullOrWhiteSpace(input.LineCode) && !isNew ? record.LineCode : ProductionLineCatalog.Normalize(input.LineCode);
+        var owner = string.IsNullOrWhiteSpace(input.Owner) ? actor.DisplayName : input.Owner.Trim();
+        var validLines = await ProductionLineCatalog.ActiveCodesAsync(_db);
+
+        var error = Validate(code, category, status, title, line, input.ImpactMinutesOrQty, owner, allowedCategories, validLines);
+        if (error is not null)
+            return error;
+
+        var duplicate = (await _db.OperationTaskRecords.AsNoTracking()
+                .Where(r => r.Id != record.Id).Select(r => r.Code).ToListAsync())
+            .Any(c => string.Equals(c.Trim(), code, StringComparison.OrdinalIgnoreCase));
+        if (duplicate)
+            return $"'{code}' kodlu kayıt zaten mevcut. Benzersiz bir kod girin.";
+
+        record.Code = code;
+        record.Category = category!;
+        record.Status = status!;
+        record.Title = title;
+        record.LineCode = line;
+        record.ImpactMinutesOrQty = input.ImpactMinutesOrQty;
+        record.Owner = owner;
+        return null;
+    }
+
+    /// <summary>Saf doğrulama (veritabanı gerekmez). Geçerliyse null.</summary>
+    public static string? Validate(string code, string? category, string? status, string title, string line,
+        int impact, string owner, IReadOnlyCollection<string> allowedCategories, IReadOnlyCollection<string> validLines)
+    {
+        if (code.Length is < 3 or > 24)
+            return "Kayıt kodu 3 ile 24 karakter arasında olmalıdır (örn. DUR-03, FIR-03).";
+        if (category is null)
+            return $"Tür yalnızca şunlardan biri olabilir: {string.Join(", ", allowedCategories)}.";
+        if (status is null)
+            return $"Durum yalnızca şunlardan biri olabilir: {string.Join(", ", Statuses)}.";
+        if (title.Length is < 4 or > 250)
+            return "Açıklama en az 4, en fazla 250 karakter olmalıdır.";
+        if (!validLines.Contains(line))
+            return ProductionLineCatalog.InvalidLineMessage(line, validLines);
+        if (impact is <= 0 or > MaxImpact)
+            return $"Etki değeri (dk veya adet) 1 ile {MaxImpact:N0} arasında olmalıdır.";
+        if (category == CategoryDowntime && impact > MaxDowntimeMinutes)
+            return $"Duruş süresi tek vardiya sınırı olan {MaxDowntimeMinutes} dakikayı aşamaz.";
+        if (owner.Length is < 2 or > 100)
+            return "Sorumlu adı en az 2 karakter olmalıdır.";
+        return null;
+    }
+
+    /// <summary>Boşsa varsayılan; doluysa listedeki karşılığı (büyük/küçük harf duyarsız); listede yoksa null.</summary>
+    private static string? Pick(string? value, string fallback, IEnumerable<string> allowed)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return fallback;
+        var n = ListFilter.Normalize(value);
+        return allowed.FirstOrDefault(a => ListFilter.Normalize(a) == n);
+    }
+
+    private static string AuditModule(string category) => category == CategoryTask ? "Vardiya Görevleri" : "Duruş / Fire";
+}

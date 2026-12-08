@@ -1,104 +1,122 @@
-using System;
 using System.Globalization;
 using System.Text;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Hosting;
 using FabrikaVerimlilik.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
-namespace FabrikaVerimlilik.Controllers
+namespace FabrikaVerimlilik.Controllers;
+
+/// <summary>
+/// Kurumsal Kontrol Merkezi: maliyet, aksiyon, devir teslim, eşikler ve yedek. Yalnızca Admin.
+/// Controller ince tutulur: girdiyi alır, servise verir, sonucu ekrana taşır.
+/// İş kuralları ve veritabanı işlemleri EnterpriseGovernanceService içindedir.
+/// </summary>
+[Authorize(Roles = AppRoles.Admin)]
+public sealed class EnterpriseController : Controller
 {
-    public sealed class EnterpriseController : Controller
+    private readonly EnterpriseGovernanceService _service;
+
+    public EnterpriseController(EnterpriseGovernanceService service)
     {
-        private readonly EnterpriseGovernanceService _service;
+        _service = service;
+    }
 
-        public EnterpriseController(IHostEnvironment env)
+    [HttpGet]
+    public async Task<IActionResult> Index()
+    {
+        var vm = await _service.BuildControlViewModelAsync(CurrentActor().DisplayName);
+        ViewBag.ActiveLines = await _service.ActiveLineCodesAsync();
+        return View(vm);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddAction(string? lineCode, string? shiftCode, string? rootCause, string? title,
+        string? assigneeName, string? assigneeRole, DateTime dueDate, string? estimatedCostTry)
+    {
+        if (!TryParseDecimal(estimatedCostTry, out var cost))
+            return Fail("Tahmini maliyet geçerli bir sayı olmalı.");
+
+        var result = await _service.CreateActionAsync(lineCode, shiftCode, rootCause, title,
+            assigneeName, assigneeRole, dueDate, cost, CurrentActor());
+        return Show(result);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CloseAction(int id)
+    {
+        return Show(await _service.CloseActionAsync(id, CurrentActor()));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddHandover(string? outgoingShiftCode, string? incomingShiftCode, string? lineCode,
+        string? openIssuesSummary, string? stockAndSafetyNotes)
+    {
+        var result = await _service.CreateHandoverAsync(outgoingShiftCode, incomingShiftCode, lineCode,
+            openIssuesSummary, stockAndSafetyNotes, CurrentActor());
+        return Show(result);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcknowledgeHandover(int id)
+    {
+        return Show(await _service.AcknowledgeHandoverAsync(id, CurrentActor()));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveThresholds(string? minimumOeeTarget, int maxScrapThreshold,
+        int maxDowntimeThresholdMinutes, string? hourlyDowntimeCostTry, string? unitScrapCostTry)
+    {
+        if (!TryParseDecimal(minimumOeeTarget, out var minOee) ||
+            !TryParseDecimal(hourlyDowntimeCostTry, out var hourlyCost) ||
+            !TryParseDecimal(unitScrapCostTry, out var unitCost))
         {
-            _service = new EnterpriseGovernanceService(env.ContentRootPath);
+            return Fail("Eşik ve maliyet alanlarına geçerli sayılar girin.");
         }
 
-        [HttpGet]
-        public IActionResult Index()
-        {
-            var vm = _service.BuildControlViewModel();
-            return View(vm);
-        }
+        var settings = new EnterpriseSettings(minOee, maxScrapThreshold, maxDowntimeThresholdMinutes, hourlyCost, unitCost);
+        return Show(await _service.UpdateSettingsAsync(settings, CurrentActor()));
+    }
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult AddAction(string lineCode, string shiftCode, string rootCause, string title, string assigneeName, string assigneeRole, DateTime dueDate, decimal estimatedCostTry)
-        {
-            if (!string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(assigneeName))
-            {
-                var actor = User?.Identity?.IsAuthenticated == true ? User.Identity.Name! : "Selin Doğan (SF-301)";
-                _service.CreateAction(lineCode, shiftCode, rootCause, title, assigneeName, assigneeRole, dueDate, estimatedCostTry, actor);
-                TempData["EnterpriseStatus"] = "Yeni aksiyon kaydı oluşturuldu ve denetim izine işlendi.";
-            }
-            return RedirectToAction(nameof(Index));
-        }
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> BackupDatabase()
+    {
+        return Show(await _service.CreateDatabaseBackupAsync(CurrentActor()));
+    }
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult CloseAction(int id)
-        {
-            var actor = User?.Identity?.IsAuthenticated == true ? User.Identity.Name! : "Selin Doğan (SF-301)";
-            _service.CloseAction(id, actor);
-            TempData["EnterpriseStatus"] = $"Aksiyon #{id} kapatıldı.";
-            return RedirectToAction(nameof(Index));
-        }
+    [HttpGet]
+    public async Task<IActionResult> ExportCostCsv()
+    {
+        var csv = await _service.BuildExecutiveCsvAsync(CurrentActor());
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult AddHandover(string outgoingShiftCode, string incomingShiftCode, string lineCode, string handoverBy, string openIssuesSummary, string stockAndSafetyNotes)
-        {
-            if (!string.IsNullOrWhiteSpace(outgoingShiftCode) && !string.IsNullOrWhiteSpace(incomingShiftCode))
-            {
-                var actor = User?.Identity?.IsAuthenticated == true ? User.Identity.Name! : "Zeynep Koç (MH-202)";
-                _service.CreateHandover(outgoingShiftCode, incomingShiftCode, lineCode, handoverBy, openIssuesSummary ?? "-", stockAndSafetyNotes ?? "-", actor);
-                TempData["EnterpriseStatus"] = "Vardiya devir teslim kaydı oluşturuldu.";
-            }
-            return RedirectToAction(nameof(Index));
-        }
+        // UTF-8 + BOM: Excel Türkçe karakterleri doğru göstersin.
+        return File(CsvText.ToExcelBytes(csv), CsvText.ContentType, $"FabrikaVerimlilik_Maliyet_Raporu_{DateTime.Now:yyyyMMdd}.csv");
+    }
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult AcknowledgeHandover(int id, string acknowledgedBy)
-        {
-            var actor = User?.Identity?.IsAuthenticated == true ? User.Identity.Name! : "Selin Doğan (SF-301)";
-            var who = string.IsNullOrWhiteSpace(acknowledgedBy) ? actor : acknowledgedBy;
-            _service.AcknowledgeHandover(id, who, actor);
-            TempData["EnterpriseStatus"] = $"Devir teslim #{id} onaylandı.";
-            return RedirectToAction(nameof(Index));
-        }
+    // ----------------------------------------------------------------------------------
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult SaveThresholds(decimal minimumOeeTarget, int maxScrapThreshold, int maxDowntimeThresholdMinutes, decimal hourlyDowntimeCostTry, decimal unitScrapCostTry)
-        {
-            var actor = User?.Identity?.IsAuthenticated == true ? User.Identity.Name! : "Selin Doğan (SF-301)";
-            _service.UpdateThresholdsAndCosts(minimumOeeTarget, maxScrapThreshold, maxDowntimeThresholdMinutes, hourlyDowntimeCostTry, unitScrapCostTry, actor);
-            TempData["EnterpriseStatus"] = "Eşik uyarıları ve birim kayıp maliyetleri güncellendi.";
-            return RedirectToAction(nameof(Index));
-        }
+    private AuditActor CurrentActor() => AuditActor.From(User);
 
-        [HttpPost]
-        [ValidateAntiForgeryToken]
-        public IActionResult BackupDatabase()
-        {
-            var actor = User?.Identity?.IsAuthenticated == true ? User.Identity.Name! : "Selin Doğan (SF-301)";
-            var file = _service.CreateDatabaseBackup(actor);
-            TempData["EnterpriseStatus"] = $"Veritabanı yedeği alındı: {file}";
-            return RedirectToAction(nameof(Index));
-        }
+    private IActionResult Show(EnterpriseResult result)
+    {
+        TempData[result.Success ? "EnterpriseStatus" : "EnterpriseError"] = result.Message;
+        return RedirectToAction(nameof(Index));
+    }
 
-        [HttpGet]
-        public IActionResult ExportCostCsv()
-        {
-            var csv = _service.BuildExecutiveCsvReport();
-            var bytes = Encoding.UTF8.GetPreamble();
-            var content = new byte[bytes.Length + Encoding.UTF8.GetByteCount(csv)];
-            Buffer.BlockCopy(bytes, 0, content, 0, bytes.Length);
-            Encoding.UTF8.GetBytes(csv, 0, csv.Length, content, bytes.Length);
-            return File(content, "text/csv; charset=utf-8", "FabrikaVerimlilik_Maliyet_Raporu.csv");
-        }
+    private IActionResult Fail(string message) => Show(EnterpriseResult.Fail(message));
+
+    /// <summary>
+    /// "82.5" ve "82,5" ikisini de 82,5 olarak okur. Sunucu Türkçe kültürdeyken varsayılan
+    /// model binding "82.5" değerini 825 olarak okuyabilirdi (nokta = binlik ayırıcı).
+    /// </summary>
+    private static bool TryParseDecimal(string? value, out decimal result)
+    {
+        var normalized = (value ?? string.Empty).Trim().Replace(',', '.');
+        return decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out result);
     }
 }
