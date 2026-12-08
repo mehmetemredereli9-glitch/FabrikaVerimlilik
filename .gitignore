@@ -11,11 +11,24 @@ obj/
 *.tmp
 *.bak
 
-## Yerel Yedek ve SQLite WAL/SHM Dosyalari
-Backups/
+## Veritabanı ve yedekler
+## Gerçek veriler (personel, maaş, şifre hash'leri) asla depoya girmemeli.
+## Veritabanı uygulama ilk açıldığında migration'larla sıfırdan oluşturulur.
+*.db
 *.db-journal
 *.db-wal
 *.db-shm
+Backups/
+Yedek/
+
+## Yerel ve gizli ayarlar
+appsettings.*.local.json
+*.env
+.env*
+
+## Test çıktıları
+TestResults/
+coverage*/
 
 ## OS
 Thumbs.db

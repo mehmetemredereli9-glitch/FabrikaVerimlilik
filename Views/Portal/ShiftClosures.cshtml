@@ -4,7 +4,9 @@
     string currentLine = ViewBag.Line ?? "Tümü";
     string currentLock = ViewBag.LockState ?? "Tümü";
     string currentSearch = (string)(ViewBag.Search ?? "");
-    var lines = ViewBag.Lines as List<string> ?? new List<string> { "HAT-01", "HAT-02", "HAT-03" };
+    var lines = ViewBag.Lines as List<string> ?? new List<string>();
+    var activeLines = ViewData["ActiveLines"] as List<string> ?? new List<string>();
+    var oeeTarget = ViewBag.OeeTarget is double target ? target : FabrikaVerimlilik.Services.OeeTarget.Default;
 }
 
 <style>
@@ -17,6 +19,22 @@
     .print-sign-box { display: none; }
 </style>
 
+@if ((ViewBag.DuplicateClosureCount as int? ?? 0) > 0)
+{
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <strong>Veri bütünlüğü uyarısı:</strong>
+            Aynı hat ve vardiya için birden fazla kez kaydedilmiş <strong>@ViewBag.DuplicateClosureCount</strong> tekrar kapanış var.
+            Bu kayıtlar maliyet ve OEE raporlarını şişiriyor.
+            <div class="small text-muted">Temizlikte önce veritabanı yedeği alınır, her vardiyanın en son kaydı bırakılır.</div>
+        </div>
+        <form method="post" asp-action="CleanupDuplicateClosures" asp-controller="ShiftClosures"
+              data-confirm="Önce yedek alınacak, ardından @ViewBag.DuplicateClosureCount tekrar kayıt silinecek. Devam edilsin mi?">
+            <button type="submit" class="btn btn-warning btn-sm">Yedek Al ve Tekrarları Temizle</button>
+        </form>
+    </div>
+}
+
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Vardiya Sonu Kapanış Al &amp; OEE Kaydını Kilitle</div>
     <div class="card-body">
@@ -24,7 +42,7 @@
             @Html.AntiForgeryToken()
             <div class="col-md-2">
                 <label class="form-label small mb-1">Vardiya Kodu</label>
-                <input type="text" name="shiftCode" class="form-control form-control-sm" placeholder="VRD-2811-01" />
+                <input type="text" name="shiftCode" class="form-control form-control-sm" placeholder="Boş: otomatik" />
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Vardiya Adı</label>
@@ -32,13 +50,13 @@
             </div>
             <div class="col-md-1">
                 <label class="form-label small mb-1">Hat</label>
-                <select name="lineCode" class="form-select form-select-sm">
-                    @foreach (var ln in lines) { <option value="@ln">@ln</option> }
+                <select name="lineCode" class="form-select form-select-sm" required>
+                    @foreach (var ln in activeLines) { <option value="@ln">@ln</option> }
                 </select>
             </div>
             <div class="col-md-1">
-                <label class="form-label small mb-1">Hedef</label>
-                <input type="number" name="plannedUnits" class="form-control form-control-sm" value="480" min="1" />
+                <label class="form-label small mb-1" title="Hattın saatlik hedefi tanımlıysa plan oradan hesaplanır; bu alan yalnızca hedefi olmayan hatlar içindir.">Hedef*</label>
+                <input type="number" name="plannedUnits" class="form-control form-control-sm" value="480" min="0" title="Hattın saatlik hedefi tanımlıysa yok sayılır." />
             </div>
             <div class="col-md-1">
                 <label class="form-label small mb-1">Üretim</label>
@@ -60,6 +78,7 @@
                 <button type="submit" class="btn btn-primary btn-sm">Kilitle</button>
             </div>
         </form>
+        <div class="small text-muted mt-2">* OEE'nin ideal hızı hattın tanımlı saatlik hedefinden hesaplanır (Üretim Hatları ekranı); formdaki hedef yalnızca hedefi tanımlı olmayan hatlarda kullanılır.</div>
     </div>
 </div>
 
@@ -86,7 +105,7 @@
                 <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
                 <a href="/Portal/ShiftClosures" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
                 <a href="/Portal/ExportShiftClosuresCsv?search=@Uri.EscapeDataString(currentSearch)&line=@Uri.EscapeDataString(currentLine)&lockState=@Uri.EscapeDataString(currentLock)" class="btn btn-outline-success btn-sm">CSV İndir</a>
-                <button type="button" onclick="window.print()" class="btn btn-outline-dark btn-sm">Devir Föyü Yazdır</button>
+                <button type="button" data-print class="btn btn-outline-dark btn-sm">Devir Föyü Yazdır</button>
             </div>
         </form>
     </div>
@@ -94,55 +113,45 @@
 
 <div class="card">
     <div class="table-responsive">
+        @if (User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Admin))
+        {
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 p-2 bg-light border rounded">
     <div class="form-check ms-1">
-        <input class="form-check-input" type="checkbox" id="fvSelectAllShifts" onclick="document.querySelectorAll('.fv-shift-chk').forEach(c => c.checked = this.checked);" />
+        <input class="form-check-input" type="checkbox" id="fvSelectAllShifts" data-select-all=".fv-shift-chk" />
         <label class="form-check-label fw-semibold" for="fvSelectAllShifts">Tümünü Seç</label>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        <form asp-action="BulkToggleShiftLock" asp-controller="Portal" method="post" class="d-inline">
+        <form asp-action="BulkToggleShiftLock" asp-controller="ShiftClosures" method="post" class="d-inline">
             @Html.AntiForgeryToken()
             <input type="hidden" name="mode" value="toggle" />
             <input type="hidden" name="line" value="@Context.Request.Query["line"]" />
             <input type="hidden" name="lockState" value="@Context.Request.Query["lockState"]" />
             <div id="fvBulkToggleIds"></div>
-            <button type="submit" class="btn btn-sm btn-primary" onclick="fvCollectSelectedIds('fvBulkToggleIds')">Toplu Aç / Kapa</button>
+            <button type="submit" class="btn btn-sm btn-primary" data-collect-ids="fvBulkToggleIds" data-collect-from=".fv-shift-chk">Toplu Aç / Kapa</button>
         </form>
-        <form asp-action="BulkToggleShiftLock" asp-controller="Portal" method="post" class="d-inline">
+        <form asp-action="BulkToggleShiftLock" asp-controller="ShiftClosures" method="post" class="d-inline">
             @Html.AntiForgeryToken()
             <input type="hidden" name="mode" value="lock" />
             <input type="hidden" name="line" value="@Context.Request.Query["line"]" />
             <input type="hidden" name="lockState" value="@Context.Request.Query["lockState"]" />
             <div id="fvBulkLockIds"></div>
-            <button type="submit" class="btn btn-sm btn-warning" onclick="fvCollectSelectedIds('fvBulkLockIds')">Seçilenleri / Hattı Kilitle</button>
+            <button type="submit" class="btn btn-sm btn-warning" data-collect-ids="fvBulkLockIds" data-collect-from=".fv-shift-chk">Seçilenleri / Hattı Kilitle</button>
         </form>
-        <form asp-action="BulkToggleShiftLock" asp-controller="Portal" method="post" class="d-inline">
+        <form asp-action="BulkToggleShiftLock" asp-controller="ShiftClosures" method="post" class="d-inline">
             @Html.AntiForgeryToken()
             <input type="hidden" name="mode" value="unlock" />
             <input type="hidden" name="line" value="@Context.Request.Query["line"]" />
             <input type="hidden" name="lockState" value="@Context.Request.Query["lockState"]" />
             <div id="fvBulkUnlockIds"></div>
-            <button type="submit" class="btn btn-sm btn-success" onclick="fvCollectSelectedIds('fvBulkUnlockIds')">Seçilenlerin / Hattın Kilidini Aç</button>
+            <button type="submit" class="btn btn-sm btn-success" data-collect-ids="fvBulkUnlockIds" data-collect-from=".fv-shift-chk">Seçilenlerin / Hattın Kilidini Aç</button>
         </form>
     </div>
 </div>
-<script>
-function fvCollectSelectedIds(containerId) {
-    const box = document.getElementById(containerId);
-    if (!box) return;
-    box.innerHTML = '';
-    document.querySelectorAll('.fv-shift-chk:checked').forEach(chk => {
-        const inp = document.createElement('input');
-        inp.type = 'hidden';
-        inp.name = 'selectedIds';
-        inp.value = chk.value;
-        box.appendChild(inp);
-    });
-}
-</script>
+        }
 <table class="table table-hover mb-0 align-middle">
             <thead>
                 <tr>
+                    <th class="text-center" style="width: 2rem;"><span class="visually-hidden">Seç</span></th>
                     <th>Kod</th>
                     <th>Vardiya &amp; Zaman</th>
                     <th>Hat</th>
@@ -158,34 +167,49 @@ function fvCollectSelectedIds(containerId) {
             <tbody>
                 @if (!Model.Any())
                 {
-                    <tr><td colspan="10" class="text-center text-muted py-4">Seçili kriterlere uygun vardiya kapanış kaydı bulunamadı.</td></tr>
+                    <tr><td colspan="11" class="text-center text-muted py-4">Seçili kriterlere uygun vardiya kapanış kaydı bulunamadı.</td></tr>
                 }
                 @foreach (var item in Model)
                 {
-                    var oeeColor = item.OeeScore >= 80 ? "bg-success" : (item.OeeScore >= 65 ? "bg-warning text-dark" : "bg-danger");
+                    var oeeColor = FabrikaVerimlilik.Services.OeeTarget.BadgeClass(item.OeeScore, oeeTarget);
                     <tr>
-                                    <td><input type="checkbox" class="form-check-input fv-shift-chk" value="@item.Id" /></td>
-                        <td class="fw-semibold">@item.ShiftCode</td>
+                        <td class="text-center"><input type="checkbox" class="form-check-input fv-shift-chk" value="@item.Id" aria-label="@item.ShiftCode seç" /></td>
+                        <td class="fw-semibold text-nowrap">@item.ShiftCode</td>
                         <td>
                             <div class="fw-semibold">@item.ShiftName</div>
                             <div class="text-muted small">@item.ClosedAt.ToString("dd.MM.yyyy HH:mm") • @item.Notes</div>
                         </td>
                         <td><span class="badge bg-light text-dark border">@item.LineCode</span></td>
-                        <td>@item.ProducedUnits / @item.PlannedUnits</td>
-                        <td>@item.ScrapUnits ad</td>
-                        <td>@item.DowntimeMinutes dk</td>
+                        <td class="text-nowrap">@item.ProducedUnits / @item.PlannedUnits</td>
+                        <td class="text-nowrap">@item.ScrapUnits ad</td>
+                        <td class="text-nowrap">@item.DowntimeMinutes dk</td>
                         <td><span class="badge @oeeColor">%@item.OeeScore.ToString("0.0")</span></td>
-                        <td class="small">@item.ClosedBy</td>
+                        <td class="small text-nowrap">@item.ClosedBy</td>
                         <td>
                             @if (item.IsLocked) { <span class="badge bg-dark">Kilitli</span> }
                             else { <span class="badge bg-warning text-dark">Açık</span> }
                         </td>
-                        <td class="text-end">
-                            <form method="post" action="/Portal/ToggleShiftLock" class="d-inline">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="id" value="@item.Id" />
-                                <button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsLocked ? "Kilidi Aç" : "Kilitle")</button>
-                            </form>
+                        <td class="text-end text-nowrap">
+                            @* Kilit açma / kilitleme yalnızca Admin'e açık (sunucu da [Authorize(Roles = Admin)] ile korur). *@
+                            @if (User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Admin))
+                            {
+                                <form method="post" action="/Portal/ToggleShiftLock" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsLocked ? "Kilidi Aç" : "Kilitle")</button>
+                                </form>
+                            }
+                            @if (!item.IsLocked && User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Admin))
+                            {
+                                <form method="post" action="/Portal/DeleteRecord" class="d-inline"
+                                      data-confirm="Bu vardiya kapanış kaydı silinecek. Bu işlem geri alınamaz ve denetim izine yazılır. Devam edilsin mi?">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="entity" value="ShiftClosure" />
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <input type="hidden" name="returnAction" value="ShiftClosures" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Sil</button>
+                                </form>
+                            }
                         </td>
                     </tr>
                 }
@@ -209,60 +233,4 @@ function fvCollectSelectedIds(containerId) {
 
 
 <!-- FV_CLOSESHIFT_4S_START -->
-<script>
-(function () {
-    var STORAGE_KEY = "fv_closeshift_lock_until";
-    var DURATION_MS = 4000;
-
-    function applyLockState() {
-        var form = document.querySelector('form[action="/Portal/CloseShift"]');
-        if (!form) return;
-        var btn = form.querySelector('button[type="submit"]');
-        if (!btn) return;
-
-        if (!btn.dataset.origText) {
-            btn.dataset.origText = btn.textContent.trim();
-        }
-
-        var until = parseInt(sessionStorage.getItem(STORAGE_KEY) || "0", 10);
-        var remaining = until - Date.now();
-
-        if (remaining > 0) {
-            btn.textContent = "İşleniyor...";
-            btn.disabled = true;
-            btn.classList.add("disabled");
-            setTimeout(applyLockState, remaining + 20);
-        } else {
-            sessionStorage.removeItem(STORAGE_KEY);
-            btn.disabled = false;
-            btn.classList.remove("disabled");
-            btn.textContent = btn.dataset.origText;
-        }
-    }
-
-    document.addEventListener("DOMContentLoaded", applyLockState);
-    window.addEventListener("pageshow", applyLockState);
-    applyLockState();
-
-    document.addEventListener("submit", function (e) {
-        var form = e.target;
-        if (!form || form.getAttribute("action") !== "/Portal/CloseShift") return;
-
-        var until = parseInt(sessionStorage.getItem(STORAGE_KEY) || "0", 10);
-        if (until > Date.now()) {
-            e.preventDefault();
-            return;
-        }
-
-        sessionStorage.setItem(STORAGE_KEY, String(Date.now() + DURATION_MS));
-        var btn = form.querySelector('button[type="submit"]');
-        if (btn) {
-            if (!btn.dataset.origText) btn.dataset.origText = btn.textContent.trim();
-            btn.textContent = "İşleniyor...";
-            btn.disabled = true;
-            btn.classList.add("disabled");
-        }
-    }, true);
-})();
-</script>
 <!-- FV_CLOSESHIFT_4S_END -->

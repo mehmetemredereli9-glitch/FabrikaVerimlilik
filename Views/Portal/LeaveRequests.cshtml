@@ -1,5 +1,7 @@
 @{
-    var isWorkerRole = (Context.Session.GetString("CurrentRole") ?? "Admin") == "Worker";
+    // Onay / red butonları sadece Admin ve Engineer için (sunucuda da SetLeaveStatus aynı kuralla korunuyor).
+    var isWorkerRole = !User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Admin) && !User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Engineer);
+    var mySicil = User.FindFirst(FabrikaVerimlilik.Services.AppClaims.Sicil)?.Value ?? string.Empty;
 }
 @model List<FabrikaVerimlilik.Models.Entities.LeaveRequestRecord>
 @{
@@ -13,8 +15,16 @@
     <div class="card-body">
         <form method="post" asp-action="AddLeaveRequest" class="row g-2 align-items-end">
             @Html.AntiForgeryToken()
-            <div class="col-md-1"><label class="form-label small mb-1">Sicil</label><input type="text" name="code" class="form-control form-control-sm" placeholder="OP-101" required /></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Personel</label><input type="text" name="employeeName" class="form-control form-control-sm" placeholder="Ad Soyad" required /></div>
+            @if (isWorkerRole)
+            {
+                @* Operatör yalnızca kendi adına talep açar; sicil ve ad sunucuda oturumdan alınır. *@
+                <div class="col-md-3"><label class="form-label small mb-1">Talep sahibi</label><input type="text" class="form-control form-control-sm" value="@User.Identity?.Name (@(ViewBag.OwnEmployeeCode ?? "personel kartı bağlı değil"))" readonly /></div>
+            }
+            else
+            {
+                <div class="col-md-1"><label class="form-label small mb-1">Sicil</label><input type="text" name="code" class="form-control form-control-sm" placeholder="OP-101" required /></div>
+                <div class="col-md-2"><label class="form-label small mb-1">Personel</label><input type="text" name="employeeName" class="form-control form-control-sm" placeholder="Ad Soyad" required /></div>
+            }
             <div class="col-md-2">
                 <label class="form-label small mb-1">İzin Türü</label>
                 <select name="leaveType" class="form-select form-select-sm">
@@ -24,8 +34,7 @@
                     <option value="Ücretsiz İzin">Ücretsiz İzin</option>
                 </select>
             </div>
-            <div class="col-md-2"><label class="form-label small mb-1">Başlangıç / Bitiş</label><div class="d-flex gap-1"><input type="text" name="startDate" class="form-control form-control-sm" value="05.12.2026" /><input type="text" name="endDate" class="form-control form-control-sm" value="06.12.2026" /></div></div>
-            <div class="col-md-1"><label class="form-label small mb-1">Gün</label><input type="number" name="days" class="form-control form-control-sm" value="2" min="1" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Başlangıç / Bitiş (gün sayısı otomatik)</label><div class="d-flex gap-1"><input type="date" name="startDate" class="form-control form-control-sm" value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" required /><input type="date" name="endDate" class="form-control form-control-sm" value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" required /></div></div>
             <div class="col-md-2"><label class="form-label small mb-1">Açıklama</label><input type="text" name="reason" class="form-control form-control-sm" placeholder="İzin gerekçesi" /></div>
             <div class="col-md-2 d-grid"><button type="submit" class="btn btn-primary btn-sm">Talep Gönder</button></div>
         </form>
@@ -79,14 +88,30 @@
                         <td class="fw-semibold">@item.Code</td>
                         <td>@item.EmployeeName</td>
                         <td>@item.LeaveType</td>
-                        <td>@item.StartDate - @item.EndDate</td>
+                        <td>@item.StartDate.ToString("dd.MM.yyyy") - @item.EndDate.ToString("dd.MM.yyyy")</td>
                         <td>@item.Days gün</td>
                         <td>@item.Reason</td>
                         <td><span class="badge @badge">@item.Status</span></td>
-                        @if (!isWorkerRole) { @if (!isWorkerRole) { <td class="text-end">
+                        @if (isWorkerRole)
+                        {
+                            <td class="text-end"><span class="badge bg-secondary">Salt okunur</span></td>
+                        }
+                        else if (!FabrikaVerimlilik.Services.LeaveStatus.IsPending(item.Status))
+                        {
+                            <td class="text-end"><span class="text-muted small">Karar verildi</span></td>
+                        }
+                        else if (string.Equals(item.Code, mySicil, StringComparison.OrdinalIgnoreCase))
+                        {
+                            @* Dört göz ilkesi: kendi talebini onaylayamaz (sunucu da reddeder). *@
+                            <td class="text-end"><span class="badge bg-light text-muted border">Kendi talebiniz</span></td>
+                        }
+                        else
+                        {
+                            <td class="text-end">
                             <form method="post" asp-action="SetLeaveStatus" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="status" value="Onaylandı" /><button type="submit" class="btn btn-success btn-sm">Onayla</button></form>
                             <form method="post" asp-action="SetLeaveStatus" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="status" value="Reddedildi" /><button type="submit" class="btn btn-outline-danger btn-sm">Reddet</button></form>
-                        </td> } else { <td class="text-end"><span class="badge bg-secondary">Yetki Yok (Salt Okunur)</span></td> } } else { <td class="text-end"><span class="badge bg-secondary">Yetki Yok (Salt Okunur)</span></td> }
+                            </td>
+                        }
                     </tr>
                 }
             </tbody>

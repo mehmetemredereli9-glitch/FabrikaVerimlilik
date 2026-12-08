@@ -3,7 +3,8 @@
     ViewData["Title"] = "Vardiya Görevleri & Aksiyonlar";
     string currentStatus = ViewBag.Status ?? "Tümü";
     string currentLine = ViewBag.Line ?? "Tümü";
-    var lines = ViewBag.Lines as List<string> ?? new List<string> { "HAT-01", "HAT-02" };
+    var lines = ViewBag.Lines as List<string> ?? new List<string>();
+    var activeLines = ViewData["ActiveLines"] as List<string> ?? new List<string>();
 }
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Yeni Saha Görevi / Vardiya Aksiyonu Ata</div>
@@ -12,9 +13,9 @@
             @Html.AntiForgeryToken()
             <div class="col-md-2"><label class="form-label small mb-1">Görev Kodu</label><input type="text" name="code" class="form-control form-control-sm" placeholder="GRV-03" required /></div>
             <div class="col-md-4"><label class="form-label small mb-1">Görev Açıklaması</label><input type="text" name="title" class="form-control form-control-sm" placeholder="Yapılacak aksiyon" required /></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Hat</label><input type="text" name="lineCode" class="form-control form-control-sm" value="HAT-01" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Hat</label><select name="lineCode" class="form-select form-select-sm" required>@foreach (var ln in activeLines) { <option value="@ln">@ln</option> }</select></div>
             <div class="col-md-1"><label class="form-label small mb-1">Süre (dk)</label><input type="number" name="impactMinutesOrQty" class="form-control form-control-sm" value="15" /></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Sorumlu</label><input type="text" name="owner" class="form-control form-control-sm" value="Mehmet Kaya" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Sorumlu</label><input type="text" name="owner" class="form-control form-control-sm" placeholder="Boş: siz" /></div>
             <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Ata</button></div>
         </form>
     </div>
@@ -46,15 +47,15 @@
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0 align-middle">
-            <thead><tr><th>Kod</th><th>Görev</th><th>Hat</th><th>Süre</th><th>Sorumlu</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
+            <thead><tr><th>Tarih</th><th>Kod</th><th>Görev</th><th>Hat</th><th>Süre</th><th>Sorumlu</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
             <tbody>
-                @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted py-4">Kayıt bulunamadı.</td></tr> }
+                @if (!Model.Any()) { <tr><td colspan="8" class="text-center text-muted py-4">Kayıt bulunamadı.</td></tr> }
                 @foreach (var item in Model)
                 {
                     <tr>
-                        <td class="fw-semibold">@item.Code</td><td>@item.Title</td><td>@item.LineCode</td><td>@item.ImpactMinutesOrQty dk</td><td>@item.Owner</td>
+                        <td class="text-nowrap small">@item.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td><td class="fw-semibold">@item.Code</td><td>@item.Title</td><td>@item.LineCode</td><td>@item.ImpactMinutesOrQty dk</td><td>@item.Owner</td>
                         <td><span class="badge @(item.Status == "Kapandı" ? "bg-success" : "bg-primary")">@item.Status</span></td>
-                        <td class="text-end"><form method="post" asp-action="ToggleTask" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><button type="submit" class="btn btn-outline-secondary btn-sm">@(item.Status == "Kapandı" ? "Yeniden Aç" : "Tamamla")</button></form></td>
+                        <td class="text-end">@if (!User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Worker)) {<form method="post" asp-action="ToggleTask" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><button type="submit" class="btn btn-outline-secondary btn-sm">@(item.Status == "Kapandı" ? "Yeniden Aç" : "Tamamla")</button></form>}</td>
                     </tr>
                 }
             </tbody>

@@ -1,3 +1,272 @@
-# FabrikaVerimlilik
+# FabrikaVerimlilik MES
 
-ASP.NET Core MVC ve SQLite tabanli uretim ve vardiya yonetim portali (OEE, Vardiya Kapanis, Personel, Calisma Planlari ve Audit Logs).
+[![CI](https://github.com/mehmetredereli9-glitch/FabrikaVerimlilik/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetredereli9-glitch/FabrikaVerimlilik/actions/workflows/ci.yml)
+![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)
+![SQLite](https://img.shields.io/badge/veritaban%C4%B1-SQLite-003B57)
+
+Bir üretim tesisi için **Üretim Yürütme Sistemi (MES)**: vardiya kapanışı ve OEE (Toplam Ekipman Etkinliği)
+takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya planlama, rol bazlı yetki ve denetim izi.
+
+> **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
+> shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
+> tamper-evident audit trail, a REST API with OpenAPI, and 269 automated tests (unit + end-to-end).
+
+---
+
+## İçindekiler
+- [Öne çıkanlar](#öne-çıkanlar)
+- [Ekran görüntüleri](#ekran-görüntüleri)
+- [Hızlı başlangıç](#hızlı-başlangıç)
+- [Demo kullanıcılar ve roller](#demo-kullanıcılar-ve-roller)
+- [Mimari](#mimari)
+- [OEE nasıl hesaplanıyor?](#oee-nasıl-hesaplanıyor)
+- [Güvenlik](#güvenlik)
+- [REST API](#rest-api)
+- [Testler](#testler)
+- [Veritabanı ve geçişler](#veritabanı-ve-geçişler)
+- [Proje yapısı](#proje-yapısı)
+- [Bilinen sınırlar](#bilinen-sınırlar)
+- [Bakım: güvenlik ve paket güncelleme](#bakım-güvenlik-ve-paket-güncelleme)
+
+---
+
+## Öne çıkanlar
+
+| Alan | Ne yapıyor? |
+|---|---|
+| **Vardiya kapanışı & OEE kilidi** | Mühendis vardiyayı kapatır; OEE hesaplanır ve kayıt **kilitlenir**. Kilitli vardiya değiştirilemez; kilidi açılırsa revizyon olarak yeniden kilitlenir (kapanış tarihi korunur, raporlarda kendi gününde kalır). Aynı hat + vardiya iki kez kapatılamaz (veritabanında benzersiz index). Toplu kilit açma / kilitleme de denetim izine yazılır. |
+| **Dashboard** | Seçilen döneme (bugün / 7 / 30 gün) göre OEE ve bileşenleri, günlük trend, hat bazında OEE, duruş nedenleri **Pareto** grafiği, hedef altı uyarıları ve "duruşu azaltırsak OEE ne olur?" **simülatörü**. |
+| **Üretim & OEE raporu** | Tarih / hat / vardiya filtreli rapor, hat ve vardiya kırılımı, Excel uyumlu CSV dışa aktarma. |
+| **Üretim hatları (tek kaynak)** | Hatlar tek bir tablodan yönetilir; pasife alınan hatta yeni kapanış ve duruş/fire kaydı açılamaz. |
+| **PDKS & izin** | Günlük giriş-çıkış kaydı, geç kalma / erken çıkış listesi; izin talebi, **çakışan izin engeli**, **dört göz ilkesi** (kimse kendi iznini onaylayamaz). |
+| **Haftalık vardiya çizelgesi** | Gerçek kadrodan otomatik rotasyon (iki vardiya arasında en az **11 saat dinlenme**), elle gün bazında değişiklik, onaylı izinlerin çizelgeye otomatik yansıması, geçen hafta / bu hafta karşılaştırması. |
+| **Kullanıcı yönetimi** | Hesap açma (tek seferlik geçici şifre), rol değiştirme, kilit açma, şifre sıfırlama; son aktif Admin korunur. |
+| **Denetim izi** | Kritik her işlem (kapanış, onay, silme, rapor indirme, yetki değişikliği...) kim / ne zaman / ne yaptı olarak kaydedilir. Kayıtlar **SHA-256 hash zinciriyle** birbirine bağlıdır: veritabanında elle değiştirilen ya da aradan silinen kayıt ekranda tespit edilir (sınırları için Güvenlik bölümüne bakın). |
+| **REST API + Swagger** | Vardiya kapanışı, OEE özeti ve hatlar için sürümlü JSON API; ekranlarla aynı iş kuralları. |
+
+## Ekran görüntüleri
+
+| Dashboard | Vardiya kapanışı |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Vardiya kapanışı](docs/screenshots/shift-closures.png) |
+
+| Üretim & OEE raporu | Swagger (REST API) |
+|---|---|
+| ![Rapor](docs/screenshots/report.png) | ![Swagger](docs/screenshots/swagger.png) |
+
+## Hızlı başlangıç
+
+### .NET ile
+Gereksinim: [.NET 10 SDK](https://dotnet.microsoft.com/download)
+
+```bash
+git clone https://github.com/mehmetredereli9-glitch/FabrikaVerimlilik.git
+cd FabrikaVerimlilik
+dotnet run
+```
+
+Tarayıcıda **http://localhost:5277** açılır. Veritabanı ilk açılışta geçişlerle (migrations) sıfırdan kurulur ve
+örnek verilerle (son 30 günün 3 hat × 3 vardiya kapanışı, duruş / fire kayıtları) doldurulur; ayrıca bir kurulum
+adımı yoktur. Geliştirme ortamında giriş ekranında tek tıkla
+demo girişi ve **http://localhost:5277/swagger** API arayüzü açıktır.
+
+### Docker ile
+```bash
+# bash
+FV_INITIAL_PASSWORD=EnAz8Karakter1 docker compose up --build
+# PowerShell
+$env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; docker compose up --build
+```
+**http://localhost:8080** — Uygulama bu sefer canlı ortam ayarlarıyla çalışır (hızlı demo girişi ve Swagger kapalı).
+Compose dosyası demo içindir (`Seed__DemoData=true`): demo hesaplar ve 30 günlük örnek veri, **sizin verdiğiniz**
+ilk şifreyle oluşur; aşağıdaki geliştirme şifresi burada geçersizdir. Veritabanı, yedekler ve oturum anahtarları
+`fv-data` volume'unda kalıcıdır.
+
+**Gerçek kurulum** (`Seed__DemoData` verilmez): yalnızca tek bir `admin` hesabı, `Seed__InitialPassword` ile verilen
+ilk şifreyle açılır (ilk girişte değiştirmek zorunlu); hiçbir örnek kayıt yazılmaz. Diğer hesaplar Kullanıcı
+Yönetimi'nden, her biri kendi tek seferlik şifresiyle açılır. Şifre verilmezse uygulama hesap açmayı reddeder.
+
+Ters vekil sunucu (Nginx, Traefik...) arkasında `Security__KnownProxies` ile vekilin IP adres(ler)i verilmelidir
+(virgülle ayrılmış, tek tek IP): böylece giriş hız sınırı gerçek istemci IP'sine göre çalışır ve HTTPS doğru algılanır.
+
+## Demo kullanıcılar ve roller
+
+Geliştirme ortamında (`dotnet run`) ilk şifre hepsi için `1234`'tür ve **ilk girişte değiştirilmesi zorunludur** (yeni şifre en az 8 karakter,
+harf + rakam içermeli ve kullanıcı adını içeremez).
+
+| Kullanıcı | Rol | Görebildikleri |
+|---|---|---|
+| `selin.dogan` | **Admin** (Fabrika Müdürü) | Her şey: kullanıcı yönetimi, bordro, hatlar, denetim izi, yedekleme |
+| `zeynep.koc` | **Engineer** (Vardiya Mühendisi) | Vardiya kapanışı, raporlar, izin onayı, PDKS kaydı, görevler |
+| `mehmet.kaya`, `ali.yilmaz` | **Worker** (Operatör) | **Kendi** izin ve giriş-çıkış kayıtları, izin talebi; hat panosu (dashboard), görev ve duruş / fire bildirimi. Vardiya kapanışları, raporlar ve personel verileri kapalıdır. |
+
+Yetki iki katmanda uygulanır: menü rolüne göre çizilir **ve** her controller/işlem sunucuda `[Authorize(Roles=...)]`
+ile korunur. Ana ekranların her biri her rol için uçtan uca testlerle doğrulanır (yetki matrisi).
+
+## Mimari
+
+```mermaid
+flowchart LR
+    B[Tarayıcı] -->|Cookie oturumu<br/>antiforgery| MVC[MVC Controller'lar<br/>Portal, Raporlar, Kullanıcılar]
+    C[API istemcisi / Swagger] -->|JSON| API[REST API<br/>/api/v1]
+    MVC --> S
+    API --> S
+    subgraph S[Servis katmanı — iş kuralları burada]
+        SC[ShiftClosureService]
+        OEE[OeeCalculator]
+        RPT[ShiftReportService]
+        DSH[DashboardService]
+        WS[EnterpriseWeeklyScheduleService]
+        UM[UserManagementService / UserAuthService]
+        AT[AuditTrail]
+    end
+    S --> EF[(EF Core 10<br/>SQLite)]
+    MIG[Migrations] --> EF
+```
+
+- **Kurallar serviste:** Çekirdek iş kuralları (vardiya kapanışı ve kilit, OEE, duruş / fire kayıtları, kullanıcı
+  yönetimi, vardiya çizelgesi, son admin koruması...) servislerdedir ve birim testlidir. Ekran ve API **aynı servisi**
+  çağırır; API ayrı bir arka kapı değildir. Basit tanım ekranları (şube, ana veri kodu, destek talebi) doğrudan EF ile
+  çalışır; liste ekranlarının arama / filtre kuralı tek yerdedir (`ListFilter`).
+- **Tek OEE formülü:** `OeeCalculator` her yerde (kapanış, dashboard, rapor, API) kullanılır. Dönem OEE'si vardiya
+  yüzdelerinin ortalaması değil, **toplam adet ve sürelerden** hesaplanır.
+- **Tek denetim yazıcısı:** Tüm denetim kayıtları `AuditTrail` üzerinden yazılır; hash zinciri `AppDbContext.SaveChanges` içinde, iş verisiyle aynı işlemde (transaction) hesaplanır.
+- **Şemanın tek sahibi migration'lardır:** Uygulama kodu tablo yaratmaz; eski veritabanları açılışta güvenle yükseltilir.
+
+## OEE nasıl hesaplanıyor?
+
+```
+Çalışma süresi    = Planlanan süre − Duruş
+İdeal hız         = Planlanan adet / Planlanan süre
+Kullanılabilirlik = Çalışma süresi / Planlanan süre
+Performans        = Üretilen / (İdeal hız × Çalışma süresi)   (en fazla %100)
+Kalite            = (Üretilen − Fire) / Üretilen
+OEE               = Kullanılabilirlik × Performans × Kalite   (= sağlam adet / teorik adet)
+```
+Örnek (480 dk vardiya, 20 dk duruş, plan 480, üretim 440, fire 6): %95,8 × %95,7 × %98,6 = **%90,4** (434 sağlam / 480 teorik).
+
+Performans, duruşta geçen süre için üretim beklemez; böylece duruş hem kullanılabilirlikte hem performansta
+iki kez cezalandırılmaz (standart OEE tanımı).
+
+- **İdeal hız hattın ana verisinden gelir** (Üretim Hatları ekranındaki saatlik hedef), kapanış formundan değil:
+  plan adedini düşük girip performansı %100'e sabitlemek mümkün değildir.
+- Dashboard, rapor, API ve maliyet ekranı **yalnızca kilitli** kapanışları sayar; kilidi açılıp düzeltilmekte olan
+  kayıt hesaba girmez.
+
+## Güvenlik
+
+| Konu | Uygulama |
+|---|---|
+| Şifre saklama | PBKDF2 (`PasswordHasher`); eski SHA-256 hash'ler ilk başarılı girişte otomatik yükseltilir |
+| Kaba kuvvet | Hesap başına 5 hatalı denemede 15 dk kilit + IP başına dakikada 30 giriş sınırı (rate limiting, `Security:LoginRateLimitPerMinute` ile ayarlanır) |
+| Kullanıcı adı sızıntısı | Yanlış şifre, olmayan kullanıcı ve kilitli hesap **aynı** mesajı alır (kilit bilgisi yalnızca denetim izinde); olmayan hesapta da şifre doğrulaması kadar süre harcanır, yanıt süresi de bir şey ele vermez |
+| Oturum | HttpOnly + SameSite=Strict + Secure çerez, 8 saat kayan süre; rol ya da bağlı personel kartı değişince / hesap pasife alınınca / şifre sıfırlanınca **açık oturum anında düşer** (güvenlik damgası) |
+| İlk kurulum | Canlı ortamda hesaplar yalnızca yapılandırmadan verilen ilk şifreyle (`Seed__InitialPassword`, en az 8 karakter) açılır; ilk girişte değiştirmek zorunludur |
+| CSRF | Tüm formlarda antiforgery token; API yalnızca `application/json` kabul eder |
+| XSS | Razor otomatik kodlama + **Content-Security-Policy `script-src 'self'`**: sayfalarda gömülü JavaScript yok, kütüphaneler yerelde (CDN yok) |
+| Diğer başlıklar | `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS |
+| CSV enjeksiyonu | `=`, `+`, `-`, `@` ile başlayan hücreler Excel'de formül olarak çalışmasın diye kaçırılır |
+| Yetki | Rol bazlı yetki her işlemde sunucuda; operatör yalnızca kendi kayıtlarını görür (KVKK: izin nedenleri sağlık bilgisi içerebilir). Personel kartı pasife alınan çalışanın hesabı giriş yapamaz ve açık oturumu düşer |
+| Hatalar | Canlıda iç ayrıntı göstermeyen hata sayfası; API'de RFC 9457 ProblemDetails |
+| Denetim izi bütünlüğü | Her kayıt bir öncekinin özetini içeren SHA-256 zinciriyle yazılır (`AuditChain`); Denetim İzi ekranı zinciri doğrular ve ilk bozuk kaydı gösterir (zincir başladıktan sonra özeti boşaltılmış kayıt da kırılma sayılır). **Sınır:** zincir anahtarsızdır; veritabanına tam yazma erişimi olan biri tüm zinciri yeniden hesaplayabilir ve en sondaki kayıtların silinmesi tek başına fark edilmez. Bu nedenle zincir uygulama dışından yapılan basit düzeltmeleri yakalar, güçlü kanıt için son özetin ayrıca (ör. yedekle) saklanması gerekir. |
+| Dört göz ilkesi | Kimse kendi bordrosunu ya da izin talebini onaylayamaz; personel kartına bağlı olmayan hesap onay veremez; onay ve geri alma denetim izine yazılır |
+| Bağımlılıklar | CI her derlemede doğrudan ve dolaylı paketleri bilinen açıklara karşı tarar |
+
+## REST API
+
+Kimlik doğrulama web arayüzüyle aynı oturum çereziyle yapılır. Geliştirme ortamında `/swagger` adresinden denenebilir.
+
+| Yöntem | Uç nokta | Rol | Açıklama |
+|---|---|---|---|
+| GET | `/api/v1/me` | Hepsi | Oturumdaki kullanıcı ve rolü |
+| GET | `/api/v1/lines` | Hepsi | Üretim hatları |
+| GET | `/api/v1/oee/summary?from&to&line&shift` | Admin, Engineer | Dönem OEE'si; hat ve vardiya kırılımı |
+| GET | `/api/v1/shift-closures?from&to&line&page&pageSize` | Admin, Engineer | Kapanışlar (sayfalı, `X-Total-Count`) |
+| GET | `/api/v1/shift-closures/{id}` | Admin, Engineer | Tek kapanış |
+| POST | `/api/v1/shift-closures` | Admin, Engineer | Vardiya kapatır → `201` / kilitliyse `409` / geçersizse `400` |
+
+Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `application/problem+json` döner.
+
+## Testler
+
+```bash
+dotnet test tests/FabrikaVerimlilik.Tests
+```
+
+**269 test**, iki katman:
+
+- **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
+  rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, denetim izi hash zinciri (kurcalama tespiti), şifre politikası, hesap kilitleme, kullanıcı yönetimi kuralları, vardiya çizelgesi, CSV güvenliği,
+  veritabanı kurulumu ve eski şemadan yükseltme.
+- **Uçtan uca testler** (`WebApplicationFactory`): uygulamanın tamamı bellekte başlatılır ve gerçek HTTP istekleri
+  gönderilir — ana ekranlar × her rol için yetki matrisi, gerçek giriş akışı (antiforgery + cookie + zorunlu şifre
+  değişikliği), API durum kodları, form iş kuralları, güvenlik başlıkları ve sayfalarda gömülü betik kalmadığı.
+
+Testler gerçek veritabanına dokunmaz. GitHub Actions `main`'e her push'ta ve her PR'da derler, testleri çalıştırır, paketleri
+güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrular.
+
+## Veritabanı ve geçişler
+
+- EF Core 10 + SQLite (WAL modu). Bağlantı dizesi `appsettings.json` → `ConnectionStrings:DefaultConnection`.
+- Şema değişikliği:
+  ```bash
+  dotnet ef migrations add <Ad>
+  ```
+  Uygulama açılışta bekleyen geçişleri kendisi uygular.
+- Yönetici, **Kurumsal Kontrol Merkezi** ekranından tutarlı bir yedek alabilir (`VACUUM INTO`; WAL'daki son
+  yazılanlar dahil).
+- Veritabanı dosyası depoya **girmez** (`.gitignore`); her kurulum kendi veritabanını oluşturur.
+
+## Proje yapısı
+
+```
+Controllers/        MVC ekranları (Portal/* modülleri) ve Api/* (REST)
+Services/           İş kuralları: vardiya kapanışı, OEE, rapor, dashboard, çizelge, kullanıcı, denetim izi
+Data/               DbContext, açılış (migrate + örnek veri), eski veritabanı yükseltici
+Migrations/         EF Core geçişleri (şemanın tek kaynağı)
+Models/             Entity'ler
+Views/              Razor görünümleri
+wwwroot/            CSS, JS (site.js, dashboard.js...), lib/ (Bootstrap, Chart.js — yerel kopya)
+tests/              xUnit: servis testleri + Integration/ (uçtan uca)
+.github/workflows/  CI
+```
+
+## Bilinen sınırlar
+
+Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı ve sıradaki adımlardır:
+
+- **Duruş kayıtlarının vardiya bağı yok.** Kayıtlar oluşturulma zamanını taşır (dashboard ve CSV dönem filtreler),
+  ama belirli bir vardiya kapanışına bağlanmaz; bu yüzden kapanış formu duruş / fireyi kayıtlardan çekmez, elle
+  girilir. Sıradaki adım: kaydı vardiyaya bağlayıp kapanışta öneri olarak göstermek.
+- **Saat dilimi:** Zamanlar sunucunun yerel saatiyle tutulur. Docker imajı varsayılan olarak UTC'dir; Türkiye saati
+  için `TZ=Europe/Istanbul` verilmelidir.
+- **Vardiya devir onayı** iki farklı yetkili gerektirir; tek yöneticili kurulumda devir onaylanamaz.
+- **Denetim zinciri anahtarsızdır** (ayrıntı Güvenlik bölümünde).
+- **Bordro ve izin bakiyesi ekranları gösterim amaçlıdır:** bordro satırları örnek veridir (oluşturma ekranı yok;
+  toplam ücret 176 saat ve 1,5 kat fazla mesai varsayımıyla hesaplanır, Fazla Mesai Kuralları tablosunu kullanmaz),
+  "İzin Bakiyeleri" ekranı bakiye hesaplamaz, onay geçmişini listeler. Çekirdek kapsam vardiya / OEE tarafıdır.
+- **Haftalık çizelge** sabit V1 / V2 / V3 pencereleriyle 8 günlük bir döngü önerir; "Standart Çalışma Planları"
+  tablosundaki tanımları henüz kullanmaz.
+- **Destek talepleri** tüm kullanıcılara açık bir iç bildirim listesidir (kişiye özel değildir).
+- `Security__KnownProxies` tek tek IP adresi kabul eder, ağ aralığı (CIDR) kabul etmez.
+
+## Bakım: güvenlik ve paket güncelleme
+
+Bilinen açık var mı?
+```bash
+dotnet list package --vulnerable --include-transitive
+```
+
+Güncel sürümler:
+```bash
+dotnet list package --outdated
+```
+Microsoft paketleri (`Microsoft.AspNetCore.*`, `Microsoft.EntityFrameworkCore.*`) hedef çerçeveyle aynı ana
+sürümde tutulur: proje **.NET 10 (LTS)** kullandığı için `10.0.x` sürümlerine güncellenir; `11.x` paketleri .NET 11
+gerektirir. Sürümler `.csproj` içinde bilerek sabittir: herkes (ve CI) birebir aynı paketlerle derler.
+`System.Security.Cryptography.Pkcs` doğrudan kullanılmaz; EF araçlarının dolaylı getirdiği açıklı sürümü ezmek
+için listededir.
+
+---
+
+Yönetim Bilişim Sistemleri bitirme dönemi portfolyo projesi — [GitHub](https://github.com/mehmetredereli9-glitch)

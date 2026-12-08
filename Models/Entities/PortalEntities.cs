@@ -7,8 +7,13 @@ public class AttendanceRecord
     public string Code { get; set; } = string.Empty;
     public string Branch { get; set; } = string.Empty;
     public string ShiftName { get; set; } = string.Empty;
-    public string CheckIn { get; set; } = "-";
-    public string CheckOut { get; set; } = "-";
+
+    /// <summary>Kaydın ait olduğu iş günü (gece vardiyasında çıkış ertesi güne sarkabilir).</summary>
+    public DateOnly WorkDate { get; set; }
+
+    /// <summary>Boş: giriş/çıkış henüz okutulmadı.</summary>
+    public TimeOnly? CheckIn { get; set; }
+    public TimeOnly? CheckOut { get; set; }
     public string Status { get; set; } = "Zamanında";
 }
 
@@ -20,17 +25,6 @@ public class BranchLocation
     public string City { get; set; } = string.Empty;
     public string Manager { get; set; } = string.Empty;
     public int LineCount { get; set; }
-    public bool IsActive { get; set; } = true;
-}
-
-public class LineStation
-{
-    public int Id { get; set; }
-    public string Code { get; set; } = string.Empty;
-    public string BranchName { get; set; } = string.Empty;
-    public string Department { get; set; } = string.Empty;
-    public string LineName { get; set; } = string.Empty;
-    public int CapacityPerHour { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -62,8 +56,8 @@ public class WorkSchedulePlan
     public int Id { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
-    public string StartTime { get; set; } = "08:00";
-    public string EndTime { get; set; } = "16:00";
+    public TimeOnly StartTime { get; set; } = new(8, 0);
+    public TimeOnly EndTime { get; set; } = new(16, 0);
     public int BreakMinutes { get; set; } = 45;
     public decimal OvertimeMultiplier { get; set; } = 1.5m;
     public bool IsActive { get; set; } = true;
@@ -74,7 +68,8 @@ public class OvertimePolicy
     public int Id { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
-    public string Multiplier { get; set; } = "1.50x";
+    /// <summary>Fazla mesai ücret çarpanı (örn. 1,50 = %50 zamlı).</summary>
+    public decimal Multiplier { get; set; } = 1.5m;
     public int MaxDailyHours { get; set; }
     public string BreakPolicy { get; set; } = string.Empty;
     public bool IsActive { get; set; } = true;
@@ -101,8 +96,8 @@ public class LeaveRequestRecord
     public string Code { get; set; } = string.Empty;
     public string EmployeeName { get; set; } = string.Empty;
     public string LeaveType { get; set; } = string.Empty;
-    public string StartDate { get; set; } = string.Empty;
-    public string EndDate { get; set; } = string.Empty;
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
     public int Days { get; set; } = 1;
     public string Reason { get; set; } = string.Empty;
     public string Status { get; set; } = "Bekliyor";
@@ -118,6 +113,9 @@ public class OperationTaskRecord
     public int ImpactMinutesOrQty { get; set; }
     public string Owner { get; set; } = string.Empty;
     public string Status { get; set; } = "Açık";
+
+    /// <summary>Kaydın oluşturulma zamanı: dashboard ve raporlar dönemi buna göre filtreler.</summary>
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
 }
 
 public class MasterDataCode

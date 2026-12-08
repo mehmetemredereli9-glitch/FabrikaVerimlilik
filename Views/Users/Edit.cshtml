@@ -1,0 +1,55 @@
+@model FabrikaVerimlilik.Services.UserListItem
+@using FabrikaVerimlilik.Services
+@{
+    ViewData["Title"] = $"Kullanıcı Düzenle - {Model.UserName}";
+    var employees = ViewBag.Employees as List<EmployeeOption> ?? new List<EmployeeOption>();
+}
+
+<div class="mb-3">
+    <a asp-action="Index" class="small">&larr; Kullanıcı listesine dön</a>
+    <h4 class="fw-bold mb-0 mt-1">@Model.UserName</h4>
+    <div class="small text-muted">Kullanıcı adı değiştirilemez. Rol değişirse kullanıcının açık oturumu sonlandırılır.</div>
+</div>
+
+<div class="card" style="max-width: 640px;">
+    <div class="card-body">
+        <form method="post" asp-action="Edit" asp-route-id="@Model.Id" class="row g-3">
+            <div class="col-12">
+                <label class="form-label small mb-1" for="fullName">Ad soyad</label>
+                <input id="fullName" name="fullName" value="@Model.FullName" class="form-control" maxlength="100" required />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small mb-1" for="role">Rol</label>
+                <select id="role" name="role" class="form-select">
+                    @foreach (var r in UserManagementService.Roles)
+                    {
+                        <option value="@r" selected="@(r == Model.RoleCode)">@RoleName(r)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small mb-1" for="roleLabel">Unvan</label>
+                <input id="roleLabel" name="roleLabel" value="@Model.RoleLabel" class="form-control" maxlength="100" />
+            </div>
+            <div class="col-12">
+                <label class="form-label small mb-1" for="employeeId">Personel kartı</label>
+                <select id="employeeId" name="employeeId" class="form-select">
+                    <option value="">(Bağlı değil)</option>
+                    @foreach (var e in employees)
+                    {
+                        <option value="@e.Id" selected="@(e.Id == Model.EmployeeId)">@e.Code - @e.FullName</option>
+                    }
+                </select>
+                <div class="form-text">Operatörler izin talebini ve PDKS kayıtlarını bu kart üzerinden görür. Bir kart yalnızca bir hesaba bağlanabilir.</div>
+            </div>
+            <div class="col-12">
+                <button type="submit" class="btn btn-primary">Kaydet</button>
+                <a asp-action="Index" class="btn btn-link">Vazgeç</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@functions {
+    static string RoleName(string role) => role switch { "Admin" => "Yönetici (Admin)", "Engineer" => "Mühendis", "Worker" => "Operatör", _ => role };
+}

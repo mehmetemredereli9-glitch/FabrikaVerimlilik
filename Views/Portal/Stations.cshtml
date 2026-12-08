@@ -1,42 +1,38 @@
-@model List<FabrikaVerimlilik.Models.Entities.LineStation>
+@model List<FabrikaVerimlilik.Models.Entities.ProductionLine>
 @{
-    ViewData["Title"] = "Bölümler & Hat İstasyonları";
+    ViewData["Title"] = "Üretim Hatları";
     string currentStatus = ViewBag.Status ?? "Tümü";
-    string currentDept = ViewBag.Department ?? "Tümü";
-    var depts = ViewBag.Departments as List<string> ?? new List<string> { "Montaj Bölümü", "Kaynak & Gövde", "Kalite & Paketleme" };
+    var closureCounts = ViewBag.ClosureCounts as Dictionary<string, int> ?? new Dictionary<string, int>();
 }
+<div class="alert alert-info small">
+    Bu liste fabrikadaki üretim hatlarının <strong>tek kaynağıdır</strong>. Vardiya kapanışı, duruş/fire kaydı,
+    görevler ve aksiyonlar yalnızca buradaki <strong>aktif</strong> hatlar için girilebilir. Pasife alınan hattın
+    geçmiş kayıtları silinmez.
+</div>
 <div class="card mb-3">
-    <div class="card-header bg-white fw-semibold">Yeni Bölüm / Hat İstasyonu Tanımla</div>
+    <div class="card-header bg-white fw-semibold">Yeni Üretim Hattı Tanımla</div>
     <div class="card-body">
         <form method="post" asp-action="AddStation" class="row g-2 align-items-end">
             @Html.AntiForgeryToken()
-            <div class="col-md-2"><label class="form-label small mb-1">İstasyon Kodu</label><input type="text" name="code" class="form-control form-control-sm" placeholder="IST-04" required /></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Bağlı Şube</label><input type="text" name="branchName" class="form-control form-control-sm" value="Merkez Fabrika" /></div>
-            <div class="col-md-3"><label class="form-label small mb-1">Bölüm Adı</label><input type="text" name="department" class="form-control form-control-sm" placeholder="Örn: Boyahane Bölümü" required /></div>
-            <div class="col-md-3"><label class="form-label small mb-1">Hat / İstasyon</label><input type="text" name="lineName" class="form-control form-control-sm" placeholder="Örn: HAT-04 Boya Hattı" /></div>
-            <div class="col-md-1"><label class="form-label small mb-1">Saatlik Kap.</label><input type="number" name="capacityPerHour" class="form-control form-control-sm" value="60" /></div>
-            <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Ekle</button></div>
+            <div class="col-md-3"><label class="form-label small mb-1">Hat Kodu</label><input type="text" name="code" class="form-control form-control-sm" placeholder="HAT-04" pattern="[A-Za-z0-9\-]{2,24}" title="2-24 karakter: harf, rakam, tire" required /></div>
+            <div class="col-md-5"><label class="form-label small mb-1">Hat Adı</label><input type="text" name="name" class="form-control form-control-sm" placeholder="Örn: Boya Hattı" maxlength="100" required /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Hedef (adet/saat)</label><input type="number" name="capacityPerHour" class="form-control form-control-sm" value="60" min="1" max="100000" required /></div>
+            <div class="col-md-2 d-grid"><button type="submit" class="btn btn-primary btn-sm">Ekle</button></div>
         </form>
     </div>
 </div>
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" asp-action="Stations" class="row g-2 align-items-center">
-            <div class="col-md-4"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="İstasyon kodu, şube veya hat ara..." /></div>
+            <div class="col-md-5"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Hat kodu veya adı ara..." /></div>
             <div class="col-md-3">
-                <select name="department" class="form-select form-select-sm">
-                    <option value="Tümü" selected="@(currentDept == "Tümü")">Tüm Bölümler</option>
-                    @foreach (var d in depts) { <option value="@d" selected="@(currentDept == d)">@d</option> }
-                </select>
-            </div>
-            <div class="col-md-2">
                 <select name="status" class="form-select form-select-sm">
                     <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
                     <option value="Aktif" selected="@(currentStatus == "Aktif")">Aktif</option>
                     <option value="Pasif" selected="@(currentStatus == "Pasif")">Pasif</option>
                 </select>
             </div>
-            <div class="col-md-3 d-flex gap-2">
+            <div class="col-md-4 d-flex gap-2">
                 <button type="submit" class="btn btn-dark btn-sm w-100">Filtrele</button>
                 <a href="/Portal/Stations" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
             </div>
@@ -46,15 +42,25 @@
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0 align-middle">
-            <thead><tr><th>Kod</th><th>Şube</th><th>Bölüm</th><th>Hat / İstasyon</th><th>Saatlik Kapasite</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
+            <thead><tr><th>Kod</th><th>Hat Adı</th><th>Hedef Kapasite</th><th>Vardiya Kapanışı</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
             <tbody>
-                @if (!Model.Any()) { <tr><td colspan="7" class="text-center text-muted py-4">Kritere uygun istasyon bulunamadı.</td></tr> }
+                @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun hat bulunamadı.</td></tr> }
                 @foreach (var item in Model)
                 {
+                    var used = closureCounts.TryGetValue(item.Code.Trim().ToUpperInvariant(), out var n) ? n : 0;
                     <tr>
-                        <td class="fw-semibold">@item.Code</td><td>@item.BranchName</td><td>@item.Department</td><td>@item.LineName</td><td>@item.CapacityPerHour adet/sa</td>
+                        <td class="fw-semibold">@item.Code</td>
+                        <td>@item.Name</td>
+                        <td>@(item.TargetUnitsPerHour > 0 ? $"{item.TargetUnitsPerHour} adet/sa" : "-")</td>
+                        <td>@used kayıt</td>
                         <td><span class="badge @(item.IsActive ? "bg-success" : "bg-secondary")">@(item.IsActive ? "Aktif" : "Pasif")</span></td>
-                        <td class="text-end"><form method="post" asp-action="ToggleStation" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsActive ? "Pasife Al" : "Aktif Yap")</button></form></td>
+                        <td class="text-end">
+                            <form method="post" asp-action="ToggleStation" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <button type="submit" class="btn btn-outline-@(item.IsActive ? "danger" : "success") btn-sm">@(item.IsActive ? "Pasife Al" : "Aktifleştir")</button>
+                            </form>
+                        </td>
                     </tr>
                 }
             </tbody>

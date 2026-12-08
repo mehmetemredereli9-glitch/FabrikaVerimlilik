@@ -15,7 +15,150 @@ namespace FabrikaVerimlilik.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Enterprise.ActionItemRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AssigneeName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AssigneeRole")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ClosedBy")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("DueDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("EstimatedCostTry")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LineCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RootCauseCategory")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ShiftCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ActionItems");
+                });
+
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Enterprise.ShiftHandoverRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("AcknowledgedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AcknowledgedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HandoverBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IncomingShiftCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsAcknowledged")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LineCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OpenIssuesSummary")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OutgoingShiftCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StockAndSafetyNotes")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ShiftHandovers");
+                });
+
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Enterprise.ThresholdRuleRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("HourlyDowntimeCostTry")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MetricName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("ThresholdValue")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("UnitScrapCostTry")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MetricName")
+                        .IsUnique();
+
+                    b.ToTable("ThresholdRules");
+                });
 
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.AttendanceRecord", b =>
                 {
@@ -27,12 +170,10 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("CheckIn")
-                        .IsRequired()
+                    b.Property<TimeOnly?>("CheckIn")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("CheckOut")
-                        .IsRequired()
+                    b.Property<TimeOnly?>("CheckOut")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Code")
@@ -51,9 +192,50 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.ToTable("AttendanceRecords");
+                });
+
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.AuditLogRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChainHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Module")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AuditLogs");
                 });
 
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.BranchLocation", b =>
@@ -87,39 +269,6 @@ namespace FabrikaVerimlilik.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("BranchLocations");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.DowntimeLog", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Description")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("DurationMinutes")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime?>("EndTime")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("ReasonCodeId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("ShiftRunId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime?>("StartTime")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ReasonCodeId");
-
-                    b.HasIndex("ShiftRunId");
-
-                    b.ToTable("DowntimeLogs");
                 });
 
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.EmployeeRecord", b =>
@@ -177,8 +326,7 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("EndDate")
-                        .IsRequired()
+                    b.Property<DateOnly>("EndDate")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("LeaveType")
@@ -189,8 +337,7 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("StartDate")
-                        .IsRequired()
+                    b.Property<DateOnly>("StartDate")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Status")
@@ -200,39 +347,6 @@ namespace FabrikaVerimlilik.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("LeaveRequestRecords");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.LineStation", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("BranchName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("CapacityPerHour")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Department")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("LineName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("LineStations");
                 });
 
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.MasterDataCode", b =>
@@ -273,6 +387,9 @@ namespace FabrikaVerimlilik.Migrations
 
                     b.Property<string>("Code")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("ImpactMinutesOrQty")
@@ -319,8 +436,7 @@ namespace FabrikaVerimlilik.Migrations
                     b.Property<int>("MaxDailyHours")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Multiplier")
-                        .IsRequired()
+                    b.Property<decimal>("Multiplier")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Title")
@@ -374,29 +490,6 @@ namespace FabrikaVerimlilik.Migrations
                     b.ToTable("PayrollSummaries");
                 });
 
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.Product", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Unit")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Products");
-                });
-
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ProductionLine", b =>
                 {
                     b.Property<int>("Id")
@@ -422,208 +515,108 @@ namespace FabrikaVerimlilik.Migrations
                     b.ToTable("ProductionLines");
                 });
 
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ReasonCode", b =>
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ShiftAssignmentOverrideRecord", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("CategoryType")
+                    b.Property<string>("EmployeeCode")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("IsActive")
+                    b.Property<bool>("IsOffOrLeave")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Name")
+                    b.Property<string>("Note")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("SubCategory")
+                    b.Property<double>("OvertimeHours")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("RegularHours")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("ShiftCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ShiftWindow")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("WorkDate")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.ToTable("ReasonCodes");
+                    b.HasIndex("WorkDate", "EmployeeCode")
+                        .IsUnique();
+
+                    b.ToTable("ShiftAssignmentOverrides", (string)null);
                 });
 
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ScrapLog", b =>
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ShiftClosureRecord", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Notes")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Quantity")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("ReasonCodeId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("ShiftRunId")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ReasonCodeId");
-
-                    b.HasIndex("ShiftRunId");
-
-                    b.ToTable("ScrapLogs");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.Shift", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<TimeOnly>("EndTime")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("PlannedMinutes")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<TimeOnly>("StartTime")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("Shifts");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ShiftRevisionLog", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("PreviousSummarySnapshot")
-                        .HasMaxLength(1500)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Reason")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime>("RevisedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("RevisedBy")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("RevisedByRole")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("ShiftRunId")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ShiftRunId");
-
-                    b.ToTable("ShiftRevisionLogs");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ShiftRun", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTime?>("ClosedAt")
+                    b.Property<DateTime>("ClosedAt")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("ClosedBy")
-                        .HasMaxLength(100)
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("ClosedByRole")
-                        .HasMaxLength(50)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("ClosingSummary")
-                        .HasMaxLength(1500)
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTime?>("HandoverAcknowledgedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("HandoverAcknowledgedBy")
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("HandoverNotes")
-                        .HasMaxLength(1000)
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("IsClosed")
+                    b.Property<int>("DowntimeMinutes")
                         .HasColumnType("INTEGER");
 
-                    b.Property<bool>("IsHandoverAcknowledged")
+                    b.Property<bool>("IsLocked")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("OpenActions")
-                        .HasMaxLength(500)
+                    b.Property<string>("LineCode")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("ProducedQuantity")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("ProductId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("ProductionLineId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateOnly>("RunDate")
+                    b.Property<string>("Notes")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("ScrapQuantity")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("ShiftId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<double?>("SnapshotAvailability")
+                    b.Property<double>("OeeScore")
                         .HasColumnType("REAL");
 
-                    b.Property<double?>("SnapshotOee")
-                        .HasColumnType("REAL");
-
-                    b.Property<double?>("SnapshotPerformance")
-                        .HasColumnType("REAL");
-
-                    b.Property<double?>("SnapshotQuality")
-                        .HasColumnType("REAL");
-
-                    b.Property<int>("TargetQuantity")
+                    b.Property<int>("PlannedUnits")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int>("ProducedUnits")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ScrapUnits")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ShiftCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ShiftName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProductId");
+                    b.HasIndex("ShiftCode", "LineCode")
+                        .IsUnique();
 
-                    b.HasIndex("ProductionLineId");
-
-                    b.HasIndex("ShiftId");
-
-                    b.ToTable("ShiftRuns");
+                    b.ToTable("ShiftClosures");
                 });
 
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ShiftTeam", b =>
@@ -694,6 +687,65 @@ namespace FabrikaVerimlilik.Migrations
                     b.ToTable("SupportTicketRecords");
                 });
 
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.SystemUser", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FailedLoginCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("LockoutEndUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("PasswordChangedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RoleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RoleLabel")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId")
+                        .IsUnique();
+
+                    b.HasIndex("UserName")
+                        .IsUnique();
+
+                    b.ToTable("SystemUsers");
+                });
+
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.WorkSchedulePlan", b =>
                 {
                     b.Property<int>("Id")
@@ -707,8 +759,7 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("EndTime")
-                        .IsRequired()
+                    b.Property<TimeOnly>("EndTime")
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsActive")
@@ -721,8 +772,7 @@ namespace FabrikaVerimlilik.Migrations
                     b.Property<decimal>("OvertimeMultiplier")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("StartTime")
-                        .IsRequired()
+                    b.Property<TimeOnly>("StartTime")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -730,111 +780,14 @@ namespace FabrikaVerimlilik.Migrations
                     b.ToTable("WorkSchedulePlans");
                 });
 
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.DowntimeLog", b =>
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.SystemUser", b =>
                 {
-                    b.HasOne("FabrikaVerimlilik.Models.Entities.ReasonCode", "ReasonCode")
-                        .WithMany("DowntimeLogs")
-                        .HasForeignKey("ReasonCodeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                    b.HasOne("FabrikaVerimlilik.Models.Entities.EmployeeRecord", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("FabrikaVerimlilik.Models.Entities.ShiftRun", "ShiftRun")
-                        .WithMany("DowntimeLogs")
-                        .HasForeignKey("ShiftRunId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("ReasonCode");
-
-                    b.Navigation("ShiftRun");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ScrapLog", b =>
-                {
-                    b.HasOne("FabrikaVerimlilik.Models.Entities.ReasonCode", "ReasonCode")
-                        .WithMany("ScrapLogs")
-                        .HasForeignKey("ReasonCodeId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("FabrikaVerimlilik.Models.Entities.ShiftRun", "ShiftRun")
-                        .WithMany("ScrapLogs")
-                        .HasForeignKey("ShiftRunId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("ReasonCode");
-
-                    b.Navigation("ShiftRun");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ShiftRevisionLog", b =>
-                {
-                    b.HasOne("FabrikaVerimlilik.Models.Entities.ShiftRun", "ShiftRun")
-                        .WithMany("RevisionLogs")
-                        .HasForeignKey("ShiftRunId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("ShiftRun");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ShiftRun", b =>
-                {
-                    b.HasOne("FabrikaVerimlilik.Models.Entities.Product", "Product")
-                        .WithMany("ShiftRuns")
-                        .HasForeignKey("ProductId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("FabrikaVerimlilik.Models.Entities.ProductionLine", "ProductionLine")
-                        .WithMany("ShiftRuns")
-                        .HasForeignKey("ProductionLineId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("FabrikaVerimlilik.Models.Entities.Shift", "Shift")
-                        .WithMany("ShiftRuns")
-                        .HasForeignKey("ShiftId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Product");
-
-                    b.Navigation("ProductionLine");
-
-                    b.Navigation("Shift");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.Product", b =>
-                {
-                    b.Navigation("ShiftRuns");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ProductionLine", b =>
-                {
-                    b.Navigation("ShiftRuns");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ReasonCode", b =>
-                {
-                    b.Navigation("DowntimeLogs");
-
-                    b.Navigation("ScrapLogs");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.Shift", b =>
-                {
-                    b.Navigation("ShiftRuns");
-                });
-
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ShiftRun", b =>
-                {
-                    b.Navigation("DowntimeLogs");
-
-                    b.Navigation("RevisionLogs");
-
-                    b.Navigation("ScrapLogs");
+                    b.Navigation("Employee");
                 });
 #pragma warning restore 612, 618
         }

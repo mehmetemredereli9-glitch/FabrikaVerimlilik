@@ -1,10 +1,13 @@
-@using Microsoft.AspNetCore.Http
+@using FabrikaVerimlilik.Services
 @{
-    var activeUser = Context.Session.GetString("CurrentUser") ?? "Selin Doğan (Fabrika Müdürü / Admin)";
-    var activeRole = Context.Session.GetString("CurrentRole") ?? "Admin";
-    var isAdminRole = activeRole == "Admin";
-    var isEngineerRole = activeRole == "Engineer";
-    var isWorkerRole = activeRole == "Worker";
+    // Kullanıcı ve rol bilgisi giriş cookie'sindeki claim'lerden okunur (tek doğruluk kaynağı).
+    // Not: Menüyü gizlemek sadece görünüm içindir; asıl koruma controller'daki [Authorize] etiketleridir.
+    var activeRoleTitle = User.FindFirst(AppClaims.RoleTitle)?.Value ?? "-";
+    var activeUser = $"{User.Identity?.Name} ({activeRoleTitle})";
+    var isAdminRole = User.IsInRole(AppRoles.Admin);
+    var isEngineerRole = User.IsInRole(AppRoles.Engineer);
+    var isWorkerRole = !isAdminRole && !isEngineerRole;
+    var activeRole = isAdminRole ? AppRoles.Admin : (isEngineerRole ? AppRoles.Engineer : AppRoles.Worker);
     var roleBadgeText = isAdminRole ? "ADMIN" : (isEngineerRole ? "MÜHENDİS" : "SAHA / İŞÇİ");
     var roleBadgeClass = isAdminRole ? "bg-primary" : (isEngineerRole ? "bg-info text-dark" : "bg-secondary");
 }
@@ -14,7 +17,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@(ViewData["Title"] ?? "FabrikaVerimlilik MES") - FabrikaVerimlilik MES</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="~/lib/bootstrap/css/bootstrap.min.css" rel="stylesheet" asp-append-version="true" />
     <style>
         body { background-color: #f4f6f9; overflow-x: hidden; }
         .fv-shell { display: flex; min-height: 100vh; }
@@ -100,7 +103,7 @@
             {
                 <div class="fv-nav-group">KONUM &amp; HATLAR</div>
                 <a class="fv-nav-link" href="/Portal/Branches">Şube / Fabrika Tesisleri</a>
-                <a class="fv-nav-link" href="/Portal/Stations">Bölümler &amp; Hat İstasyonları</a>
+                <a class="fv-nav-link" href="/Portal/Stations">Üretim Hatları</a>
 
                 <div class="fv-nav-group">PERSONEL &amp; EKİPLER</div>
                 <a class="fv-nav-link" href="/Portal/Personnel">Personel Listesi</a>
@@ -111,8 +114,11 @@
                 <a class="fv-nav-link" href="/Portal/OvertimeRules">Fazla Mesai &amp; Mola Kuralları</a>
             }
 
-            <div class="fv-nav-group">VARDİYA &amp; KAPANIŞ</div>
-            <a class="fv-nav-link" href="/Portal/ShiftClosures">Vardiya Kapanış &amp; Kilit</a>
+            @if (isAdminRole || isEngineerRole)
+            {
+                <div class="fv-nav-group">VARDİYA &amp; KAPANIŞ</div>
+                <a class="fv-nav-link" href="/Portal/ShiftClosures">Vardiya Kapanış &amp; Kilit</a>
+            }
 
             @if (isAdminRole)
             {
@@ -132,12 +138,16 @@
                 <a class="fv-nav-link" href="/Portal/LeaveBalances">İzin Bakiyeleri &amp; Onay Geçmişi</a>
             }
 
-            @if (isAdminRole)
+            @if (!isWorkerRole)
             {
                 <div class="fv-nav-group">RAPORLAR &amp; DENETİM</div>
-                <a class="fv-nav-link" href="/Portal/DowntimeAnalysis">Üretim &amp; Excel (CSV) Raporu</a>
+                <a class="fv-nav-link" href="/Reports">Üretim &amp; OEE Raporu</a>
+            }
+            @if (isAdminRole)
+            {
                 <a class="fv-nav-link" href="/Portal/AuditLogs">Denetim İzi</a>
                 <a class="fv-nav-link" href="/Enterprise">Kurumsal Kontrol Merkezi</a>
+                <a class="fv-nav-link" href="/Users">Kullanıcı Yönetimi</a>
             }
         </aside>
 
@@ -151,7 +161,13 @@
                     <ul class="dropdown-menu dropdown-menu-end">
                         <li><span class="dropdown-item-text small text-muted">Rol: @activeRole</span></li>
                         <li><hr class="dropdown-divider" /></li>
-                        <li><a class="dropdown-item text-danger" href="/Portal/Logout">Çıkış Yap</a></li>
+                        <li><a class="dropdown-item" asp-controller="Account" asp-action="ChangePassword">Şifre Değiştir</a></li>
+                        <li>
+                            <form method="post" asp-controller="Account" asp-action="Logout" class="m-0">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="dropdown-item text-danger">Çıkış Yap</button>
+                            </form>
+                        </li>
                     </ul>
                 </div>
             </header>
@@ -176,7 +192,8 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/lib/bootstrap/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -8,6 +8,7 @@
     var toDate = ViewBag.ToDate as string ?? string.Empty;
     var modules = ViewBag.Modules as IEnumerable<string> ?? Enumerable.Empty<string>();
     var list = Model?.ToList() ?? new List<dynamic>();
+    var chain = ViewBag.ChainReport as FabrikaVerimlilik.Services.AuditChainReport;
 }
 
 <div class="container-fluid py-3">
@@ -19,7 +20,29 @@
         <span class="badge bg-dark fs-6">Kayıt Sayısı: @list.Count</span>
     </div>
 
-    <form method="get" asp-controller="Portal" asp-action="AuditLogs" class="card shadow-sm border-0 mb-3">
+    @if (chain is not null)
+    {
+        if (chain.IsIntact)
+        {
+            <div class="alert alert-success py-2 small d-flex flex-wrap gap-2 align-items-center">
+                <strong>Bütünlük doğrulandı.</strong>
+                <span>@chain.CheckedCount kayıt SHA-256 hash zinciriyle kontrol edildi; hiçbiri sonradan değiştirilmemiş ya da aradan silinmemiş.</span>
+                @if (chain.UnchainedCount > 0)
+                {
+                    <span class="text-muted">(@chain.UnchainedCount eski kayıt zincir özelliğinden önce yazıldığı için kapsam dışı.)</span>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="alert alert-danger py-2 small">
+                <strong>Bütünlük uyarısı:</strong> #@chain.FirstBrokenId numaralı kayıtta hash zinciri kopuyor. Bu kayıt ya da
+                hemen öncesindeki bir kayıt uygulama dışından değiştirilmiş veya silinmiş olabilir. Veritabanı yedekleriyle karşılaştırın.
+            </div>
+        }
+    }
+
+    <form method="get" asp-controller="Administration" asp-action="AuditLogs" class="card shadow-sm border-0 mb-3">
         <div class="card-body row g-2 align-items-end">
             <div class="col-md-2">
                 <label class="form-label small fw-semibold">Modül</label>
@@ -63,7 +86,7 @@
             </div>
             <div class="col-md-1 d-flex gap-1">
                 <button type="submit" class="btn btn-primary btn-sm w-100">Filtrele</button>
-                <a asp-controller="Portal" asp-action="AuditLogs" class="btn btn-outline-secondary btn-sm" title="Sıfırla">✕</a>
+                <a asp-controller="Administration" asp-action="AuditLogs" class="btn btn-outline-secondary btn-sm" title="Sıfırla">✕</a>
             </div>
         </div>
     </form>

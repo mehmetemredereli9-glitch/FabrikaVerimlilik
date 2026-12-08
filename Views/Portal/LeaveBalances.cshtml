@@ -39,7 +39,7 @@
                 @foreach (var item in Model)
                 {
                     var badge = item.Status switch { "Onaylandı" => "bg-success", "Reddedildi" => "bg-danger", _ => "bg-warning text-dark" };
-                    <tr><td class="fw-semibold">@item.Code</td><td>@item.EmployeeName</td><td>@item.LeaveType</td><td>@item.StartDate - @item.EndDate</td><td>@item.Days gün</td><td><span class="badge @badge">@item.Status</span></td></tr>
+                    <tr><td class="fw-semibold">@item.Code</td><td>@item.EmployeeName</td><td>@item.LeaveType</td><td>@item.StartDate.ToString("dd.MM.yyyy") - @item.EndDate.ToString("dd.MM.yyyy")</td><td>@item.Days gün</td><td><span class="badge @badge">@item.Status</span></td></tr>
                 }
             </tbody>
         </table>

@@ -7,6 +7,4 @@ public class ProductionLine
     public string Name { get; set; } = string.Empty;
     public int TargetUnitsPerHour { get; set; }
     public bool IsActive { get; set; } = true;
-
-    public ICollection<ShiftRun> ShiftRuns { get; set; } = new List<ShiftRun>();
 }

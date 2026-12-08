@@ -1,24 +1,157 @@
 using FabrikaVerimlilik.Services;
 using FabrikaVerimlilik.Data;
+using FabrikaVerimlilik.Controllers.Api;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Authorization;
+using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=FabrikaVerimlilik.db"));
 
+// Geliştirmede uygulama http://localhost üzerinden de açılabildiği için "SameAsRequest";
+// canlı ortamda cookie'ler yalnızca HTTPS üzerinden gönderilir.
+// Security:AllowHttp yalnızca kendi bilgisayarındaki Docker demosu içindir (docker-compose.yml);
+// gerçek kurulumda uygulama TLS sonlandıran bir ters vekil sunucunun (reverse proxy) arkasında çalışmalıdır.
+var allowHttp = builder.Configuration.GetValue<bool>("Security:AllowHttp");
+var cookieSecurePolicy = builder.Environment.IsDevelopment() || allowHttp
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
+
+// Ters vekil sunucu (Nginx, Traefik...): Security:KnownProxies ile vekilin IP'leri verilirse
+// X-Forwarded-For / X-Forwarded-Proto YALNIZCA bu adreslerden kabul edilir. Böylece giriş hız sınırı
+// gerçek istemci IP'sine göre çalışır (aksi halde herkes vekilin tek IP'sini paylaşırdı) ve HTTPS doğru algılanır.
+var knownProxies = (builder.Configuration["Security:KnownProxies"] ?? string.Empty)
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(IPAddress.Parse)
+    .ToList();
+if (knownProxies.Count > 0)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.KnownProxies.Clear();
+        foreach (var proxy in knownProxies)
+            options.KnownProxies.Add(proxy);
+    });
+}
+
+// Oturum ve antiforgery çerezlerini şifreleyen anahtarlar. Varsayılan konumları konteyner yeniden
+// başlayınca silinir (herkesin oturumu düşer); bu ayar verilirse kalıcı bir klasörde saklanır.
+if (builder.Configuration["Storage:DataProtectionKeys"] is { Length: > 0 } keysPath)
+{
+    builder.Services.AddDataProtection()
+        .SetApplicationName("FabrikaVerimlilik")
+        .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+}
+
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Account/AccessDenied";
-        options.ExpireTimeSpan = TimeSpan.FromHours(12);
+
+        options.Cookie.Name = "FabrikaVerimlilik.Auth";
+        options.Cookie.HttpOnly = true;                   // JavaScript cookie'yi okuyamaz (XSS ile oturum çalınamaz)
+        options.Cookie.SameSite = SameSiteMode.Strict;    // başka sitelerden gelen isteklere cookie eklenmez (CSRF)
+        options.Cookie.SecurePolicy = cookieSecurePolicy;
+
+        // Bir vardiya (8 saat); kullanıcı aktif oldukça süre uzar, hareketsiz kalırsa oturum düşer.
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+
+        // Her istekte: kullanıcı hâlâ aktif mi, güvenlik damgası değişmiş mi?
+        options.Events.OnValidatePrincipal = SecurityStampValidator.ValidateAsync;
+
+        // REST API (/api/...) istemcileri HTML giriş sayfasına yönlendirilmez: doğrudan
+        // 401 (oturum yok) veya 403 (yetki yok) alır. Ekranlar eskisi gibi yönlendirilir.
+        options.Events.OnRedirectToLogin = context =>
+        {
+            if (ApiConventions.IsApiRequest(context.Request))
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            else
+                context.Response.Redirect(context.RedirectUri);
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            if (ApiConventions.IsApiRequest(context.Request))
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            else
+                context.Response.Redirect(context.RedirectUri);
+            return Task.CompletedTask;
+        };
     });
 
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.Name = "FabrikaVerimlilik.Antiforgery";
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = cookieSecurePolicy;
+});
+
+// Giriş ve şifre değiştirme için IP başına dakikada 30 deneme (Security:LoginRateLimitPerMinute ile değişir).
+// Hesap kilidi tek bir hesabı korur; bu sınır ise aynı IP'den çok sayıda farklı kullanıcı adının denenmesini
+// (password spraying) yavaşlatır. Fabrika tek bir NAT arkasındaysa vardiya değişiminde herkes aynı IP'yi paylaşır;
+// sınır bu yüzden düşük tutulmadı ve ayarlanabilir.
+var loginRateLimit = Math.Clamp(builder.Configuration.GetValue<int?>("Security:LoginRateLimitPerMinute") ?? 30, 5, 1000);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("login", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = loginRateLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
+        await context.HttpContext.Response.WriteAsync(
+            "Çok fazla deneme yapıldı. Lütfen bir dakika sonra tekrar deneyin.", cancellationToken);
+    };
+});
+
 builder.Services.AddAuthorization();
+
+// OpenAPI belgesi (/openapi/v1.json). Swagger arayüzü yalnızca geliştirme ortamında açılır.
+builder.Services.AddOpenApi("v1", options => options.AddDocumentTransformer((document, _, _) =>
+{
+    document.Info.Title = "FabrikaVerimlilik MES API";
+    document.Info.Version = "v1";
+    document.Info.Description =
+        "Vardiya kapanışı, OEE ve üretim hatları için REST API. Kimlik doğrulama, web arayüzüyle aynı oturum " +
+        "çerezi (cookie) ile yapılır: önce /Account/Login üzerinden giriş yapın, ardından bu sayfadan istek gönderin.";
+    return Task.CompletedTask;
+}));
+
+// Uygulama servisleri: her HTTP isteği için bir örnek (DbContext ile aynı ömür).
+builder.Services.AddScoped<AuditTrail>();
+builder.Services.AddScoped<UserAuthService>();
+builder.Services.AddScoped<EnterpriseGovernanceService>();
+builder.Services.AddScoped<ShiftClosureService>();
+builder.Services.AddScoped<OperationRecordService>();
+builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<ShiftReportService>();
+builder.Services.AddScoped<UserManagementService>();
+
+builder.Services.AddScoped<EnterpriseWeeklyScheduleService>();
+
+// Türkçe karakterler HTML'de "&#x131;" yerine olduğu gibi yazılsın. Güvenlik kodlaması
+// (<, >, &, ", ') değişmez; yalnızca harfler için gereksiz kaçış kaldırılır.
+builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(options =>
+    options.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(System.Text.Unicode.UnicodeRanges.All));
 
 builder.Services.AddControllersWithViews(options =>
 {
@@ -28,82 +161,119 @@ builder.Services.AddControllersWithViews(options =>
     options.Filters.Add(new AuthorizeFilter(policy));
 });
 
-builder.Services.AddDistributedMemoryCache();
-builder.Services.AddSession();
-var app = builder.Build();
-var reliabilitySvc = new EnterpriseReliabilityService(app.Environment.ContentRootPath);
-reliabilitySvc.HardenDatabaseAndEnsureIntegrityChain();
-var enterpriseSvc = new EnterpriseGovernanceService(app.Environment.ContentRootPath);
-enterpriseSvc.EnsureEnterpriseSchemaAndSeed();
+// Portal modül controller'ları (Personnel, Leave, ShiftClosures...) ekranlarını ortak
+// Views/Portal klasöründen alır. Varsayılan arama yolları (Views/{Controller}, Views/Shared)
+// korunur, bu klasör sona eklenir.
+builder.Services.Configure<RazorViewEngineOptions>(options =>
+    options.ViewLocationFormats.Add("/Views/Portal/{0}" + RazorViewEngine.ViewExtension));
 
+var app = builder.Build();
+
+// Veritabanı hazırlığı: eski veritabanı köprüsü → migration'lar → örnek veriler.
+// Şemanın TEK sahibi migration'lardır; burada elle tablo yaratan SQL yoktur.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    db.Database.EnsureCreated();
-
-    db.Database.ExecuteSqlRaw(@"
-        CREATE TABLE IF NOT EXISTS AuditLogs (
-            Id INTEGER PRIMARY KEY AUTOINCREMENT,
-            CreatedAt TEXT NOT NULL,
-            UserName TEXT NOT NULL,
-            Role TEXT NOT NULL,
-            Module TEXT NOT NULL,
-            Action TEXT NOT NULL,
-            Detail TEXT NOT NULL
-        );");
-
-    db.Database.ExecuteSqlRaw(@"
-        CREATE TABLE IF NOT EXISTS ShiftClosures (
-            Id INTEGER PRIMARY KEY AUTOINCREMENT,
-            ShiftCode TEXT NOT NULL,
-            ShiftName TEXT NOT NULL,
-            LineCode TEXT NOT NULL,
-            ClosedAt TEXT NOT NULL,
-            ClosedBy TEXT NOT NULL,
-            PlannedUnits INTEGER NOT NULL,
-            ProducedUnits INTEGER NOT NULL,
-            ScrapUnits INTEGER NOT NULL,
-            DowntimeMinutes INTEGER NOT NULL,
-            OeeScore REAL NOT NULL,
-            IsLocked INTEGER NOT NULL,
-            Notes TEXT NOT NULL
-        );");
-
-        db.Database.ExecuteSqlRaw(@"
-            CREATE TABLE IF NOT EXISTS SystemUsers (
-                Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                UserName TEXT NOT NULL UNIQUE,
-                FullName TEXT NOT NULL,
-                RoleCode TEXT NOT NULL,
-                RoleLabel TEXT NOT NULL,
-                PasswordHash TEXT NOT NULL,
-                IsActive INTEGER NOT NULL DEFAULT 1
-            );
-        ");
-        db.Database.ExecuteSqlRaw(@"
-            INSERT OR IGNORE INTO SystemUsers (UserName, FullName, RoleCode, RoleLabel, PasswordHash, IsActive) VALUES
-            ('selin.dogan', 'Selin Doğan', 'Admin', 'Fabrika Müdürü / Admin', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
-            ('zeynep.koc', 'Zeynep Koç', 'Engineer', 'Vardiya Mühendisi', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
-            ('mehmet.kaya', 'Mehmet Kaya', 'Worker', 'Hat Operatörü', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1),
-            ('ali.yilmaz', 'Ali Yılmaz', 'Worker', 'Düz İşçi / Saha Personeli', '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4', 1);
-        ");
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    // İlk kurulumda oluşturulan hesapların ilk şifresi. Geliştirme / test ortamında bilinen demo şifresi;
+    // canlı ortamda (Docker dahil) Seed:InitialPassword ayarından gelir: herkesin bildiği bir şifreyle
+    // Admin hesabı açılmaz.
+    var initialPassword = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")
+        ? DbInitializer.DemoInitialPassword
+        : app.Configuration["Seed:InitialPassword"] is { Length: >= 8 } configured ? configured : null;
+    // Demo hesaplar ve örnek veriler: geliştirme ve test ortamında açık; Docker demosu Seed__DemoData=true ile açar.
+    // Gerçek kurulumda (ayar yok) yalnızca tek bir "admin" hesabı açılır, hiçbir örnek kayıt yazılmaz.
+    var demoData = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")
+                   || app.Configuration.GetValue<bool>("Seed:DemoData");
+    var demoOperations = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Seed:DemoData");
+    await DbInitializer.InitializeAsync(db, logger, initialPassword, demoOperations, demoData);
 }
+
+if (knownProxies.Count > 0)
+    app.UseForwardedHeaders();   // diğer tüm ara katmanlardan önce
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
-    app.UseHsts();
+    app.UseExceptionHandler("/Error");   // kullanıcıya iç ayrıntı göstermeyen hata sayfası
+    if (!allowHttp)
+    {
+        app.UseHsts();               // tarayıcıya "bu siteye hep HTTPS ile gel" der
+        app.UseHttpsRedirection();   // http:// isteklerini https:// adresine yönlendirir
+    }
 }
+
+// 404 / 403 gibi gövdesiz yanıtlar boş beyaz sayfa yerine anlaşılır bir hata sayfası gösterir.
+app.UseStatusCodePagesWithReExecute("/Error/{0}");   // /api istekleri için JSON (ProblemDetails) döner
+
+// Güvenlik başlıkları: her yanıta eklenir.
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";                 // tarayıcı dosya türünü tahmin etmesin
+    headers["X-Frame-Options"] = "DENY";                           // site başka bir sitede iframe içinde açılamaz (clickjacking)
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin"; // dış sitelere tam adres sızmasın
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+
+    // Content-Security-Policy: tarayıcı yalnızca bu sunucudaki betikleri çalıştırır. Sayfalarda gömülü
+    // JavaScript yok (onclick / <script>...</script>); kütüphaneler wwwroot/lib altında, CDN kullanılmaz.
+    // Böylece bir alana HTML/JS enjekte edilse bile tarayıcı onu çalıştırmaz (XSS'e karşı ikinci savunma hattı).
+    // style-src 'unsafe-inline': Bootstrap/Chart.js'in style özniteliği kullanımı için; stil enjeksiyonu kod çalıştıramaz.
+    // Swagger arayüzü (yalnızca geliştirmede açılır) kendi gömülü betiklerini kullandığı için bu kuralın dışında.
+    if (!context.Request.Path.StartsWithSegments("/swagger"))
+    {
+        headers["Content-Security-Policy"] =
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+            "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+    }
+    await next();
+});
 
 app.UseStaticFiles();
 app.UseRouting();
-app.UseSession();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// İlk giriş şifresi değiştirilmeden uygulamanın geri kalanına geçilemez.
+// Kullanıcı hangi adrese giderse gitsin şifre değiştirme ekranına yönlendirilir;
+// sadece /Account altındaki sayfalar (şifre değiştirme, çıkış) serbesttir.
+app.Use(async (context, next) =>
+{
+    if (context.User.Identity?.IsAuthenticated == true
+        && context.User.HasClaim(AppClaims.MustChangePassword, "true")
+        && !context.Request.Path.StartsWithSegments("/Account"))
+    {
+        if (ApiConventions.IsApiRequest(context.Request))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { title = "Önce geçici şifrenizi değiştirmelisiniz.", status = 403 });
+            return;
+        }
+        context.Response.Redirect("/Account/ChangePassword");
+        return;
+    }
+
+    await next();
+});
 
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
+// API belgesi oturum ister; Swagger arayüzü yalnızca geliştirmede (canlıda API yüzeyi ilan edilmez).
+app.MapOpenApi().RequireAuthorization();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/openapi/v1.json", "FabrikaVerimlilik MES API v1");
+        options.RoutePrefix = "swagger";
+        options.DocumentTitle = "FabrikaVerimlilik MES API";
+    });
+}
+
 app.Run();
+
+/// <summary>Entegrasyon testleri (WebApplicationFactory) uygulamayı bu sınıf üzerinden başlatır.</summary>
+public partial class Program;

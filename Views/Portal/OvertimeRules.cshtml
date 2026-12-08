@@ -7,7 +7,7 @@
             @Html.AntiForgeryToken()
             <div class="col-md-2"><label class="form-label small mb-1">Kural Kodu</label><input type="text" name="code" class="form-control form-control-sm" placeholder="KRL-04" required /></div>
             <div class="col-md-3"><label class="form-label small mb-1">Kural Başlığı</label><input type="text" name="title" class="form-control form-control-sm" placeholder="Örn: Ek Vardiya Primi" required /></div>
-            <div class="col-md-2"><label class="form-label small mb-1">Çarpan</label><input type="text" name="multiplier" class="form-control form-control-sm" value="1.50x" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">Çarpan</label><input type="text" name="multiplier" class="form-control form-control-sm" value="1,50" inputmode="decimal" title="1,00 ile 3,00 arası, örn. 1,50" /></div>
             <div class="col-md-2"><label class="form-label small mb-1">Maks. Günlük (Sa)</label><input type="number" name="maxDailyHours" class="form-control form-control-sm" value="3" /></div>
             <div class="col-md-2"><label class="form-label small mb-1">Mola Politikası</label><input type="text" name="breakPolicy" class="form-control form-control-sm" value="15 dk ara mola" /></div>
             <div class="col-md-1 d-grid"><button type="submit" class="btn btn-primary btn-sm">Ekle</button></div>
@@ -33,7 +33,7 @@
                 @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun kural bulunamadı.</td></tr> }
                 @foreach (var item in Model)
                 {
-                    <tr><td class="fw-semibold">@item.Code</td><td>@item.Title</td><td><span class="badge bg-primary">@item.Multiplier</span></td><td>@item.MaxDailyHours saat</td><td>@item.BreakPolicy</td><td><span class="badge bg-success">Aktif</span></td></tr>
+                    <tr><td class="fw-semibold">@item.Code</td><td>@item.Title</td><td><span class="badge bg-primary">@item.Multiplier.ToString("0.00", new System.Globalization.CultureInfo("tr-TR"))x</span></td><td>@item.MaxDailyHours saat</td><td>@item.BreakPolicy</td><td><span class="badge bg-success">Aktif</span></td></tr>
                 }
             </tbody>
         </table>

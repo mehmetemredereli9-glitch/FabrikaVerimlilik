@@ -1,0 +1,29 @@
+@{
+    Layout = null;
+    int code = ViewBag.Code ?? 500;
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@code - @ViewBag.Title | FabrikaVerimlilik MES</title>
+    <link href="~/lib/bootstrap/css/bootstrap.min.css" rel="stylesheet" asp-append-version="true" />
+</head>
+<body class="bg-light d-flex align-items-center" style="min-height: 100vh;">
+    <main class="container text-center" style="max-width: 560px;">
+        <div class="display-1 fw-bold text-secondary">@code</div>
+        <h1 class="h4 mb-3">@ViewBag.Title</h1>
+        <p class="text-muted">@ViewBag.Message</p>
+        <div class="d-flex justify-content-center gap-2 mt-4">
+            <a href="/" class="btn btn-primary">Ana sayfaya dön</a>
+            <a href="/" data-history-back class="btn btn-outline-secondary">Geri</a>
+        </div>
+        @if (code >= 500)
+        {
+            <p class="small text-muted mt-4 mb-0">Hata kimliği: <code>@ViewBag.RequestId</code></p>
+        }
+    </main>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+</body>
+</html>

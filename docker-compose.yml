@@ -1,0 +1,29 @@
+# Yerel demo (PowerShell):  $env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; docker compose up --build
+#            (bash):        FV_INITIAL_PASSWORD=EnAz8Karakter1 docker compose up --build
+#   →  http://localhost:8080
+#
+# Uygulama canlı ortam (Production) ayarlarıyla çalışır: hızlı demo girişi ve Swagger KAPALIDIR.
+# Bu dosya DEMO içindir (Seed__DemoData=true): demo hesaplar ve örnek veri FV_INITIAL_PASSWORD ile oluşur
+# (README'deki geliştirme şifresi burada GEÇERSİZDİR); ilk girişte şifre değiştirmek zorunludur.
+# Gerçek kurulumda Seed__DemoData satırını silin: yalnızca tek bir "admin" hesabı açılır, örnek kayıt yazılmaz.
+#
+# Security__AllowHttp=true yalnızca bu yerel demo içindir (HTTPS olmadan oturum çerezi gönderilebilsin).
+# Gerçek kurulumda uygulama, TLS'i sonlandıran bir ters vekil sunucunun (Nginx, Traefik, IIS...) arkasında
+# bu ayar OLMADAN çalıştırılmalıdır.
+services:
+  web:
+    build: .
+    image: fabrikaverimlilik-mes:latest
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Security__AllowHttp: "true"
+      Seed__DemoData: "true"   # son 30 günün örnek vardiya / duruş verisi (yalnızca boş veritabanında)
+      Seed__InitialPassword: ${FV_INITIAL_PASSWORD:?FV_INITIAL_PASSWORD ortam degiskenini en az 8 karakterle ayarlayin}
+    volumes:
+      - fv-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  fv-data:
