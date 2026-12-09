@@ -125,4 +125,74 @@ public class AuditChainTests : IDisposable
         Assert.Equal(1, report.UnchainedCount);
         Assert.Equal(2, report.CheckedCount);
     }
+
+    // ------------------------------------------------------------------
+    // Çapa: zincirin kendi başına yakalayamadığı kuyruktan silme ve zinciri yeniden yazma
+    // ------------------------------------------------------------------
+
+    private async Task<AuditAnchor> AnchorAsync()
+    {
+        await using var db = _database.CreateContext();
+        return (await AuditChain.LatestAnchorAsync(db))!;
+    }
+
+    private async Task<AuditAnchorCheck> CheckAsync(string hash)
+    {
+        await using var db = _database.CreateContext();
+        return await AuditChain.CheckAnchorAsync(db, hash);
+    }
+
+    [Fact]
+    public async Task Anchor_IsTheLastLink_AndStaysFoundAsTheLogGrows()
+    {
+        await WriteAsync("A", "B");
+        var anchor = await AnchorAsync();
+        Assert.Equal((await ReadAllAsync()).Last().ChainHash, anchor.Hash);
+
+        await WriteAsync("C", "D");
+
+        var check = await CheckAsync(anchor.Hash[..16].ToLowerInvariant()); // kısaltılmış, küçük harf çıktı da kabul
+        Assert.True(check.Found);
+        Assert.Equal(anchor.Id, check.AnchorId);
+        Assert.Equal(2, check.RecordsAfter);
+    }
+
+    [Fact]
+    public async Task DeletingTheTail_PassesTheChainCheck_ButNotTheAnchorCheck()
+    {
+        await WriteAsync("A", "B", "C");
+        var anchor = await AnchorAsync();
+
+        await using (var db = _database.CreateContext())
+            await db.Database.ExecuteSqlRawAsync("DELETE FROM AuditLogs WHERE Id = {0}", anchor.Id);
+
+        Assert.True((await VerifyAsync()).IsIntact);           // zincir tek başına fark etmez...
+        Assert.False((await CheckAsync(anchor.Hash)).Found);   // ...dışarıda saklanan çapa eder
+    }
+
+    [Fact]
+    public async Task RewritingTheWholeChain_IsCaughtByTheAnchor()
+    {
+        await WriteAsync("A", "B", "C");
+        var anchor = await AnchorAsync();
+
+        // Saldırgan bir kaydı değiştirip tüm özetleri baştan hesaplıyor: zincir yine "sağlam" görünür.
+        await using (var db = _database.CreateContext())
+        {
+            await db.Database.ExecuteSqlRawAsync("UPDATE AuditLogs SET Detail = 'değiştirildi', ChainHash = ''");
+            await AuditChain.RebuildIfUnchainedAsync(db, "saldırı");
+        }
+
+        Assert.True((await VerifyAsync()).IsIntact);
+        Assert.False((await CheckAsync(anchor.Hash)).Found);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("ABC123")] // 12 karakterden kısa: rastgele eşleşmeye açık, reddedilir
+    public async Task TooShortAnchor_IsNotAccepted(string hash)
+    {
+        await WriteAsync("A");
+        Assert.False((await CheckAsync(hash)).Found);
+    }
 }

@@ -35,6 +35,25 @@ jobs:
         run: >
           dotnet test tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj -c Release --no-build
           --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
+          --collect:"XPlat Code Coverage"
+
+      # Kod kapsamı: uygulama kodu (migration'lar ve Razor'un ürettiği sınıflar hariç). Özet, Actions sayfasındaki
+      # çalıştırma özetine yazılır; ayrıntılı HTML rapor "coverage-report" artifact'ında.
+      - name: Kod kapsamı raporu
+        if: always()
+        run: |
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+          reportgenerator -reports:"TestResults/**/coverage.cobertura.xml" -targetdir:coverage \
+            -reporttypes:"MarkdownSummaryGithub;Html" -assemblyfilters:"+FabrikaVerimlilik" \
+            -classfilters:"-FabrikaVerimlilik.Migrations.*;-AspNetCoreGeneratedDocument.*"
+          cat coverage/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Kapsam raporunu sakla
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage
 
       - name: Test sonuçlarını sakla
         if: always()

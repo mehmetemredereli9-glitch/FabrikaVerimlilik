@@ -48,6 +48,11 @@ public static class DbInitializer
         if (rechained > 0)
             logger.LogInformation("{Count} denetim kaydı hash zincirine bağlandı.", rechained);
 
+        // Çapa veritabanı dışına (uygulama loguna) yazılır: kuyruktan silme ya da zincirin yeniden yazılması
+        // sonradan bu değerle tespit edilebilir (Denetim İzi ekranı → çapa kontrolü).
+        if (await AuditChain.LatestAnchorAsync(db) is { } anchor)
+            logger.LogInformation("Denetim zinciri çapası: #{Id} {Hash} ({CreatedAt:u})", anchor.Id, anchor.Hash, anchor.CreatedAt);
+
         // İlk kurulum: hiç kullanıcı yok. Örnek veriler yalnızca bu durumda yazılır.
         var freshInstall = !await db.SystemUsers.AnyAsync();
 

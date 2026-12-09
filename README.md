@@ -9,7 +9,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 > **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
-> tamper-evident audit trail, a REST API with OpenAPI, and 339 automated tests (unit + end-to-end).
+> tamper-evident audit trail, a REST API with OpenAPI, and 346 automated tests (unit + end-to-end).
 
 ![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi ve SHA-256 zincirli denetim izi](docs/demo.gif)
 
@@ -177,7 +177,7 @@ iki kez cezalandırılmaz (standart OEE tanımı).
 | CSV enjeksiyonu | `=`, `+`, `-`, `@` ile başlayan hücreler Excel'de formül olarak çalışmasın diye kaçırılır |
 | Yetki | Rol bazlı yetki her işlemde sunucuda; operatör yalnızca kendi kayıtlarını görür (KVKK: izin nedenleri sağlık bilgisi içerebilir). Personel kartı pasife alınan çalışanın hesabı giriş yapamaz ve açık oturumu düşer |
 | Hatalar | Canlıda iç ayrıntı göstermeyen hata sayfası; API'de RFC 9457 ProblemDetails |
-| Denetim izi bütünlüğü | Her kayıt bir öncekinin özetini içeren SHA-256 zinciriyle yazılır (`AuditChain`); Denetim İzi ekranı zinciri doğrular ve ilk bozuk kaydı gösterir (zincir başladıktan sonra özeti boşaltılmış kayıt da kırılma sayılır). **Sınır:** zincir anahtarsızdır; veritabanına tam yazma erişimi olan biri tüm zinciri yeniden hesaplayabilir ve en sondaki kayıtların silinmesi tek başına fark edilmez. Bu nedenle zincir uygulama dışından yapılan basit düzeltmeleri yakalar, güçlü kanıt için son özetin ayrıca (ör. yedekle) saklanması gerekir. |
+| Denetim izi bütünlüğü | Her kayıt bir öncekinin özetini içeren SHA-256 zinciriyle yazılır (`AuditChain`); Denetim İzi ekranı zinciri doğrular ve ilk bozuk kaydı gösterir (zincir başladıktan sonra özeti boşaltılmış kayıt da kırılma sayılır). **Çapa:** zincir anahtarsızdır; veritabanına tam yazma erişimi olan biri zinciri baştan hesaplayabilir ya da sondaki kayıtları silebilir ve zincir bunu tek başına göstermez. Bu yüzden son özet (çapa) veritabanı **dışına** çıkarılır: uygulama her açılışta loga yazar, Denetim İzi ekranı gösterir; saklanan çapa ekrana girilince zincirde yoksa silme / yeniden yazma tespit edilir (testli). Çapanın düzenli olarak bir dış sisteme (WORM depolama, e-posta) otomatik gönderilmesi sıradaki adımdır. |
 | Dört göz ilkesi | Kimse kendi izin talebini onaylayamaz; personel kartına bağlı olmayan hesap onay veremez; yönetici kendi hesabını başka bir karta bağlayamaz; her karar denetim izine yazılır |
 | Bağımlılıklar | CI her derlemede doğrudan ve dolaylı paketleri bilinen açıklara karşı tarar |
 
@@ -202,17 +202,18 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**339 test**, iki katman:
+**346 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
-  vardiya geçiş anları), duruş kayıtlarının kapanışa bağlanması, UTC veri geçişi, denetim izi hash zinciri (kurcalama tespiti), şifre politikası, hesap kilitleme, kullanıcı yönetimi kuralları, vardiya çizelgesi, CSV güvenliği,
+  vardiya geçiş anları), duruş kayıtlarının kapanışa bağlanması, UTC veri geçişi, denetim izi hash zinciri ve çapası (kurcalama, kuyruktan silme ve zinciri yeniden yazma tespiti), veritabanı hatalarının ayrımı, şifre politikası, hesap kilitleme, kullanıcı yönetimi kuralları, vardiya çizelgesi, CSV güvenliği,
   veritabanı kurulumu ve eski şemadan yükseltme.
 - **Uçtan uca testler** (`WebApplicationFactory`): uygulamanın tamamı bellekte başlatılır ve gerçek HTTP istekleri
   gönderilir — ana ekranlar × her rol için yetki matrisi, gerçek giriş akışı (antiforgery + cookie + zorunlu şifre
   değişikliği), API durum kodları, form iş kuralları, güvenlik başlıkları ve sayfalarda gömülü betik kalmadığı.
 
-Testler gerçek veritabanına dokunmaz. GitHub Actions `main`'e her push'ta ve her PR'da derler, testleri çalıştırır, paketleri
+Testler gerçek veritabanına dokunmaz. GitHub Actions `main`'e her push'ta ve her PR'da derler, testleri çalıştırır,
+**kod kapsamı raporu** üretir (özet çalıştırma sayfasında, HTML rapor `coverage-report` artifact'ında), paketleri
 güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrular.
 
 ## Veritabanı ve geçişler
@@ -256,7 +257,12 @@ Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı 
 - **Duruş kaydının vardiyası, kaydın açıldığı ana göre** bulunur. Vardiya bittikten sonra geriye dönük girilen bir
   arıza, girildiği vardiyaya düşer; arıza başlangıç saati ayrı bir alan olarak sıradaki adımdır.
 - **Vardiya devir onayı** iki farklı yetkili gerektirir; tek yöneticili kurulumda devir onaylanamaz.
-- **Denetim zinciri anahtarsızdır** (ayrıntı Güvenlik bölümünde).
+- **Denetim zinciri anahtarsızdır;** dışarıda saklanan çapa ile kurcalama tespit edilir, ama çapanın dış sisteme
+  otomatik gönderimi yoktur (ayrıntı Güvenlik bölümünde).
+- **Tek uygulama örneği için tasarlandı:** SQLite + süreç içi kilit (denetim zinciri, eşzamanlı kapanış) tek sunucuda
+  doğrudur. Birden çok örnek / yüksek erişilebilirlik için PostgreSQL / SQL Server ve veritabanı seviyesinde kilit
+  (ör. `SELECT ... FOR UPDATE` ya da advisory lock) gerekir; iş kuralları servislerde olduğu için değişiklik veri
+  katmanıyla sınırlı kalır.
 - **Bordro ve izin bakiyesi bilerek kapsam dışıdır:** proje bir MES / OEE uygulamasıdır; yarım kalmış bir
   bordro modülü yerine çıkarılmıştır. İzin talebi, çakışma kontrolü ve onay akışı ise tam çalışır.
 - **Haftalık çizelge** sabit V1 / V2 / V3 pencereleriyle 8 günlük bir döngü önerir; "Standart Çalışma Planları"

@@ -9,6 +9,9 @@
     var modules = ViewBag.Modules as IEnumerable<string> ?? Enumerable.Empty<string>();
     var list = Model?.ToList() ?? new List<dynamic>();
     var chain = ViewBag.ChainReport as FabrikaVerimlilik.Services.AuditChainReport;
+    var anchor = ViewBag.Anchor as AuditAnchor;
+    var anchorCheck = ViewBag.AnchorCheck as AuditAnchorCheck;
+    var anchorInput = ViewBag.AnchorInput as string ?? string.Empty;
 }
 
 <div class="container-fluid py-3">
@@ -40,6 +43,44 @@
                 hemen öncesindeki bir kayıt uygulama dışından değiştirilmiş veya silinmiş olabilir. Veritabanı yedekleriyle karşılaştırın.
             </div>
         }
+    }
+
+    @if (anchor is not null)
+    {
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-body py-2 small">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <strong>Zincir çapası:</strong>
+                    <span>#@anchor.Id • @anchor.CreatedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm")</span>
+                    <code class="user-select-all text-break" title="Tam özet">@anchor.Hash</code>
+                </div>
+                <div class="text-muted mt-1">
+                    Zincir, aradaki bir kaydın değiştirilmesini yakalar; ama sondaki kayıtların silinmesini ya da zincirin baştan
+                    yeniden hesaplanmasını tek başına gösteremez. Bu özeti veritabanı dışında saklayın (çıktı, e-posta; uygulama
+                    her açılışta loga da yazar) ve daha sonra aşağıya girerek kontrol edin.
+                </div>
+                <form method="get" asp-controller="Administration" asp-action="AuditLogs" class="d-flex flex-wrap gap-2 mt-2">
+                    <input type="text" name="anchor" value="@anchorInput" class="form-control form-control-sm" style="max-width: 32rem"
+                           placeholder="Saklanan çapa (tam özet ya da ilk 12+ karakter)" minlength="12" maxlength="64" />
+                    <button type="submit" class="btn btn-outline-dark btn-sm">Çapayı Kontrol Et</button>
+                </form>
+                @if (anchorCheck is not null)
+                {
+                    if (anchorCheck.Found)
+                    {
+                        <div class="alert alert-success py-1 px-2 mt-2 mb-0">
+                            Çapa zincirde (#@anchorCheck.AnchorId); ondan sonra @anchorCheck.RecordsAfter kayıt eklenmiş. Çapaya kadarki geçmiş silinmemiş.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-danger py-1 px-2 mt-2 mb-0">
+                            Çapa zincirde bulunamadı. Çapa kaydı ya da sonrası silinmiş veya zincir yeniden yazılmış olabilir; yedeklerle karşılaştırın.
+                        </div>
+                    }
+                }
+            </div>
+        </div>
     }
 
     <form method="get" asp-controller="Administration" asp-action="AuditLogs" class="card shadow-sm border-0 mb-3">
