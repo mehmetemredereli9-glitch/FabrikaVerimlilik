@@ -117,8 +117,10 @@ jobs:
         run: docker logs fv 2>&1 | tail -n 60
 
       # İmajdaki işletim sistemi paketleri ve .NET bağımlılıkları: düzeltmesi yayımlanmış KRİTİK açık varsa derleme kırılır.
+      # Üçüncü taraf action etiketle değil commit SHA'sıyla sabitlenir: etiket sonradan başka koda taşınamaz
+      # (tedarik zinciri saldırısına karşı). Dependabot SHA'yı yorumdaki sürümle birlikte günceller.
       - name: İmaj güvenlik taraması (Trivy)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: fabrikaverimlilik-mes:ci
           severity: CRITICAL
