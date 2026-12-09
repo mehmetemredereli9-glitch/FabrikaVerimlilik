@@ -1,4 +1,5 @@
 @using FabrikaVerimlilik.Services
+@using Microsoft.AspNetCore.Html
 @{
     // Kullanıcı ve rol bilgisi giriş cookie'sindeki claim'lerden okunur (tek doğruluk kaynağı).
     // Not: Menüyü gizlemek sadece görünüm içindir; asıl koruma controller'daki [Authorize] etiketleridir.
@@ -9,159 +10,135 @@
     var isWorkerRole = !isAdminRole && !isEngineerRole;
     var activeRole = isAdminRole ? AppRoles.Admin : (isEngineerRole ? AppRoles.Engineer : AppRoles.Worker);
     var roleBadgeText = isAdminRole ? "ADMIN" : (isEngineerRole ? "MÜHENDİS" : "SAHA / İŞÇİ");
-    var roleBadgeClass = isAdminRole ? "bg-primary" : (isEngineerRole ? "bg-info text-dark" : "bg-secondary");
+    var roleBadgeClass = isAdminRole ? "text-bg-primary" : (isEngineerRole ? "text-bg-info" : "text-bg-secondary");
+    var userName = User.Identity?.Name ?? "-";
+    var initials = string.Concat(userName.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => char.ToUpper(w[0], new System.Globalization.CultureInfo("tr-TR"))));
+}
+@functions {
+    // Menü bağlantısı: simge + metin; bulunulan sayfa "active" ve aria-current ile işaretlenir.
+    private IHtmlContent NavLink(string href, string icon, string text)
+    {
+        var path = Context.Request.Path.Value ?? "/";
+        var active = href == "/"
+            ? path == "/" || path.StartsWith("/Home", StringComparison.OrdinalIgnoreCase)
+            : path.StartsWith(href, StringComparison.OrdinalIgnoreCase);
+        return new HtmlString(
+            $"<a class=\"fv-nav-link{(active ? " active" : "")}\" href=\"{Html.Encode(href)}\"{(active ? " aria-current=\"page\"" : "")}>" +
+            $"<svg class=\"fv-ico\" aria-hidden=\"true\"><use href=\"/img/icons.svg#i-{Html.Encode(icon)}\"></use></svg>" +
+            $"<span>{Html.Encode(text)}</span></a>");
+    }
+
+    private IHtmlContent Icon(string name, string css = "fv-ico") =>
+        new HtmlString($"<svg class=\"{css}\" aria-hidden=\"true\"><use href=\"/img/icons.svg#i-{Html.Encode(name)}\"></use></svg>");
 }
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-bs-theme="light">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>@(ViewData["Title"] ?? "FabrikaVerimlilik MES") - FabrikaVerimlilik MES</title>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
     <link href="~/lib/bootstrap/css/bootstrap.min.css" rel="stylesheet" asp-append-version="true" />
-    <style>
-        body { background-color: #f4f6f9; overflow-x: hidden; }
-        .fv-shell { display: flex; min-height: 100vh; }
-        .fv-sidebar {
-            width: 255px;
-            min-width: 255px;
-            background-color: #0f243e;
-            color: #cbd5e1;
-            display: flex;
-            flex-direction: column;
-        }
-        .fv-brand {
-            padding: 16px;
-            border-bottom: 1px solid rgba(255,255,255,0.08);
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            color: #ffffff;
-            text-decoration: none;
-        }
-        .fv-brand-badge {
-            width: 36px;
-            height: 36px;
-            border-radius: 8px;
-            background: #2563eb;
-            color: #fff;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        .fv-nav-group {
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.05em;
-            color: #64748b;
-            padding: 14px 16px 6px;
-            text-transform: uppercase;
-        }
-        .fv-nav-link {
-            display: block;
-            padding: 7px 16px;
-            color: #cbd5e1;
-            text-decoration: none;
-            font-size: 13.5px;
-        }
-        .fv-nav-link:hover, .fv-nav-link.active {
-            background-color: rgba(255,255,255,0.08);
-            color: #ffffff;
-        }
-        .fv-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-        .fv-topbar {
-            background: #ffffff;
-            border-bottom: 1px solid #e2e8f0;
-            padding: 10px 24px;
-            display: flex;
-            justify-content: flex-end;
-            align-items: center;
-            gap: 12px;
-        }
-        .fv-content { padding: 24px; flex: 1; }
-    </style>
+    <link href="~/css/app.css" rel="stylesheet" asp-append-version="true" />
 </head>
 <body>
+    <a class="visually-hidden-focusable position-absolute top-0 start-0 m-2 btn btn-primary btn-sm" href="#fvContent">İçeriğe geç</a>
     <div class="fv-shell">
-        <aside class="fv-sidebar">
-            <a href="/" class="fv-brand">
-                <div class="fv-brand-badge">FV</div>
-                <div>
-                    <div class="fw-bold" style="font-size:15px;">Fabrika MES</div>
-                    <div style="font-size:11px; color:#94a3b8;">Operasyon &amp; OEE Platformu</div>
-                </div>
-            </a>
+        <aside class="fv-sidebar offcanvas-lg offcanvas-start" id="fvSidebar" tabindex="-1" aria-label="Ana menü">
+            <div class="d-flex align-items-center justify-content-between">
+                <a href="/" class="fv-brand">
+                    <span class="fv-brand-badge">FV</span>
+                    <span>
+                        <span class="fv-brand-title d-block">Fabrika MES</span>
+                        <span class="fv-brand-sub d-block">Operasyon &amp; OEE Platformu</span>
+                    </span>
+                </a>
+                <button type="button" class="btn-close btn-close-white d-lg-none me-3" data-bs-dismiss="offcanvas" data-bs-target="#fvSidebar" aria-label="Menüyü kapat"></button>
+            </div>
 
-            <div class="fv-nav-group">GENEL &amp; OEE</div>
-            <a class="fv-nav-link" href="/">Dashboard / Canlı OEE</a>
+            <nav class="fv-nav">
+                <div class="fv-nav-group">Genel &amp; OEE</div>
+                @NavLink("/", "dashboard", "Dashboard / Canlı OEE")
 
-            <div class="fv-nav-group">GİRİŞ - ÇIKIŞ (PDKS)</div>
-            <a class="fv-nav-link" href="/Portal/Attendance">Vardiya Giriş / Çıkış Hareketleri</a>
-            <a class="fv-nav-link" href="/Portal/LateArrivals">Geç Kalan / Erken Çıkan Kayıtları</a>
+                @if (isAdminRole || isEngineerRole)
+                {
+                    <div class="fv-nav-group">Vardiya &amp; Kapanış</div>
+                    @NavLink("/Portal/ShiftClosures", "lock", "Vardiya Kapanış & Kilit")
+                }
 
-            @if (isAdminRole)
-            {
-                <div class="fv-nav-group">KONUM &amp; HATLAR</div>
-                <a class="fv-nav-link" href="/Portal/Branches">Şube / Fabrika Tesisleri</a>
-                <a class="fv-nav-link" href="/Portal/Stations">Üretim Hatları</a>
+                <div class="fv-nav-group">Görevler &amp; Duruş / Fire</div>
+                @NavLink("/Portal/Tasks", "tasks", "Vardiya Görevleri & Aksiyonlar")
+                @NavLink("/Portal/DowntimeAnalysis", "pareto", "Duruş & Fire / Pareto Analizi")
 
-                <div class="fv-nav-group">PERSONEL &amp; EKİPLER</div>
-                <a class="fv-nav-link" href="/Portal/Personnel">Personel Listesi</a>
-                <a class="fv-nav-link" href="/Portal/Teams">Operatör &amp; Mühendis Ekipleri</a>
+                @if (!isWorkerRole)
+                {
+                    <div class="fv-nav-group">Raporlar &amp; Denetim</div>
+                    @NavLink("/Reports", "report", "Üretim & OEE Raporu")
+                }
+                @if (isAdminRole)
+                {
+                    @NavLink("/Portal/AuditLogs", "audit", "Denetim İzi")
+                    @NavLink("/Enterprise", "enterprise", "Kurumsal Kontrol Merkezi")
+                }
 
-                <div class="fv-nav-group">ÇALIŞMA SAATLERİ</div>
-                <a class="fv-nav-link" href="/Portal/WorkSchedules">Standart Çalışma Planları</a>
-                <a class="fv-nav-link" href="/Portal/OvertimeRules">Fazla Mesai &amp; Mola Kuralları</a>
-            }
+                <div class="fv-nav-group">Giriş - Çıkış (PDKS)</div>
+                @NavLink("/Portal/Attendance", "clock", "Vardiya Giriş / Çıkış")
+                @NavLink("/Portal/LateArrivals", "alarm", "Geç Kalan / Erken Çıkan")
 
-            @if (isAdminRole || isEngineerRole)
-            {
-                <div class="fv-nav-group">VARDİYA &amp; KAPANIŞ</div>
-                <a class="fv-nav-link" href="/Portal/ShiftClosures">Vardiya Kapanış &amp; Kilit</a>
-            }
+                <div class="fv-nav-group">İzin Yönetimi</div>
+                @NavLink("/Portal/LeaveRequests", "leave", "İzin Talepleri")
 
-            <div class="fv-nav-group">GÖREVLER &amp; DURUŞ/FİRE</div>
-            <a class="fv-nav-link" href="/Portal/Tasks">Vardiya Görevleri &amp; Aksiyonlar</a>
-            <a class="fv-nav-link" href="/Portal/DowntimeAnalysis">Duruş &amp; Fire / Pareto Analizi</a>
+                @if (isAdminRole)
+                {
+                    <div class="fv-nav-group">Tesis &amp; Personel</div>
+                    @NavLink("/Portal/Branches", "building", "Şube / Fabrika Tesisleri")
+                    @NavLink("/Portal/Stations", "line", "Üretim Hatları")
+                    @NavLink("/Portal/Personnel", "people", "Personel Listesi")
+                    @NavLink("/Portal/Teams", "team", "Operatör & Mühendis Ekipleri")
 
-            <div class="fv-nav-group">İZİN YÖNETİMİ</div>
-            <a class="fv-nav-link" href="/Portal/LeaveRequests">İzin Talepleri</a>
+                    <div class="fv-nav-group">Çalışma Saatleri</div>
+                    @NavLink("/Portal/WorkSchedules", "calendar", "Standart Çalışma Planları")
+                    @NavLink("/Portal/OvertimeRules", "overtime", "Fazla Mesai & Mola Kuralları")
 
-            @if (!isWorkerRole)
-            {
-                <div class="fv-nav-group">RAPORLAR &amp; DENETİM</div>
-                <a class="fv-nav-link" href="/Reports">Üretim &amp; OEE Raporu</a>
-            }
-            @if (isAdminRole)
-            {
-                <a class="fv-nav-link" href="/Portal/AuditLogs">Denetim İzi</a>
-                <a class="fv-nav-link" href="/Enterprise">Kurumsal Kontrol Merkezi</a>
-                <a class="fv-nav-link" href="/Users">Kullanıcı Yönetimi</a>
-            }
+                    <div class="fv-nav-group">Yönetim</div>
+                    @NavLink("/Users", "users", "Kullanıcı Yönetimi")
+                }
+            </nav>
         </aside>
 
         <div class="fv-main">
             <header class="fv-topbar">
-                <span class="badge @roleBadgeClass">@roleBadgeText</span>
-                <div class="dropdown">
-                    <button class="btn btn-dark btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        @activeUser
+                <button class="fv-icon-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#fvSidebar" aria-controls="fvSidebar" aria-label="Menüyü aç">
+                    @Icon("menu")
+                </button>
+                <h1 class="fv-topbar-title text-truncate">@(ViewData["Title"] ?? "FabrikaVerimlilik MES")</h1>
+                <div class="ms-auto d-flex align-items-center gap-2">
+                    <span class="badge @roleBadgeClass d-none d-sm-inline-block">@roleBadgeText</span>
+                    <button class="fv-icon-btn" type="button" id="fvThemeToggle" aria-label="Koyu temaya geç" title="Açık / koyu tema">
+                        @Icon("moon")
                     </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                        <li><span class="dropdown-item-text small text-muted">Rol: @activeRole</span></li>
-                        <li><hr class="dropdown-divider" /></li>
-                        <li><a class="dropdown-item" asp-controller="Account" asp-action="ChangePassword">Şifre Değiştir</a></li>
-                        <li>
-                            <form method="post" asp-controller="Account" asp-action="Logout" class="m-0">
-                                @Html.AntiForgeryToken()
-                                <button type="submit" class="dropdown-item text-danger">Çıkış Yap</button>
-                            </form>
-                        </li>
-                    </ul>
+                    <div class="dropdown">
+                        <button class="fv-user-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span class="fv-avatar" aria-hidden="true">@initials</span>
+                            <span class="text-truncate d-none d-md-inline">@activeUser</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end shadow">
+                            <li><span class="dropdown-item-text small"><strong>@userName</strong><br /><span class="text-body-secondary">@activeRoleTitle • @activeRole</span></span></li>
+                            <li><hr class="dropdown-divider" /></li>
+                            <li><a class="dropdown-item d-flex align-items-center gap-2" asp-controller="Account" asp-action="ChangePassword">@Icon("key") Şifre Değiştir</a></li>
+                            <li>
+                                <form method="post" asp-controller="Account" asp-action="Logout" class="m-0">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="dropdown-item d-flex align-items-center gap-2 text-danger">@Icon("logout") Çıkış Yap</button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
                 </div>
             </header>
 
-            <main class="fv-content">
+            <main class="fv-content" id="fvContent">
                 @if (TempData["SuccessMessage"] != null)
                 {
                     <div class="alert alert-success alert-dismissible fade show" role="alert">

@@ -59,12 +59,12 @@ public sealed class WorkSchedulesController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult AddSchedule(string code, string name, string startTime, string endTime, int breakMinutes, decimal overtimeMultiplier)
     {
-        var cleanCode = (code ?? string.Empty).Trim().ToUpperInvariant();
-        var cleanName = (name ?? string.Empty).Trim();
+        var cleanCode = InputRules.Code(code);
+        var cleanName = InputRules.Text(name);
 
-        if (cleanCode.Length < 2 || cleanCode.Length > 24 || cleanName.Length < 3)
+        if (InputRules.First(InputRules.CodeRule(cleanCode, "Plan kodu"), InputRules.NameRule(cleanName, "Plan adı")) is { } error)
         {
-            TempData["ErrorMessage"] = "Plan kodu en az 2, plan adı en az 3 karakter olmalıdır.";
+            TempData["ErrorMessage"] = error;
             return RedirectToAction(nameof(WorkSchedules));
         }
 
@@ -139,12 +139,12 @@ public sealed class WorkSchedulesController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult AddOvertimeRule(string code, string title, string multiplier, int maxDailyHours, string breakPolicy)
     {
-        var cleanCode = (code ?? string.Empty).Trim().ToUpperInvariant();
-        var cleanTitle = (title ?? string.Empty).Trim();
+        var cleanCode = InputRules.Code(code);
+        var cleanTitle = InputRules.Text(title);
 
-        if (cleanCode.Length < 2 || cleanCode.Length > 24 || cleanTitle.Length < 3)
+        if (InputRules.First(InputRules.CodeRule(cleanCode, "Kural kodu"), InputRules.NameRule(cleanTitle, "Kural başlığı")) is { } error)
         {
-            TempData["ErrorMessage"] = "Kural kodu en az 2, kural başlığı en az 3 karakter olmalıdır.";
+            TempData["ErrorMessage"] = error;
             return RedirectToAction(nameof(OvertimeRules));
         }
 

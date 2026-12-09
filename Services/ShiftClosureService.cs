@@ -29,6 +29,8 @@ public sealed record ShiftLossSuggestion(
     IReadOnlyList<OperationTaskRecord> Records);
 
 /// <summary>İşlem sonucu: ekranda yeşil ya da kırmızı mesaj olarak gösterilir.</summary>
+/// <param name="Success">İşlem başarılı mı.</param>
+/// <param name="Message">Kullanıcıya gösterilecek mesaj.</param>
 /// <param name="IsConflict">Kayıt zaten kilitli ya da eşzamanlı kapatıldı (API'de 409 Conflict).</param>
 /// <param name="ClosureId">Başarılı işlemde kaydedilen kapanışın Id'si.</param>
 /// <param name="IsRevision">Kilidi açılmış mevcut kayıt güncellendi (yeni kayıt değil; API'de 200 OK).</param>
@@ -267,6 +269,62 @@ public sealed class ShiftClosureService
         return ShiftClosureResult.Ok(locked
             ? $"{item.ShiftCode} ({item.LineCode}) vardiyası yeniden kilitlendi."
             : $"{item.ShiftCode} ({item.LineCode}) vardiya kilidi açıldı; gerekçe denetim izine yazıldı. Düzeltmeden sonra vardiyayı yeniden kapatın.", item.Id);
+    }
+
+    /// <summary>
+    /// Toplu kilitleme / kilit açma. Kapsam: seçili kayıtlar, yoksa bir hat, yoksa tümü. <paramref name="mode"/>:
+    /// "lock", "unlock" ya da "toggle" (hepsi kilitliyse aç, değilse kilitle). Kilit açma, tek kayıttaki gibi gerekçe
+    /// ister; toplu işlem tek tek açmaktan daha az denetlenebilir olmamalı.
+    /// </summary>
+    public async Task<ShiftClosureResult> SetLocksAsync(string? mode, IReadOnlyCollection<int>? selectedIds, string? line,
+        string? reason, AuditActor actor)
+    {
+        var normalizedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalizedMode is not ("lock" or "unlock" or "toggle"))
+            return ShiftClosureResult.Fail("Geçersiz toplu işlem."); // eskiden bilinmeyen her değer "kilit aç" sayılıyordu
+
+        var query = _db.ShiftClosures.AsQueryable();
+        var scope = "tüm kayıtlar";
+        if (selectedIds is { Count: > 0 })
+        {
+            var ids = selectedIds.ToList();
+            query = query.Where(x => ids.Contains(x.Id));
+            scope = $"{ids.Count} seçili kayıt";
+        }
+        else if (!ListFilter.IsAll(line))
+        {
+            var lineCode = ProductionLineCatalog.Normalize(line);
+            query = query.Where(x => x.LineCode == lineCode);
+            scope = $"{lineCode} hattı";
+        }
+
+        var records = await query.ToListAsync();
+        var targetLock = normalizedMode switch
+        {
+            "lock" => true,
+            "unlock" => false,
+            _ => !(records.Count > 0 && records.All(x => x.IsLocked))
+        };
+
+        if (!targetLock && ValidateUnlockReason(reason) is { } reasonError)
+            return ShiftClosureResult.Fail(reasonError);
+
+        var changed = records.Where(r => r.IsLocked != targetLock).ToList();
+        foreach (var record in changed)
+            record.IsLocked = targetLock;
+
+        if (changed.Count > 0)
+        {
+            var codes = string.Join(", ", changed.Take(20).Select(r => $"{r.ShiftCode} ({r.LineCode})"));
+            _audit.Add(actor, AuditModule, targetLock ? "Toplu Kilitleme" : "Toplu Kilit Açma",
+                $"Kapsam: {scope} | {changed.Count} kayıt: {codes}{(changed.Count > 20 ? ", ..." : "")}" +
+                (targetLock ? string.Empty : $" | Gerekçe: {reason!.Trim()}"));
+            await _db.SaveChangesAsync();
+        }
+
+        return ShiftClosureResult.Ok(targetLock
+            ? $"{changed.Count} vardiya kapanış kaydı kilitlendi."
+            : $"{changed.Count} vardiya kapanış kaydının kilidi açıldı; gerekçe denetim izine yazıldı.", 0);
     }
 
     /// <summary>

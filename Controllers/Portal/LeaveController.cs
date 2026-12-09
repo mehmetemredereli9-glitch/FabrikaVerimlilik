@@ -68,20 +68,15 @@ public sealed class LeaveController : PortalControllerBase
             }
         }
 
-        var cleanCode = (code ?? string.Empty).Trim().ToUpperInvariant();
-        var cleanEmp = (employeeName ?? string.Empty).Trim();
-        var cleanType = string.IsNullOrWhiteSpace(leaveType) ? "Yıllık İzin" : leaveType.Trim();
-        var cleanReason = (reason ?? string.Empty).Trim();
+        var cleanCode = InputRules.Code(code);
+        var cleanEmp = InputRules.Text(employeeName);
+        var cleanType = InputRules.TextOr(leaveType, "Yıllık İzin");
+        var cleanReason = InputRules.Text(reason);
 
-        if (cleanCode.Length < 3 || cleanCode.Length > 24)
+        if (InputRules.First(InputRules.CodeRule(cleanCode, "Sicil numarası", min: 3),
+                InputRules.NameRule(cleanEmp, "Personel adı soyadı")) is { } error)
         {
-            TempData["ErrorMessage"] = "Sicil numarası 3 ile 24 karakter arasında olmalıdır.";
-            return RedirectToAction(nameof(LeaveRequests));
-        }
-
-        if (cleanEmp.Length < 3 || cleanEmp.Length > 100)
-        {
-            TempData["ErrorMessage"] = "Personel adı soyadı en az 3 karakter olmalıdır.";
+            TempData["ErrorMessage"] = error;
             return RedirectToAction(nameof(LeaveRequests));
         }
 

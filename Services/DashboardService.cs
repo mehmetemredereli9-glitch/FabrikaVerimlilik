@@ -79,6 +79,9 @@ public sealed class DashboardService
         _clock = clock ?? TimeProvider.System;
     }
 
+    /// <summary>Gösterge panelinin tüm kartlarını ve grafik verilerini tek seferde hazırlar.</summary>
+    /// <param name="user">Oturumdaki kullanıcı; rolüne göre görünen kartlar değişir.</param>
+    /// <param name="periodDays">Grafik dönemi (gün); geçersizse varsayılan 7 gün.</param>
     /// <param name="now">Fabrika saati; verilmezse saat sağlayıcıdan (TimeProvider) okunur.</param>
     public async Task<DashboardViewModel> BuildAsync(ClaimsPrincipal user, int? periodDays, DateTime? now = null)
     {
@@ -167,7 +170,7 @@ public sealed class DashboardService
             AverageDowntimeEventMinutes = downtimeTasks.Count > 0
                 ? Math.Round(downtimeTasks.Average(t => Math.Max(0, t.ImpactMinutesOrQty)), 1)
                 : 0,
-            Alerts = BuildAlerts(overall, lines, target, openTasks, pendingLeaves, deviations),
+            Alerts = BuildAlerts(overall, lines, target, openTasks, pendingLeaves, deviations, canManageClosures: isAdmin || isEngineer),
             PendingLeaves = pendingLeaves,
             AttendanceDeviations = deviations,
             ActivePersonnel = activePersonnel,
@@ -202,15 +205,17 @@ public sealed class DashboardService
     }
 
     private static List<DashboardAlert> BuildAlerts(OeeTotals overall, IReadOnlyList<LineOee> lines, double target,
-        int openTasks, int? pendingLeaves, int? deviations)
+        int openTasks, int? pendingLeaves, int? deviations, bool canManageClosures)
     {
+        // Uyarının düğmesi yalnızca kullanıcının açabildiği sayfaya gider: saha personeli kapanış ekranını göremez.
         var alerts = new List<DashboardAlert>();
 
         if (overall.ClosedShifts == 0)
         {
             alerts.Add(new("info", "Bu dönemde kapatılmış vardiya yok",
                 "OEE göstergeleri vardiya kapanışlarından hesaplanır. Vardiya sonunda kapanış alındığında burada görünür.",
-                "/Portal/ShiftClosures", "Vardiya Kapanışı"));
+                canManageClosures ? "/Portal/ShiftClosures" : "/Portal/Tasks",
+                canManageClosures ? "Vardiya Kapanışı" : "Görevler"));
         }
         else if (overall.Oee.Oee < target)
         {
@@ -223,7 +228,8 @@ public sealed class DashboardService
         {
             alerts.Add(new("warning", $"{line.LineCode} hedefin altında",
                 $"%{line.Totals.Oee.Oee.ToString("0.0", Tr)} OEE • {line.Totals.DowntimeMinutes} dk duruş • {line.Totals.ScrapUnits} adet fire ({line.Totals.ClosedShifts} vardiya).",
-                "/Portal/ShiftClosures", "Kapanışlar"));
+                canManageClosures ? "/Portal/ShiftClosures" : $"/Portal/DowntimeAnalysis?line={Uri.EscapeDataString(line.LineCode)}",
+                canManageClosures ? "Kapanışlar" : "Duruşlar"));
         }
 
         if (openTasks > 0)

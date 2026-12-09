@@ -9,13 +9,13 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 > **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
-> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring and 360 automated tests (unit + end-to-end).
+> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring and 403 automated tests (unit + end-to-end).
 
 | | |
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Operatör duruşu / fireyi anında bildirir → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 360 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 403 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Makineden otomatik veri (PLC / SCADA), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi ve SHA-256 zincirli denetim izi](docs/demo.gif)
@@ -65,6 +65,10 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 |---|---|
 | ![Rapor](docs/screenshots/report.png) | ![Swagger](docs/screenshots/swagger.png) |
 
+| Koyu tema | Telefon (375 px) |
+|---|---|
+| ![Koyu tema](docs/screenshots/dashboard-dark.png) | <img src="docs/screenshots/mobile.png" alt="Telefonda dashboard" width="260"> |
+
 ## Hızlı başlangıç
 
 ### .NET ile
@@ -83,11 +87,13 @@ demo girişi ve `http://localhost:5277/swagger` API arayüzü açıktır.
 
 ### Docker ile
 ```bash
-# bash
-FV_INITIAL_PASSWORD=EnAz8Karakter1 docker compose up --build
-# PowerShell
-$env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; docker compose up --build
+FV_INITIAL_PASSWORD=EnAz8Karakter1 docker compose up --build        # bash
+$env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; docker compose up --build  # PowerShell
 ```
+
+<details>
+<summary>Docker, gerçek kurulum ve ters vekil ayrıntıları</summary>
+
 `http://localhost:8080` (container çalışırken kendi bilgisayarınızda) — Uygulama bu sefer canlı ortam ayarlarıyla çalışır (hızlı demo girişi ve Swagger kapalı).
 Compose dosyası demo içindir (`Seed__DemoData=true`): demo hesaplar ve 30 günlük örnek veri, **sizin verdiğiniz**
 ilk şifreyle oluşur; aşağıdaki geliştirme şifresi burada geçersizdir. Veritabanı, yedekler ve oturum anahtarları
@@ -99,6 +105,8 @@ Yönetimi'nden, her biri kendi tek seferlik şifresiyle açılır. Şifre verilm
 
 Ters vekil sunucu (Nginx, Traefik...) arkasında `Security__KnownProxies` ile vekilin IP adres(ler)i verilmelidir
 (virgülle ayrılmış, tek tek IP): böylece giriş hız sınırı gerçek istemci IP'sine göre çalışır ve HTTPS doğru algılanır.
+
+</details>
 
 ## Demo kullanıcılar ve roller
 
@@ -118,27 +126,33 @@ ile korunur. Ana ekranların her biri her rol için uçtan uca testlerle doğrul
 
 ```mermaid
 flowchart LR
-    B[Tarayıcı] -->|Cookie oturumu<br/>antiforgery| MVC[MVC Controller'lar<br/>Portal, Raporlar, Kullanıcılar]
-    C[API istemcisi / Swagger] -->|JSON| API[REST API<br/>/api/v1]
+    B[Tarayıcı<br/>açık / koyu tema, mobil] -->|Cookie oturumu<br/>antiforgery, CSP| MVC[MVC Controller'lar<br/>ince: istek → servis → görünüm]
+    C[API istemcisi / Swagger] -->|JSON, ProblemDetails| API[REST API<br/>/api/v1]
     MVC --> S
     API --> S
-    subgraph S[Servis katmanı — iş kuralları burada]
-        SC[ShiftClosureService]
+    subgraph S[Servis katmanı: iş kuralları, birim testli]
+        SC[ShiftClosureService<br/>kapanış, kilit, gerekçe, öneri]
         OEE[OeeCalculator]
-        RPT[ShiftReportService]
-        DSH[DashboardService]
-        WS[EnterpriseWeeklyScheduleService]
-        UM[UserManagementService / UserAuthService]
-        AT[AuditTrail]
+        CAL[ShiftCalendar + FactoryTime<br/>vardiya penceresi, UTC]
+        REC[OperationRecordService<br/>RecordDeletionService]
+        RPT[ShiftReportService / DashboardService]
+        USR[UserAuthService / UserManagementService]
+        AT[AuditTrail + AuditChain<br/>SHA-256 zincir, çapa]
     end
+    CLK[[TimeProvider]] -.-> S
+    MET[[AppMetrics]] -.-> OTEL[(OpenTelemetry<br/>OTLP → Aspire / Grafana)]
     S --> EF[(EF Core 10<br/>SQLite)]
     MIG[Migrations] --> EF
+    H[/health/] --> EF
 ```
-
 - **Kurallar serviste:** Çekirdek iş kuralları (vardiya kapanışı ve kilit, OEE, duruş / fire kayıtları, kullanıcı
-  yönetimi, vardiya çizelgesi, son admin koruması...) servislerdedir ve birim testlidir. Ekran ve API **aynı servisi**
-  çağırır; API ayrı bir arka kapı değildir. Basit tanım ekranları (şube, ana veri kodu, destek talebi) doğrudan EF ile
-  çalışır; liste ekranlarının arama / filtre kuralı tek yerdedir (`ListFilter`).
+  yönetimi, kayıt silme, vardiya çizelgesi, son admin koruması...) servislerdedir ve birim testlidir. Ekran ve API
+  **aynı servisi** çağırır; API ayrı bir arka kapı değildir. Basit tanım ekranları (şube, ana veri kodu, destek talebi)
+  doğrudan EF ile çalışır. Ortak kurallar tek yerde: form giriş kuralları `InputRules`, liste arama / filtre `ListFilter`,
+  "şimdi" `TimeProvider`.
+- **Arayüz:** Bootstrap 5.3 üzerine tek tema dosyası (`wwwroot/css/app.css`), **açık / koyu tema** (tercih tarayıcıda
+  saklanır, ilk açılışta işletim sistemine uyar), telefon ve tablette açılır kapanır menü. Yazı tipi ve simgeler
+  sunucudan gelir (CDN yok; CSP ile uyumlu, sayfada gömülü betik yok).
 - **Tek OEE formülü:** `OeeCalculator` her yerde (kapanış, dashboard, rapor, API) kullanılır. Dönem OEE'si vardiya
   yüzdelerinin ortalaması değil, **toplam adet ve sürelerden** hesaplanır.
 - **Zaman: veritabanı UTC, ekran fabrika saati.** Tüm zaman damgaları UTC saklanır; ekran, CSV, "bugün" ve dönem
@@ -209,7 +223,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**360 test**, iki katman:
+**403 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
@@ -236,6 +250,9 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
   dotnet ef migrations add <Ad>
   ```
   Uygulama açılışta bekleyen geçişleri kendisi uygular.
+- **Geçişler neden birleştirilmiyor (squash)?** Her geçiş, sahadaki bir veritabanının geçmişidir. Eski geçişler silinip
+  tek geçişe indirilirse, eski sürümle kurulmuş bir veritabanı yeni sürüme yükseltilemez. Veri düzelten geçişler
+  (ör. saatleri UTC'ye çevirme) de bu yüzden ayrı ve testlidir (`UtcMigrationTests`, `DatabaseSetupTests`).
 - Yönetici, **Kurumsal Kontrol Merkezi** ekranından tutarlı bir yedek alabilir (`VACUUM INTO`; WAL'daki son
   yazılanlar dahil). Yedeğin **geri yüklenebildiği** de test edilir: yedek dosyası uygulamanın veritabanı olarak
   açılır; şema güncel, veri eksiksiz, bütünlük kontrolü ve denetim zinciri sağlam olmalıdır (`BackupRestoreTests`).
@@ -264,8 +281,9 @@ Data/               DbContext, açılış (migrate + örnek veri), eski veritaba
 Migrations/         EF Core geçişleri (şemanın tek kaynağı)
 Models/             Entity'ler
 Views/              Razor görünümleri
-wwwroot/            CSS, JS (site.js, dashboard.js...), lib/ (Bootstrap, Chart.js — yerel kopya)
-tests/              xUnit: servis testleri + Integration/ (uçtan uca)
+wwwroot/            app.css (tema), js/ (site, theme, dashboard...), img/icons.svg, fonts/ (Inter), lib/ (Bootstrap, Chart.js)
+tests/              xUnit: servis testleri + Integration/ (uçtan uca, güvenlik)
+tools/              CI yardımcıları (kod kapsamı eşiği)
 .github/workflows/  CI
 ```
 

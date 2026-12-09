@@ -27,9 +27,22 @@ public sealed record OeeGroupDto(string Key, OeeTotalsDto Totals);
 public sealed record OeeSummaryDto(DateOnly From, DateOnly To, string? LineCode, string? ShiftName,
     OeeTotalsDto Overall, IReadOnlyList<OeeGroupDto> ByLine, IReadOnlyList<OeeGroupDto> ByShift);
 
+/// <summary>Kilitli vardiya kapanışı: OEE hesabının dayandığı resmi kayıt.</summary>
+/// <param name="Id">Kapanış kaydının kimliği.</param>
+/// <param name="ShiftCode">Vardiya kodu (VRD-yyyyMMdd-n).</param>
+/// <param name="ShiftName">Vardiya adı (ör. "Vardiya 1 (08:00-16:00)").</param>
 /// <param name="ShiftDate">Vardiyanın üretim günü (fabrika takvimi).</param>
 /// <param name="ShiftNo">1: 08-16, 2: 16-24, 3: 00-08 (fabrika saati).</param>
+/// <param name="LineCode">Üretim hattı kodu.</param>
 /// <param name="ClosedAt">Kapanış anı, UTC ("Z" ile).</param>
+/// <param name="ClosedBy">Kapanışı yapan kullanıcının görünen adı.</param>
+/// <param name="PlannedUnits">Vardiya için planlanan adet.</param>
+/// <param name="ProducedUnits">Üretilen toplam adet (fire dahil).</param>
+/// <param name="ScrapUnits">Fire / hurda adedi.</param>
+/// <param name="DowntimeMinutes">Toplam plansız duruş süresi (dakika).</param>
+/// <param name="Oee">Kullanılabilirlik, performans, kalite ve OEE yüzdeleri.</param>
+/// <param name="IsLocked">true: kayıt kilitli, değiştirilemez.</param>
+/// <param name="Notes">Kapanış notu.</param>
 public sealed record ShiftClosureDto(
     int Id, string ShiftCode, string ShiftName, DateOnly ShiftDate, int ShiftNo, string LineCode, DateTime ClosedAt, string ClosedBy,
     int PlannedUnits, int ProducedUnits, int ScrapUnits, int DowntimeMinutes, OeeDto Oee, bool IsLocked, string Notes)

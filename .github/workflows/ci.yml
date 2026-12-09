@@ -26,6 +26,9 @@ jobs:
           dotnet restore FabrikaVerimlilik.csproj
           dotnet restore tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj
 
+      - name: Uygulamayı derle (uyarı = hata)
+        run: dotnet build FabrikaVerimlilik.csproj -c Release --no-restore -warnaserror
+
       - name: Derle
         run: dotnet build tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj -c Release --no-restore
 

@@ -51,21 +51,16 @@ public sealed class PersonnelController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult AddPersonnel(string code, string fullName, string role, string teamName, string branch)
     {
-        var cleanCode = (code ?? string.Empty).Trim().ToUpperInvariant();
-        var cleanName = (fullName ?? string.Empty).Trim();
-        var cleanRole = string.IsNullOrWhiteSpace(role) ? "Operatör" : role.Trim();
-        var cleanTeam = string.IsNullOrWhiteSpace(teamName) ? "A Ekibi" : teamName.Trim();
-        var cleanBranch = string.IsNullOrWhiteSpace(branch) ? "Merkez Fabrika" : branch.Trim();
+        var cleanCode = InputRules.Code(code);
+        var cleanName = InputRules.Text(fullName);
+        var cleanRole = InputRules.TextOr(role, "Operatör");
+        var cleanTeam = InputRules.TextOr(teamName, "A Ekibi");
+        var cleanBranch = InputRules.TextOr(branch, "Merkez Fabrika");
 
-        if (cleanCode.Length < 2 || cleanCode.Length > 24)
+        if (InputRules.First(InputRules.CodeRule(cleanCode, "Personel sicil numarası"),
+                InputRules.NameRule(cleanName, "Personel adı soyadı")) is { } error)
         {
-            TempData["ErrorMessage"] = "Personel sicil/kod bilgisi 2 ile 24 karakter arasında olmalıdır.";
-            return RedirectToAction(nameof(Personnel));
-        }
-
-        if (cleanName.Length < 3 || cleanName.Length > 100)
-        {
-            TempData["ErrorMessage"] = "Personel ad soyad bilgisi en az 3 karakter olmalıdır.";
+            TempData["ErrorMessage"] = error;
             return RedirectToAction(nameof(Personnel));
         }
 

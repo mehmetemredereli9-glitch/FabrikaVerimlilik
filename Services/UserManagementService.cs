@@ -137,6 +137,13 @@ public sealed partial class UserManagementService
         return UserCommandResult.Ok($"{name} hesabı oluşturuldu. Geçici şifreyi kullanıcıya iletin; ilk girişte değiştirmesi istenecek.", temporaryPassword);
     }
 
+    /// <summary>Hesabın adını, rolünü ve bağlı personelini günceller; rol ya da personel bağı değişirse açık oturumları sonlandırılır.</summary>
+    /// <param name="id">Güncellenecek hesabın kimliği.</param>
+    /// <param name="fullName">Yeni görünen ad.</param>
+    /// <param name="role">Yeni rol kodu (Admin, Engineer, Worker).</param>
+    /// <param name="roleLabel">Rolün ekranda görünen adı.</param>
+    /// <param name="employeeId">Bağlanacak personel kaydı; null ise bağ kaldırılır.</param>
+    /// <param name="actor">İşlemi yapan kullanıcı (denetim kaydı için).</param>
     /// <param name="currentUserName">İşlemi yapan kullanıcının kullanıcı adı (kendi hesabını düzenleme kuralı için).</param>
     public async Task<UserCommandResult> UpdateAsync(int id, string? fullName, string? role, string? roleLabel, int? employeeId,
         AuditActor actor, string? currentUserName = null)

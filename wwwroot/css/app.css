@@ -1,0 +1,263 @@
+/* FabrikaVerimlilik arayüz teması: Bootstrap 5.3 üzerine ince bir katman.
+   - Renkler ve ölçüler değişkenlerde (açık / koyu tema aynı bileşenleri kullanır, data-bs-theme ile geçilir).
+   - Yazı tipi Inter, sunucudan (CDN yok; CSP font-src 'self').
+   - Kenar çubuğu masaüstünde sabit, tablet / telefonda Bootstrap offcanvas ile açılır kapanır. */
+
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(../fonts/inter-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 500; font-display: swap; src: url(../fonts/inter-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(../fonts/inter-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 700; font-display: swap; src: url(../fonts/inter-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(../fonts/inter-latin-ext-400-normal.woff2) format("woff2"); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: Inter; font-weight: 500; font-display: swap; src: url(../fonts/inter-latin-ext-500-normal.woff2) format("woff2"); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(../fonts/inter-latin-ext-600-normal.woff2) format("woff2"); unicode-range: U+0100-024F, U+1E00-1EFF; }
+@font-face { font-family: Inter; font-weight: 700; font-display: swap; src: url(../fonts/inter-latin-ext-700-normal.woff2) format("woff2"); unicode-range: U+0100-024F, U+1E00-1EFF; }
+
+/* ---------- Tasarım değişkenleri ---------- */
+:root,
+[data-bs-theme="light"] {
+    --bs-body-font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    --bs-body-font-size: .925rem;
+    --bs-body-bg: #f4f6fb;
+    --bs-body-color: #1f2937;
+    --bs-secondary-color: #64748b;
+    --bs-border-color: #e5e7eb;
+    --bs-border-radius: .55rem;
+    --bs-border-radius-lg: .8rem;
+    --bs-primary: #2563eb;
+    --bs-primary-rgb: 37, 99, 235;
+    --bs-link-color: #2563eb;
+    --bs-link-color-rgb: 37, 99, 235;
+    --bs-link-hover-color: #1d4ed8;
+
+    --fv-surface: #ffffff;
+    --fv-surface-2: #f8fafc;
+    --fv-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 1px 3px rgba(16, 24, 40, .06);
+    --fv-sidebar-bg: #0b1324;
+    --fv-sidebar-fg: #b6c2d6;
+    --fv-sidebar-muted: #5b6b85;
+    --fv-sidebar-hover: rgba(255, 255, 255, .06);
+    --fv-sidebar-active: rgba(37, 99, 235, .22);
+    --fv-accent: #3b82f6;
+    --fv-topbar-bg: rgba(255, 255, 255, .85);
+}
+
+[data-bs-theme="dark"] {
+    --bs-body-bg: #0b1120;
+    --bs-body-color: #e2e8f0;
+    --bs-secondary-color: #94a3b8;
+    --bs-border-color: #1f2a3d;
+    --bs-tertiary-bg: #111a2e;
+    --bs-secondary-bg: #131d33;
+    --bs-link-color: #60a5fa;
+    --bs-link-color-rgb: 96, 165, 250;
+    --bs-link-hover-color: #93c5fd;
+
+    --fv-surface: #0f172a;
+    --fv-surface-2: #111a2e;
+    --fv-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+    --fv-sidebar-bg: #070d1a;
+    --fv-sidebar-hover: rgba(255, 255, 255, .05);
+    --fv-topbar-bg: rgba(15, 23, 42, .85);
+}
+
+body {
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+}
+
+/* ---------- Yerleşim ---------- */
+.fv-shell { display: flex; min-height: 100vh; }
+
+.fv-sidebar {
+    width: 264px;
+    background: var(--fv-sidebar-bg) !important;
+    color: var(--fv-sidebar-fg);
+    display: flex;
+    flex-direction: column;
+}
+
+@media (min-width: 992px) {
+    .fv-sidebar {
+        flex: 0 0 264px;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #1e293b transparent;
+    }
+}
+
+.fv-brand {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: 1.1rem 1.1rem 1rem;
+    color: #fff;
+    text-decoration: none;
+}
+.fv-brand:hover { color: #fff; }
+.fv-brand-badge {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    display: grid; place-items: center;
+    font-weight: 700; letter-spacing: .02em;
+    color: #fff;
+    background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+    box-shadow: 0 6px 16px rgba(37, 99, 235, .35);
+}
+.fv-brand-title { font-weight: 700; font-size: 1rem; line-height: 1.2; }
+.fv-brand-sub { font-size: .72rem; color: var(--fv-sidebar-muted); }
+
+.fv-nav { padding: .25rem .65rem 1.25rem; }
+.fv-nav-group {
+    font-size: .68rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--fv-sidebar-muted);
+    padding: 1rem .6rem .35rem;
+}
+.fv-nav-link {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .5rem .6rem;
+    margin: 1px 0;
+    border-radius: .5rem;
+    color: var(--fv-sidebar-fg);
+    text-decoration: none;
+    font-size: .86rem;
+    line-height: 1.25;
+    transition: background-color .12s ease, color .12s ease;
+}
+.fv-nav-link:hover { background: var(--fv-sidebar-hover); color: #fff; }
+.fv-nav-link.active {
+    background: var(--fv-sidebar-active);
+    color: #fff;
+    box-shadow: inset 3px 0 0 var(--fv-accent);
+}
+.fv-nav-link:focus-visible { outline: 2px solid var(--fv-accent); outline-offset: 1px; }
+
+.fv-ico { width: 1.05rem; height: 1.05rem; flex: 0 0 auto; fill: currentColor; opacity: .9; }
+
+.fv-main { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+
+.fv-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    padding: .65rem 1.5rem;
+    background: var(--fv-topbar-bg);
+    backdrop-filter: saturate(180%) blur(8px);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+.fv-topbar-title { font-weight: 600; font-size: .95rem; margin: 0; min-width: 0; }
+
+.fv-icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 36px; height: 36px;
+    border-radius: .5rem;
+    border: 1px solid var(--bs-border-color);
+    background: var(--fv-surface);
+    color: var(--bs-body-color);
+}
+.fv-icon-btn:hover { border-color: var(--bs-primary); color: var(--bs-primary); }
+
+.fv-user-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    max-width: 280px;
+    padding: .3rem .65rem .3rem .35rem;
+    border-radius: 999px;
+    border: 1px solid var(--bs-border-color);
+    background: var(--fv-surface);
+    color: var(--bs-body-color);
+    font-size: .85rem;
+}
+.fv-avatar {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    display: grid; place-items: center;
+    font-size: .72rem; font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, #6366f1, #2563eb);
+}
+
+.fv-content { padding: 1.5rem; flex: 1 1 auto; }
+
+@media (max-width: 575.98px) {
+    .fv-content { padding: 1rem .75rem; }
+    .fv-topbar { padding: .55rem .75rem; }
+}
+
+/* ---------- Bileşenler ---------- */
+.card {
+    --bs-card-bg: var(--fv-surface);
+    --bs-card-border-color: var(--bs-border-color);
+    --bs-card-cap-bg: transparent;
+    --bs-card-border-radius: var(--bs-border-radius-lg);
+    box-shadow: var(--fv-shadow);
+}
+.card-header { border-bottom-color: var(--bs-border-color); font-weight: 600; }
+.card.shadow-sm { box-shadow: var(--fv-shadow) !important; }
+
+.table {
+    --bs-table-bg: transparent;
+    --bs-table-striped-bg: rgba(100, 116, 139, .05);
+    --bs-table-hover-bg: rgba(37, 99, 235, .05);
+    margin-bottom: 0;
+}
+.table > thead > tr > th,
+.table thead.table-light th {
+    background: var(--fv-surface-2) !important;
+    color: var(--bs-secondary-color);
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    border-bottom-width: 1px;
+    white-space: nowrap;
+}
+.table td { vertical-align: middle; }
+
+.btn { --bs-btn-font-weight: 500; border-radius: .5rem; }
+.btn-primary {
+    --bs-btn-bg: #2563eb; --bs-btn-border-color: #2563eb;
+    --bs-btn-hover-bg: #1d4ed8; --bs-btn-hover-border-color: #1d4ed8;
+    --bs-btn-active-bg: #1e40af; --bs-btn-active-border-color: #1e40af;
+}
+.form-control, .form-select { border-radius: .5rem; }
+.form-control:focus, .form-select:focus { border-color: #93c5fd; box-shadow: 0 0 0 .2rem rgba(37, 99, 235, .15); }
+.badge { font-weight: 600; letter-spacing: .01em; }
+.alert { border-radius: var(--bs-border-radius-lg); border-width: 1px; }
+
+/* Sayfa başlıkları ve KPI kartları (dashboard) */
+.display-6, .h3, h3 { letter-spacing: -.01em; }
+.fv-kpi-value { font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; }
+
+/* ---------- Koyu tema uyarlamaları ----------
+   Görünümlerde kalan "bg-white / bg-light / text-dark" sınıfları koyu temada yüzey rengine döner. */
+[data-bs-theme="dark"] .bg-white,
+[data-bs-theme="dark"] .bg-light,
+[data-bs-theme="dark"] .card-header.bg-white,
+[data-bs-theme="dark"] .card-footer.bg-white { background-color: var(--fv-surface) !important; }
+[data-bs-theme="dark"] .text-dark:not(.badge) { color: var(--bs-body-color) !important; }
+/* Açık zeminli rozetler (hat kodu vb.) koyu temada okunur kalsın; sarı/uyarı rozetlerinin koyu yazısı korunur. */
+[data-bs-theme="dark"] .badge.bg-light { background-color: var(--bs-tertiary-bg) !important; color: var(--bs-body-color) !important; }
+[data-bs-theme="dark"] .table-light { --bs-table-bg: var(--fv-surface-2); --bs-table-color: var(--bs-body-color); }
+[data-bs-theme="dark"] .btn-light { --bs-btn-bg: var(--fv-surface-2); --bs-btn-border-color: var(--bs-border-color); --bs-btn-color: var(--bs-body-color); }
+[data-bs-theme="dark"] .btn-outline-dark { --bs-btn-color: #cbd5e1; --bs-btn-border-color: #475569; --bs-btn-hover-bg: #334155; --bs-btn-hover-border-color: #334155; }
+[data-bs-theme="dark"] .fv-icon-btn:hover { color: #93c5fd; border-color: #3b82f6; }
+
+/* Yazdırma: yalnızca içerik */
+@media print {
+    .fv-sidebar, .fv-topbar, .btn, form { display: none !important; }
+    .fv-content { padding: 0; }
+    .card { box-shadow: none; }
+}
