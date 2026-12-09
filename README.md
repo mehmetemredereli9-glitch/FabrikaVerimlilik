@@ -18,7 +18,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 | **Kanıt** | 403 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Makineden otomatik veri (PLC / SCADA), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
-![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi ve SHA-256 zincirli denetim izi](docs/demo.gif)
+![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi, SHA-256 zincirli denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
 
 <sub>30 saniyelik tur: giriş → OEE dashboard → vardiya seçilince duruş / fire kayıtlardan otomatik gelir → kapanış kilitlenir → kilitli vardiyanın kaydı değiştirilemez → denetim izi. Görüntüler uygulamanın gerçek ekranlarıdır (demo verisi).</sub>
 
