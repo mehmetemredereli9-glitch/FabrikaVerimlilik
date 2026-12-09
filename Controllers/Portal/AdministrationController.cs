@@ -95,7 +95,7 @@ public sealed class AdministrationController : PortalControllerBase
     }
 
     [Authorize(Roles = AppRoles.Admin)]
-    public async Task<IActionResult> AuditLogs(string? moduleName, string? actor, string? search, DateTime? fromDate, DateTime? toDate)
+    public async Task<IActionResult> AuditLogs(string? moduleName, string? actor, string? search, DateTime? fromDate, DateTime? toDate, string? anchor)
     {
         var query = _db.AuditLogs.AsQueryable();
 
@@ -152,6 +152,15 @@ public sealed class AdministrationController : PortalControllerBase
 
         // Hash zinciri: kayıtlar sonradan değiştirildi ya da aradan silindi mi?
         ViewBag.ChainReport = await AuditChain.VerifyAsync(_db, HttpContext.RequestAborted);
+
+        // Çapa: zincirin son halkası dışarıda saklanır; sonradan girilen çapa zincirde yoksa kuyruktan silme
+        // ya da zincirin yeniden yazılması vardır (zincirin kendisi bunu gösteremez).
+        ViewBag.Anchor = await AuditChain.LatestAnchorAsync(_db, HttpContext.RequestAborted);
+        if (!string.IsNullOrWhiteSpace(anchor))
+        {
+            ViewBag.AnchorInput = anchor.Trim();
+            ViewBag.AnchorCheck = await AuditChain.CheckAnchorAsync(_db, anchor, HttpContext.RequestAborted);
+        }
 
         return View(rows);
     }

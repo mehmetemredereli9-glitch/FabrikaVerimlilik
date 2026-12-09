@@ -16,13 +16,24 @@ public sealed record AuditChainReport(int CheckedCount, int UnchainedCount, int?
     public bool IsIntact => FirstBrokenId is null;
 }
 
+/// <summary>Zincirin o anki son halkası: dışarıda (çıktı, e-posta, log) saklanacak "çapa".</summary>
+public sealed record AuditAnchor(int Id, string Hash, DateTime CreatedAt);
+
+/// <summary>Daha önce saklanmış bir çapanın kontrol sonucu.</summary>
+/// <param name="Found">Çapa hâlâ zincirde mi?</param>
+/// <param name="AnchorId">Çapanın kayıt numarası (bulunduysa).</param>
+/// <param name="RecordsAfter">Çapadan sonra eklenen kayıt sayısı.</param>
+public sealed record AuditAnchorCheck(bool Found, int? AnchorId, int RecordsAfter);
+
 /// <summary>
 /// Denetim izi için hash zinciri. Her kaydın özeti = SHA-256(önceki kaydın özeti + bu kaydın alanları).
 /// Veritabanında bir kaydın içeriği değiştirilirse ya da aradan bir kayıt silinirse, o noktadan
 /// sonraki özetler tutmaz ve <see cref="VerifyAsync"/> ilk bozuk kaydı bulur.
 ///
-/// Sınır (bilerek): zincirin EN SONUNDAKİ kayıtların silinmesi tek başına fark edilemez; bunun için
-/// son özetin ayrıca (ör. günlük rapora) yazılması gerekir. Özetler AppDbContext.SaveChanges
+/// Zincirin sonundaki kayıtların silinmesi ya da zincirin baştan yeniden hesaplanması zincirin kendisinden
+/// anlaşılamaz. Bunun için son özet (çapa, <see cref="LatestAnchorAsync"/>) veritabanı DIŞINDA saklanır: uygulama
+/// açılışta loga yazar, denetim ekranı gösterir. Saklanan çapa sonradan <see cref="CheckAnchorAsync"/> ile
+/// sorgulanır; zincirde yoksa kayıtlar silinmiş ya da zincir yeniden yazılmıştır. Özetler AppDbContext.SaveChanges
 /// içinde, yazma sırası korunarak hesaplanır.
 /// </summary>
 public static class AuditChain
@@ -70,6 +81,36 @@ public static class AuditChain
             $"{records.Count} denetim kaydı en eskiden başlayarak hash zincirine bağlandı. Neden: {reason}");
         await db.SaveChangesAsync(ct);
         return records.Count;
+    }
+
+    /// <summary>Zincirin son halkası; zincir henüz başlamadıysa null.</summary>
+    public static async Task<AuditAnchor?> LatestAnchorAsync(AppDbContext db, CancellationToken ct = default) =>
+        await db.AuditLogs.AsNoTracking()
+            .Where(a => a.ChainHash != "")
+            .OrderByDescending(a => a.Id)
+            .Select(a => new AuditAnchor(a.Id, a.ChainHash, a.CreatedAt))
+            .FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// Dışarıda saklanmış bir çapa hâlâ zincirde mi? Özet tam ya da en az 12 karakterlik baş kısmıyla verilebilir
+    /// (çıktıda kısaltılmış hâli). Bulunamıyorsa çapadan sonraki kayıtlar silinmiş ya da zincir yeniden yazılmıştır.
+    /// </summary>
+    public static async Task<AuditAnchorCheck> CheckAnchorAsync(AppDbContext db, string anchorHash, CancellationToken ct = default)
+    {
+        var prefix = (anchorHash ?? string.Empty).Trim().ToUpperInvariant();
+        if (prefix.Length < 12)
+            return new AuditAnchorCheck(false, null, 0);
+
+        var id = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.ChainHash.StartsWith(prefix))
+            .OrderBy(a => a.Id)
+            .Select(a => (int?)a.Id)
+            .FirstOrDefaultAsync(ct);
+        if (id is null)
+            return new AuditAnchorCheck(false, null, 0);
+
+        var after = await db.AuditLogs.CountAsync(a => a.Id > id, ct);
+        return new AuditAnchorCheck(true, id, after);
     }
 
     /// <summary>Tüm denetim izini baştan sona doğrular (Id sırasıyla, bellekte tek geçiş).</summary>

@@ -203,7 +203,7 @@ public sealed class ShiftClosureService
         {
             await _db.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
         {
             // Veritabanındaki benzersiz index: iki kişi aynı anda aynı vardiyayı kapatmaya çalışırsa.
             return ShiftClosureResult.Conflict($"{code} ({line}) vardiyası az önce başka bir kullanıcı tarafından kapatıldı.");
