@@ -317,4 +317,46 @@ public class ShiftLinkingTests : IDisposable
 
         Assert.True((await SetLockAsync(true, null)).Success);
     }
+
+    // ------------------------------------------------------------------
+    // Toplu kilit (SetLocksAsync)
+    // ------------------------------------------------------------------
+
+    private async Task<ShiftClosureResult> BulkAsync(string mode, string? reason, string? line = null)
+    {
+        await using var db = _database.CreateContext();
+        return await new ShiftClosureService(db, new AuditTrail(db)).SetLocksAsync(mode, null, line, reason, Actor);
+    }
+
+    [Fact]
+    public async Task BulkUnlock_NeedsAReason_LikeASingleUnlock()
+    {
+        await CloseAsync(Request());
+
+        var rejected = await BulkAsync("unlock", null, "HAT-02");
+        Assert.False(rejected.Success);
+        Assert.Contains("gerekçe", rejected.Message);
+
+        var done = await BulkAsync("unlock", "Hat ölçüm cihazı arızalıydı, tüm vardiya yeniden girilecek", "HAT-02");
+        Assert.True(done.Success, done.Message);
+
+        await using var db = _database.CreateContext();
+        Assert.False((await db.ShiftClosures.SingleAsync()).IsLocked);
+        var audit = await db.AuditLogs.OrderByDescending(a => a.Id).FirstAsync();
+        Assert.Equal("Toplu Kilit Açma", audit.Action);
+        Assert.Contains("Kapsam: HAT-02 hattı", audit.Detail);
+        Assert.Contains("Gerekçe: Hat ölçüm cihazı arızalıydı", audit.Detail);
+    }
+
+    [Theory]
+    [InlineData("hepsini-sil")]
+    [InlineData("")]
+    public async Task BulkLock_UnknownMode_IsRejected_NotTreatedAsUnlock(string mode)
+    {
+        await CloseAsync(Request());
+
+        Assert.False((await BulkAsync(mode, "Yeterince uzun bir gerekçe metni")).Success);
+        await using var db = _database.CreateContext();
+        Assert.True((await db.ShiftClosures.SingleAsync()).IsLocked);
+    }
 }

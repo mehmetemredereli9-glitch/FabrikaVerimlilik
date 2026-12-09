@@ -49,12 +49,12 @@ public sealed class FacilitiesController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult AddBranch(string code, string name, string city, string manager, int lineCount)
     {
-        var cleanCode = (code ?? string.Empty).Trim().ToUpperInvariant();
-        var cleanName = (name ?? string.Empty).Trim();
+        var cleanCode = InputRules.Code(code);
+        var cleanName = InputRules.Text(name);
 
-        if (cleanCode.Length < 2 || cleanCode.Length > 24 || cleanName.Length < 3)
+        if (InputRules.First(InputRules.CodeRule(cleanCode, "Tesis kodu"), InputRules.NameRule(cleanName, "Tesis adı")) is { } error)
         {
-            TempData["ErrorMessage"] = "Tesis kodu en az 2, tesis adı en az 3 karakter olmalıdır.";
+            TempData["ErrorMessage"] = error;
             return RedirectToAction(nameof(Branches));
         }
 
@@ -133,9 +133,9 @@ public sealed class FacilitiesController : PortalControllerBase
             TempData["ErrorMessage"] = "Hat kodu 2-24 karakter olmalı; yalnızca harf (Türkçe karakter hariç), rakam ve tire içerebilir (örn. HAT-04).";
             return RedirectToAction(nameof(Stations));
         }
-        if (cleanName.Length is < 2 or > 100)
+        if (InputRules.NameRule(cleanName, "Hat adı", min: 2) is { } nameError)
         {
-            TempData["ErrorMessage"] = "Hat adı 2 ile 100 karakter arasında olmalıdır.";
+            TempData["ErrorMessage"] = nameError;
             return RedirectToAction(nameof(Stations));
         }
         if (capacityPerHour is <= 0 or > 100_000)

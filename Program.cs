@@ -168,6 +168,7 @@ builder.Services.AddScoped<AuditTrail>();
 builder.Services.AddScoped<UserAuthService>();
 builder.Services.AddScoped<EnterpriseGovernanceService>();
 builder.Services.AddScoped<ShiftClosureService>();
+builder.Services.AddScoped<RecordDeletionService>();
 builder.Services.AddScoped<OperationRecordService>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 builder.Services.AddScoped<DashboardService>();

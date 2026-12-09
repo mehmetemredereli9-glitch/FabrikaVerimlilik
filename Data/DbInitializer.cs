@@ -23,12 +23,16 @@ public static class DbInitializer
         "selin.dogan", "zeynep.koc", "mehmet.kaya", "ali.yilmaz"
     };
 
+    /// <summary>Veritabanını hazırlar ve (gerekirse) ilk kullanıcıları ve örnek verileri yazar.</summary>
+    /// <param name="db">Hedef veritabanı bağlamı.</param>
+    /// <param name="logger">Kurulum adımlarının yazıldığı günlük; şifre asla yazılmaz.</param>
+    /// <param name="initialPassword">İlk hesapların geçici şifresi; ilk girişte değiştirilmesi zorunludur.</param>
     /// <param name="seedDemoOperations">
     /// Son 30 günün örnek vardiya kapanışlarını ve duruş / fire kayıtlarını üretir (yalnızca boş veritabanında).
     /// Geliştirme ve Docker demosu içindir; gerçek kurulumda kapalı tutulur, aksi halde sahte üretim verisi oluşur.
     /// </param>
     /// <param name="seedDemoData">
-    /// true: 4 demo kullanıcı (her rolden) ve örnek personel / izin / bordro kayıtları. false (gerçek kurulum):
+    /// true: 4 demo kullanıcı (her rolden) ve örnek personel / izin kayıtları. false (gerçek kurulum):
     /// yalnızca tek bir "admin" hesabı açılır, hiçbir örnek kayıt yazılmaz.
     /// Örnek veriler YALNIZCA ilk kurulumda yazılır; sonradan bir tablo boşaltılırsa geri gelmez.
     /// </param>

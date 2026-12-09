@@ -8,9 +8,38 @@
     if (!dataEl) return;
     var data = JSON.parse(dataEl.textContent);
 
+    // Grafik renkleri açık / koyu temaya uyar (theme.js "fv:theme" olayı yayar).
+    var charts = [];
+    var paretoLine = null;
+    function themeColors() {
+        var dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+        return {
+            text: dark ? '#cbd5e1' : '#475569',
+            grid: dark ? 'rgba(148, 163, 184, .16)' : 'rgba(15, 23, 42, .08)',
+            cumulative: dark ? '#e2e8f0' : 'rgb(15, 23, 42)'
+        };
+    }
+    function applyTheme() {
+        if (!window.Chart) return;
+        var c = themeColors();
+        Chart.defaults.color = c.text;
+        Chart.defaults.borderColor = c.grid;
+        Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+        if (paretoLine) paretoLine.borderColor = c.cumulative;
+        charts.forEach(function (chart) {
+            Object.values(chart.options.scales || {}).forEach(function (s) {
+                s.ticks = Object.assign(s.ticks || {}, { color: c.text });
+                s.grid = Object.assign(s.grid || {}, { color: c.grid });
+            });
+            chart.update('none');
+        });
+    }
+    applyTheme();
+    document.addEventListener('fv:theme', applyTheme);
+
     var trendCanvas = document.getElementById('oeeTrendChart');
     if (trendCanvas && window.Chart) {
-        new Chart(trendCanvas, {
+        charts.push(new Chart(trendCanvas, {
             type: 'line',
             data: {
                 labels: data.trendLabels,
@@ -20,17 +49,17 @@
                 ]
             },
             options: { responsive: true, scales: { y: { min: 0, max: 100 } } }
-        });
+        }));
     }
 
     var paretoCanvas = document.getElementById('paretoChart');
     if (paretoCanvas && window.Chart) {
-        new Chart(paretoCanvas, {
+        charts.push(new Chart(paretoCanvas, {
             data: {
                 labels: data.paretoLabels,
                 datasets: [
                     { type: 'bar', label: 'Duruş (dk)', data: data.paretoMinutes, backgroundColor: 'rgba(239, 68, 68, .75)', yAxisID: 'y' },
-                    { type: 'line', label: 'Kümülatif (%)', data: data.paretoCumulative, borderColor: 'rgb(15, 23, 42)', yAxisID: 'y1', tension: .2 }
+                    { type: 'line', label: 'Kümülatif (%)', data: data.paretoCumulative, borderColor: themeColors().cumulative, yAxisID: 'y1', tension: .2 }
                 ]
             },
             options: {
@@ -40,8 +69,10 @@
                     y1: { min: 0, max: 100, position: 'right', grid: { drawOnChartArea: false } }
                 }
             }
-        });
+        }));
+        paretoLine = charts[charts.length - 1].data.datasets[1];
     }
+    applyTheme();
 
     // --- Simülatör: sunucudaki OeeCalculator ile birebir aynı formül ---
     var lines = data.simLines || [];

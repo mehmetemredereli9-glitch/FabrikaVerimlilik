@@ -186,62 +186,11 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult BulkToggleShiftLock(string mode, string? line, string? lockState, int[]? selectedIds, string? reason)
+    public async Task<IActionResult> BulkToggleShiftLock(string mode, string? line, string? lockState, int[]? selectedIds, string? reason)
     {
-        var normalizedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
-        if (normalizedMode is not ("lock" or "unlock" or "toggle"))
-        {
-            // Eskiden bilinmeyen her değer "kilit aç" sayılıyordu.
-            TempData["ErrorMessage"] = "Geçersiz toplu işlem.";
-            return RedirectToAction(nameof(ShiftClosures), new { line, lockState });
-        }
-
-        var query = _db.ShiftClosures.AsQueryable();
-        var scope = "tüm kayıtlar";
-        if (selectedIds is { Length: > 0 })
-        {
-            query = query.Where(x => selectedIds.Contains(x.Id));
-            scope = $"{selectedIds.Length} seçili kayıt";
-        }
-        else if (!string.IsNullOrWhiteSpace(line) && !IsAll(line))
-        {
-            var ln = ProductionLineCatalog.Normalize(line);
-            query = query.Where(x => x.LineCode == ln);
-            scope = $"{ln} hattı";
-        }
-
-        var records = query.ToList();
-        var targetLock = normalizedMode switch
-        {
-            "lock" => true,
-            "unlock" => false,
-            _ => !(records.Count > 0 && records.All(x => x.IsLocked)) // toggle: hepsi kilitliyse aç, değilse kilitle
-        };
-
-        // Toplu kilit açma da gerekçe ister: tek tek açmaktan daha az denetlenebilir olmamalı.
-        if (!targetLock && ShiftClosureService.ValidateUnlockReason(reason) is { } reasonError)
-        {
-            TempData["ErrorMessage"] = reasonError;
-            return RedirectToAction(nameof(ShiftClosures), new { line, lockState });
-        }
-
-        var changed = records.Where(r => r.IsLocked != targetLock).ToList();
-        foreach (var rec in changed)
-            rec.IsLocked = targetLock;
-
-        if (changed.Count > 0)
-        {
-            var codes = string.Join(", ", changed.Take(20).Select(r => $"{r.ShiftCode} ({r.LineCode})"));
-            LogAudit("Vardiya Kapanış", targetLock ? "Toplu Kilitleme" : "Toplu Kilit Açma",
-                $"Kapsam: {scope} | {changed.Count} kayıt: {codes}{(changed.Count > 20 ? ", ..." : "")}" +
-                (targetLock ? string.Empty : $" | Gerekçe: {reason!.Trim()}"));
-            _db.SaveChanges();
-        }
-
-        TempData["SuccessMessage"] = targetLock
-            ? $"{changed.Count} vardiya kapanış kaydı kilitlendi."
-            : $"{changed.Count} vardiya kapanış kaydının kilidi açıldı (denetim kaydı işlendi).";
-
+        // Kapsam, kilit yönü, gerekçe ve denetim kaydı ShiftClosureService.SetLocksAsync'te (testli).
+        var result = await _shiftClosures.SetLocksAsync(mode, selectedIds, line, reason, AuditActor.From(User));
+        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
         return RedirectToAction(nameof(ShiftClosures), new { line, lockState });
     }
 

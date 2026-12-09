@@ -1,4 +1,3 @@
-using System.Text;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
 using FabrikaVerimlilik.Services;
@@ -12,9 +11,12 @@ namespace FabrikaVerimlilik.Controllers;
 [Route("Portal/[action]")]
 public sealed class AdministrationController : PortalControllerBase
 {
-    public AdministrationController(AppDbContext db, AuditTrail audit)
+    private readonly RecordDeletionService _deletion;
+
+    public AdministrationController(AppDbContext db, AuditTrail audit, RecordDeletionService deletion)
         : base(db, audit)
     {
+        _deletion = deletion;
     }
 
     public IActionResult MasterCodes(string? search, string? status)
@@ -36,19 +38,30 @@ public sealed class AdministrationController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult AddMasterCode(string code, string type, string description)
     {
-        if (!string.IsNullOrWhiteSpace(code) && !string.IsNullOrWhiteSpace(description))
+        var cleanCode = InputRules.Code(code);
+        var cleanDescription = InputRules.Text(description);
+        if (InputRules.First(InputRules.CodeRule(cleanCode, "Kod"), InputRules.Length(cleanDescription, "Açıklama", 3, 250)) is { } error)
         {
-            var item = new MasterDataCode
-            {
-                Code = code.Trim().ToUpperInvariant(),
-                Type = string.IsNullOrWhiteSpace(type) ? "Üretim Hattı" : type.Trim(),
-                Description = description.Trim(),
-                IsActive = true
-            };
-            _db.MasterDataCodes.Add(item);
-            LogAudit("Ana Veri", "Kod Eklendi", $"{item.Code} ({item.Type}) - {item.Description}");
-            _db.SaveChanges();
+            TempData["ErrorMessage"] = error; // eskiden geçersiz form sessizce yok sayılıyordu
+            return RedirectToAction(nameof(MasterCodes));
         }
+        if (_db.MasterDataCodes.Any(m => m.Code == cleanCode))
+        {
+            TempData["ErrorMessage"] = $"'{cleanCode}' kodu zaten kayıtlı.";
+            return RedirectToAction(nameof(MasterCodes));
+        }
+
+        var item = new MasterDataCode
+        {
+            Code = cleanCode,
+            Type = InputRules.TextOr(type, "Üretim Hattı"),
+            Description = cleanDescription,
+            IsActive = true
+        };
+        _db.MasterDataCodes.Add(item);
+        LogAudit("Ana Veri", "Kod Eklendi", $"{item.Code} ({item.Type}) - {item.Description}");
+        _db.SaveChanges();
+        TempData["SuccessMessage"] = $"{item.Code} kodu eklendi.";
         return RedirectToAction(nameof(MasterCodes));
     }
 
@@ -74,23 +87,28 @@ public sealed class AdministrationController : PortalControllerBase
     [ValidateAntiForgeryToken]
     public IActionResult AddSupportTicket(string subject, string module, string requester, string priority)
     {
-        if (!string.IsNullOrWhiteSpace(subject))
+        var cleanSubject = InputRules.Text(subject);
+        if (InputRules.Length(cleanSubject, "Talep konusu", 5, 200) is { } error)
         {
-            // Count()+101 silinen kayıtlardan sonra çakışabiliyordu; en büyük Id'den türetiliyor.
-            var nextNum = (_db.SupportTicketRecords.Max(x => (int?)x.Id) ?? 0) + 101;
-            var ticket = new SupportTicketRecord
-            {
-                TicketNo = $"SUP-{nextNum}",
-                Subject = subject.Trim(),
-                Module = string.IsNullOrWhiteSpace(module) ? "Genel" : module.Trim(),
-                Requester = string.IsNullOrWhiteSpace(requester) ? CurrentActor() : requester.Trim(),
-                Priority = string.IsNullOrWhiteSpace(priority) ? "Orta" : priority.Trim(),
-                Status = "Açık"
-            };
-            _db.SupportTicketRecords.Add(ticket);
-            LogAudit("Destek", "Talep Açıldı", $"{ticket.TicketNo} [{ticket.Priority}] {ticket.Module} - {ticket.Subject}");
-            _db.SaveChanges();
+            TempData["ErrorMessage"] = error; // eskiden geçersiz form sessizce yok sayılıyordu
+            return RedirectToAction(nameof(Support));
         }
+
+        // Count()+101 silinen kayıtlardan sonra çakışabiliyordu; en büyük Id'den türetiliyor.
+        var nextNum = (_db.SupportTicketRecords.Max(x => (int?)x.Id) ?? 0) + 101;
+        var ticket = new SupportTicketRecord
+        {
+            TicketNo = $"SUP-{nextNum}",
+            Subject = cleanSubject,
+            Module = InputRules.TextOr(module, "Genel"),
+            Requester = string.IsNullOrWhiteSpace(requester) ? CurrentActor() : requester.Trim(),
+            Priority = InputRules.TextOr(priority, "Orta"),
+            Status = "Açık"
+        };
+        _db.SupportTicketRecords.Add(ticket);
+        LogAudit("Destek", "Talep Açıldı", $"{ticket.TicketNo} [{ticket.Priority}] {ticket.Module} - {ticket.Subject}");
+        _db.SaveChanges();
+        TempData["SuccessMessage"] = $"{ticket.TicketNo} numaralı destek talebi açıldı.";
         return RedirectToAction(nameof(Support));
     }
 
@@ -165,121 +183,15 @@ public sealed class AdministrationController : PortalControllerBase
         return View(rows);
     }
 
+    /// <summary>Kayıt silme: kurallar ve denetim kaydı RecordDeletionService'te.</summary>
     [Authorize(Roles = AppRoles.Admin)]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult DeleteRecord(string? entity, int id, string? returnAction)
+    public async Task<IActionResult> DeleteRecord(string? entity, int id, string? returnAction)
     {
         var targetAction = string.IsNullOrWhiteSpace(returnAction) ? "DowntimeAnalysis" : returnAction.Trim();
-        var cleanEntity = (entity ?? string.Empty).Trim();
-
-        if (id <= 0 || string.IsNullOrWhiteSpace(cleanEntity))
-        {
-            TempData["ErrorMessage"] = "Geçersiz silme isteği.";
-            return RedirectToPortalAction(targetAction);
-        }
-
-        var deleted = false;
-        var label = $"#{id}";
-        var actor = CurrentActor();
-
-        switch (cleanEntity)
-        {
-            case "Attendance":
-                var att = _db.AttendanceRecords.FirstOrDefault(x => x.Id == id);
-                if (att != null)
-                {
-                    label = $"{att.Code} - {att.EmployeeName}";
-                    LogAudit("Giriş-Çıkış", "Kayıt Silindi", $"{label} | Silen: {actor}");
-                    _db.AttendanceRecords.Remove(att);
-                    deleted = true;
-                }
-                break;
-            case "Personnel":
-                var emp = _db.EmployeeRecords.FirstOrDefault(x => x.Id == id);
-                if (emp != null)
-                {
-                    label = $"{emp.Code} - {emp.FullName}";
-                    LogAudit("Personel", "Kayıt Silindi", $"{label} | Silen: {actor}");
-                    // Bağlı hesabın oturumundaki sicil eskir: oturum düşürülür (bağ veritabanında SetNull ile kalkar).
-                    foreach (var account in _db.SystemUsers.Where(u => u.EmployeeId == emp.Id))
-                        account.SecurityStamp = SystemUser.NewSecurityStamp();
-                    _db.EmployeeRecords.Remove(emp);
-                    deleted = true;
-                }
-                break;
-            case "Team":
-                var tm = _db.ShiftTeams.FirstOrDefault(x => x.Id == id);
-                if (tm != null)
-                {
-                    label = $"{tm.Code} - {tm.Name}";
-                    LogAudit("Ekipler", "Ekip Silindi", $"{label} | Silen: {actor}");
-                    _db.ShiftTeams.Remove(tm);
-                    deleted = true;
-                }
-                break;
-            case "Task":
-                var tsk = _db.OperationTaskRecords.FirstOrDefault(x => x.Id == id);
-                var lockedOwner = tsk?.ShiftClosureId is { } ownerId
-                    ? _db.ShiftClosures.Where(c => c.Id == ownerId && c.IsLocked).Select(c => c.ShiftCode).FirstOrDefault()
-                    : null;
-                if (lockedOwner != null)
-                {
-                    // Kilitli bir kapanışta sayılmış kayıp silinirse kapanıştaki toplam ile kayıtlar ayrışır.
-                    TempData["ErrorMessage"] = $"{tsk!.Code} kilitli {lockedOwner} vardiya kapanışında sayıldı; silmek için önce kapanışın kilidini açın.";
-                    return RedirectToPortalAction(targetAction);
-                }
-                if (tsk != null)
-                {
-                    label = $"{tsk.Code} - {tsk.Title}";
-                    LogAudit("Vardiya Görevleri", "Kayıt Silindi", $"{label} | Silen: {actor}");
-                    _db.OperationTaskRecords.Remove(tsk);
-                    deleted = true;
-                }
-                break;
-            case "Leave":
-                var lv = _db.LeaveRequestRecords.FirstOrDefault(x => x.Id == id);
-                if (lv != null)
-                {
-                    label = $"{lv.Code} - {lv.EmployeeName} ({lv.LeaveType})";
-                    LogAudit("İzin Yönetimi", "İzin Talebi Silindi", $"{label} | Silen: {actor}");
-                    _db.LeaveRequestRecords.Remove(lv);
-                    deleted = true;
-                }
-                break;
-            case "ShiftClosure":
-                var closure = _db.ShiftClosures.FirstOrDefault(x => x.Id == id);
-                if (closure != null)
-                {
-                    // Kapanışlar OEE ve maliyet raporlarına giren kayıtlardır: kilitliyken silinemez,
-                    // önce bilinçli olarak kilidi açılmalıdır (açma işlemi de denetim izine yazılır).
-                    if (closure.IsLocked)
-                    {
-                        TempData["ErrorMessage"] = $"{closure.ShiftCode} ({closure.LineCode}) kilitli. Silmek için önce kilidini açın.";
-                        return RedirectToPortalAction(targetAction);
-                    }
-                    label = $"{closure.ShiftCode} ({closure.LineCode})";
-                    LogAudit("Vardiya Kapanış", "Vardiya Kapanışı Silindi",
-                        $"{label} | Üretim: {closure.ProducedUnits}/{closure.PlannedUnits} | OEE: %{closure.OeeScore} | Silen: {actor}");
-                    _db.ShiftClosures.Remove(closure);
-                    deleted = true;
-                }
-                break;
-            default:
-                TempData["ErrorMessage"] = $"Desteklenmeyen kayıt türü '{cleanEntity}'.";
-                return RedirectToPortalAction(targetAction);
-        }
-
-        if (deleted)
-        {
-            _db.SaveChanges();
-            TempData["SuccessMessage"] = $"{label} kaydı silindi.";
-        }
-        else
-        {
-            TempData["ErrorMessage"] = $"Kayıt bulunamadı ({cleanEntity} #{id}).";
-        }
-
+        var result = await _deletion.DeleteAsync(entity, id, AuditActor.From(User));
+        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
         return RedirectToPortalAction(targetAction);
     }
 }

@@ -135,13 +135,16 @@ public sealed class OperationRecordService
         if (record is null)
             return new OperationResult(false, "Düzenlenecek kayıt bulunamadı.");
 
-        var before = $"{record.Category} | {record.Status} | {record.ImpactMinutesOrQty}";
+        // Denetim izi eski ve yeni değerin ikisini de taşır: hat, tür, durum, değer, açıklama.
+        static string Snapshot(OperationTaskRecord r) =>
+            $"Hat: {r.LineCode}, Tür: {r.Category}, Durum: {r.Status}, Değer: {r.ImpactMinutesOrQty}, Açıklama: {r.Title}";
+        var before = Snapshot(record);
         var error = await ApplyAsync(record, input, Categories, actor, isNew: false);
         if (error is not null)
             return new OperationResult(false, error);
 
         _audit.Add(actor, AuditModule(record.Category), "Kayıt Güncellendi",
-            $"{record.Code} ({record.LineCode}) | {before} → {record.Category} | {record.Status} | {record.ImpactMinutesOrQty}");
+            $"{record.Code} | Önceki: {before} → Yeni: {Snapshot(record)}");
         await _db.SaveChangesAsync();
         return new OperationResult(true, $"{record.Code} kaydı güncellendi.", record.Id);
     }

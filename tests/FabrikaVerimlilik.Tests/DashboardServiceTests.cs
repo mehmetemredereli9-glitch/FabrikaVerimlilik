@@ -189,6 +189,32 @@ public class DashboardServiceTests : IDisposable
         Assert.Equal(50, pareto[1].Minutes);  // aynı neden birleştirildi
         Assert.Equal(100.0, pareto[^1].CumulativePercent);
     }
+
+    [Theory]
+    [InlineData(AppRoles.Admin, "/Portal/ShiftClosures")]
+    [InlineData(AppRoles.Engineer, "/Portal/ShiftClosures")]
+    [InlineData(AppRoles.Worker, "/Portal/DowntimeAnalysis?line=HAT-01")]
+    public async Task AlertButtons_OnlyLinkToPagesTheRoleCanOpen(string role, string expectedUrl)
+    {
+        // HAT-01 hedefin çok altında: hat uyarısı çıkar.
+        await SeedAsync(Closure("HAT-01", Now.AddHours(-1), planned: 480, produced: 200, scrap: 20, downtime: 120));
+
+        var model = await BuildAsync(role);
+
+        var lineAlert = Assert.Single(model.Alerts, a => a.Title.StartsWith("HAT-01"));
+        Assert.Equal(expectedUrl, lineAlert.ActionUrl);
+        if (role == AppRoles.Worker)
+            Assert.DoesNotContain(model.Alerts, a => a.ActionUrl.StartsWith("/Portal/ShiftClosures"));
+    }
+
+    [Fact]
+    public async Task NoClosuresAlert_SendsWorkersToTasks_NotToTheClosureScreen()
+    {
+        var model = await BuildAsync(AppRoles.Worker);
+
+        var alert = Assert.Single(model.Alerts, a => a.Title.StartsWith("Bu dönemde kapatılmış vardiya yok"));
+        Assert.Equal("/Portal/Tasks", alert.ActionUrl);
+    }
 }
 
 public class OeeCalculatorTests

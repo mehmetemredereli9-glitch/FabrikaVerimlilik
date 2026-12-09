@@ -37,11 +37,28 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
     /// <summary>Verilirse uygulamanın saati bu olur (FakeTimeProvider ile gece yarısı gibi anları sabitlemek için).</summary>
     public TimeProvider? Clock { get; init; }
 
+    /// <summary>Ek yapılandırma (ör. düşük giriş sınırı, OpenTelemetry uç noktası); uygulama açılmadan önce uygulanır.</summary>
+    public IReadOnlyDictionary<string, string?>? Settings { get; init; }
+
+    /// <summary>Verilirse uygulamanın tüm log satırları buraya toplanır (ör. "şifre loga yazılıyor mu?" testi).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string>? CapturedLogs { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        foreach (var (key, value) in Settings ?? new Dictionary<string, string?>())
+            builder.UseSetting(key, value);
+
         // Uygulama logları test çıktısını kalabalıklaştırmasın; hata olursa test mesajı zaten anlatır.
-        builder.ConfigureLogging(logging => logging.ClearProviders());
+        builder.ConfigureLogging(logging =>
+        {
+            logging.ClearProviders();
+            if (CapturedLogs is not null)
+            {
+                logging.SetMinimumLevel(LogLevel.Trace);
+                logging.AddProvider(new CapturingLoggerProvider(CapturedLogs));
+            }
+        });
 
         builder.ConfigureTestServices(services =>
         {
@@ -131,3 +148,19 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
         }
     }
 }
+
+/// <summary>Log satırlarını (biçimlenmiş mesaj + istisna) bir kuyruğa yazar.</summary>
+internal sealed class CapturingLoggerProvider(System.Collections.Concurrent.ConcurrentQueue<string> sink) : ILoggerProvider
+{
+    public ILogger CreateLogger(string categoryName) => new Logger(categoryName, sink);
+    public void Dispose() { }
+
+    private sealed class Logger(string category, System.Collections.Concurrent.ConcurrentQueue<string> sink) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            sink.Enqueue($"{logLevel} {category}: {formatter(state, exception)} {exception}");
+    }
+}
+
