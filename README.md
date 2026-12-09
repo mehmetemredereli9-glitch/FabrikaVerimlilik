@@ -11,6 +11,10 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
 > tamper-evident audit trail, a REST API with OpenAPI, and 339 automated tests (unit + end-to-end).
 
+![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi ve SHA-256 zincirli denetim izi](docs/demo.gif)
+
+<sub>30 saniyelik tur: giriş → OEE dashboard → vardiya seçilince duruş / fire kayıtlardan otomatik gelir → kapanış kilitlenir → kilitli vardiyanın kaydı değiştirilemez → denetim izi. Görüntüler uygulamanın gerçek ekranlarıdır (demo verisi).</sub>
+
 ---
 
 ## İçindekiler

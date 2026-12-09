@@ -49,7 +49,7 @@
                 <input type="date" id="fvShiftDate" name="shiftDate" class="form-control form-control-sm" required
                        value="@window.Date.ToString("yyyy-MM-dd")" max="@FactoryTime.Today.ToString("yyyy-MM-dd")" />
             </div>
-            <div class="col-md-2">
+            <div class="col-md-3">
                 <label class="form-label small mb-1" for="fvShiftNo">Vardiya</label>
                 <select id="fvShiftNo" name="shiftNo" class="form-select form-select-sm" required>
                     @foreach (var no in ShiftCalendar.ShiftNumbers)
@@ -58,7 +58,7 @@
                     }
                 </select>
             </div>
-            <div class="col-md-1">
+            <div class="col-md-2">
                 <label class="form-label small mb-1" for="fvShiftLine">Hat</label>
                 <select id="fvShiftLine" name="lineCode" class="form-select form-select-sm" required>
                     @foreach (var ln in activeLines) { <option value="@ln">@ln</option> }
@@ -76,15 +76,15 @@
                 <label class="form-label small mb-1" for="fvScrap">Fire</label>
                 <input type="number" id="fvScrap" name="scrapUnits" class="form-control form-control-sm" value="@(suggestion?.ScrapUnits ?? 0)" min="0" />
             </div>
-            <div class="col-md-1">
+            <div class="col-md-2">
                 <label class="form-label small mb-1" for="fvDowntime">Duruş(dk)</label>
                 <input type="number" id="fvDowntime" name="downtimeMinutes" class="form-control form-control-sm" value="@(suggestion?.DowntimeMinutes ?? 0)" min="0" />
             </div>
-            <div class="col-md-2">
+            <div class="col-md-10">
                 <label class="form-label small mb-1">Teslim / Kapanış Notu</label>
                 <input type="text" name="notes" class="form-control form-control-sm" placeholder="Hat durumu ve devir notu..." />
             </div>
-            <div class="col-md-1 d-grid">
+            <div class="col-md-2 d-grid">
                 <button type="submit" class="btn btn-primary btn-sm">Kilitle</button>
             </div>
         </form>
