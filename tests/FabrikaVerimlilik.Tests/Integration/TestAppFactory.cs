@@ -4,6 +4,7 @@ using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -45,6 +46,12 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(o => o.UseSqlite($"Data Source={_dbPath}"));
+
+            // Antiforgery ve oturum çerezlerini şifreleyen anahtarlar test süresince yalnızca bellekte tutulur.
+            // Varsayılan davranış anahtarı kullanıcının ev dizinine (~/.aspnet/DataProtection-Keys) yazmaktır;
+            // o dizin yazılamayan bir ortamda (salt okunur klon, kısıtlı CI / sandbox) form içeren her sayfa
+            // 500 dönüyordu. Testler artık makinenin ayarlarına bağlı değil.
+            services.AddDataProtection().UseEphemeralDataProtectionProvider();
 
             // İstekte X-Test-Role başlığı varsa o rolle oturum açılmış sayılır; yoksa gerçek
             // cookie doğrulaması çalışır (giriş akışı testleri bunu kullanır).
