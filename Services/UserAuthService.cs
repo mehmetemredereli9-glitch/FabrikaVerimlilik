@@ -74,11 +74,15 @@ public sealed class UserAuthService
 
     private readonly AppDbContext _db;
     private readonly ILogger<UserAuthService> _logger;
+    private readonly TimeProvider _clock;
+    private readonly AppMetrics? _metrics;
 
-    public UserAuthService(AppDbContext db, ILogger<UserAuthService> logger)
+    public UserAuthService(AppDbContext db, ILogger<UserAuthService> logger, TimeProvider? clock = null, AppMetrics? metrics = null)
     {
         _db = db;
         _logger = logger;
+        _clock = clock ?? TimeProvider.System;
+        _metrics = metrics;
     }
 
     /// <summary>Yeni şifre hash'i üretir (seed verisi ve şifre değiştirme için).</summary>
@@ -89,6 +93,18 @@ public sealed class UserAuthService
     // ----------------------------------------------------------------------------------
 
     public async Task<LoginResult> ValidateCredentialsAsync(string? userName, string? password)
+    {
+        var result = await ValidateCredentialsCoreAsync(userName, password);
+        _metrics?.Login(result.Status switch
+        {
+            LoginStatus.Success => "success",
+            LoginStatus.LockedOut => "locked_out",
+            _ => "invalid"
+        });
+        return result;
+    }
+
+    private async Task<LoginResult> ValidateCredentialsCoreAsync(string? userName, string? password)
     {
         if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrEmpty(password))
             return new LoginResult(LoginStatus.InvalidCredentials);
@@ -103,7 +119,7 @@ public sealed class UserAuthService
 
         // Hesap kilitliyse şifre DOĞRU olsa bile kontrol etmiyoruz;
         // aksi halde saldırgan kilit süresince denemeye devam edebilirdi.
-        if (user.LockoutEndUtc is { } lockoutEnd && lockoutEnd > DateTimeOffset.UtcNow)
+        if (user.LockoutEndUtc is { } lockoutEnd && lockoutEnd > _clock.GetUtcNow())
         {
             SpendEqualTime(password);
             return new LoginResult(LoginStatus.LockedOut, LockoutEnd: lockoutEnd);
@@ -128,7 +144,7 @@ public sealed class UserAuthService
         {
             _logger.LogWarning("{User} hesabı {Count} hatalı denemeden sonra kilitlendi.", user.UserName, user.FailedLoginCount);
             user.FailedLoginCount = 0;
-            user.LockoutEndUtc = DateTimeOffset.UtcNow.Add(LockoutDuration);
+            user.LockoutEndUtc = _clock.GetUtcNow().Add(LockoutDuration);
             await _db.SaveChangesAsync();
             return new LoginResult(LoginStatus.LockedOut, LockoutEnd: user.LockoutEndUtc);
         }
@@ -175,7 +191,7 @@ public sealed class UserAuthService
         user.PasswordHash = HashPassword(user.UserName, newPassword!);
         user.SecurityStamp = SystemUser.NewSecurityStamp(); // diğer cihazlardaki açık oturumlar düşer
         user.MustChangePassword = false;
-        user.PasswordChangedAtUtc = DateTimeOffset.UtcNow;
+        user.PasswordChangedAtUtc = _clock.GetUtcNow();
         user.FailedLoginCount = 0;
         user.LockoutEndUtc = null;
         await _db.SaveChangesAsync();

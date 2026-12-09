@@ -82,7 +82,7 @@ public sealed class OperationsController : PortalControllerBase
             $"Kayıt sayısı: {list.Count}{(from is null && to is null ? string.Empty : $" | {from:dd.MM.yyyy} - {to:dd.MM.yyyy}")}");
         await _db.SaveChangesAsync();
 
-        return File(CsvText.ToExcelBytes(OperationRecordService.ToCsv(list)), CsvText.ContentType, $"Durus_Fire_Analiz_{FactoryTime.Now:yyyyMMdd_HHmm}.csv");
+        return File(CsvText.ToExcelBytes(OperationRecordService.ToCsv(list)), CsvText.ContentType, $"Durus_Fire_Analiz_{this.Clock().FactoryNow():yyyyMMdd_HHmm}.csv");
     }
 
     // ----------------------------------------------------------------------------------

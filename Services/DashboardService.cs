@@ -71,17 +71,19 @@ public sealed class DashboardService
 
     private static readonly CultureInfo Tr = new("tr-TR");
     private readonly AppDbContext _db;
+    private readonly TimeProvider _clock;
 
-    public DashboardService(AppDbContext db)
+    public DashboardService(AppDbContext db, TimeProvider? clock = null)
     {
         _db = db;
+        _clock = clock ?? TimeProvider.System;
     }
 
-    /// <param name="now">Fabrika saati (test için); verilmezse <see cref="FactoryTime.Now"/>.</param>
+    /// <param name="now">Fabrika saati; verilmezse saat sağlayıcıdan (TimeProvider) okunur.</param>
     public async Task<DashboardViewModel> BuildAsync(ClaimsPrincipal user, int? periodDays, DateTime? now = null)
     {
         var days = periodDays is { } d && AllowedPeriods.Contains(d) ? d : DefaultPeriodDays;
-        var today = (now ?? FactoryTime.Now).Date;
+        var today = (now ?? _clock.FactoryNow()).Date;
         var periodStart = today.AddDays(-(days - 1)); // 1 gün = sadece bugün
         var periodFirstDay = DateOnly.FromDateTime(periodStart);
         var periodStartUtc = FactoryTime.DayStartUtc(periodFirstDay);

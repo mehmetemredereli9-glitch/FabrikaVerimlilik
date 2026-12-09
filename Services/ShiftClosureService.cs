@@ -64,14 +64,26 @@ public sealed class ShiftClosureService
 
     private readonly AppDbContext _db;
     private readonly AuditTrail _audit;
+    private readonly TimeProvider _clock;
+    private readonly AppMetrics? _metrics;
 
-    public ShiftClosureService(AppDbContext db, AuditTrail audit)
+    public ShiftClosureService(AppDbContext db, AuditTrail audit, TimeProvider? clock = null, AppMetrics? metrics = null)
     {
         _db = db;
         _audit = audit;
+        _clock = clock ?? TimeProvider.System;
+        _metrics = metrics;
     }
 
     public async Task<ShiftClosureResult> CloseShiftAsync(CloseShiftRequest request, AuditActor actor)
+    {
+        var result = await CloseShiftCoreAsync(request, actor);
+        _metrics?.ShiftClosure(ProductionLineCatalog.Normalize(request.LineCode),
+            result.Success ? (result.IsRevision ? "revised" : "closed") : result.IsConflict ? "conflict" : "rejected");
+        return result;
+    }
+
+    private async Task<ShiftClosureResult> CloseShiftCoreAsync(CloseShiftRequest request, AuditActor actor)
     {
         var validLines = await ProductionLineCatalog.ActiveCodesAsync(_db);
         var line = string.IsNullOrWhiteSpace(request.LineCode)
@@ -109,14 +121,14 @@ public sealed class ShiftClosureService
         else
         {
             // Serbest kodlu eski API çağrıları: en son biten (ya da 1 saat içinde bitecek) vardiyaya yazılır.
-            window = ShiftCalendar.ToClose(FactoryTime.UtcNow);
+            window = ShiftCalendar.ToClose(_clock.UtcNowDateTime());
             explicitWindow = false;
             code = string.IsNullOrWhiteSpace(request.ShiftCode) ? window.Code : request.ShiftCode.Trim().ToUpperInvariant();
         }
 
         if (code.Length is < 3 or > 30)
             return ShiftClosureResult.Fail("Vardiya kodu 3 ile 30 karakter arasında olmalıdır.");
-        if (window.StartUtc > FactoryTime.UtcNow)
+        if (window.StartUtc > _clock.UtcNowDateTime())
             return ShiftClosureResult.Fail($"{window.Date:dd.MM.yyyy} {window.Name} henüz başlamadı; başlamamış vardiya kapatılamaz.");
 
         var downtime = request.DowntimeMinutes;
@@ -142,6 +154,9 @@ public sealed class ShiftClosureService
 
         var isRevision = existing is not null;
         var record = existing ?? new ShiftClosureRecord { ShiftCode = code, LineCode = line };
+        var before = isRevision
+            ? $" | Önceki: OEE %{record.OeeScore}, Üretim {record.ProducedUnits}, Duruş {record.DowntimeMinutes}dk, Fire {record.ScrapUnits}"
+            : string.Empty;
 
         // Revizyonda vardiyanın günü ve kapanış anı korunur: düzeltilen vardiya raporlarda kendi gününde kalır.
         // Revizyonun zamanı ve yapanı denetim izinde.
@@ -149,7 +164,7 @@ public sealed class ShiftClosureService
         {
             record.ShiftDate = window.Date;
             record.ShiftNo = window.ShiftNo;
-            record.ClosedAt = FactoryTime.UtcNow;
+            record.ClosedAt = _clock.UtcNowDateTime();
         }
         else if (record.ShiftNo == 0)
         {
@@ -197,7 +212,7 @@ public sealed class ShiftClosureService
 
         _audit.Add(actor, AuditModule,
             isRevision ? "Vardiya Revize Edilip Yeniden Kilitlendi" : "Vardiya Kilitlendi",
-            $"{code} - {line} | OEE: %{oee} | Duruş: {downtime}dk | Fire: {scrap}{sourceNote}");
+            $"{code} - {line} | OEE: %{oee} | Üretim: {produced} | Duruş: {downtime}dk | Fire: {scrap}{before}{sourceNote}");
 
         try
         {
@@ -205,14 +220,53 @@ public sealed class ShiftClosureService
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
         {
+            _db.ChangeTracker.Clear(); // başarısız kaydın izi bu context'te kalmasın
             // Veritabanındaki benzersiz index: iki kişi aynı anda aynı vardiyayı kapatmaya çalışırsa.
             return ShiftClosureResult.Conflict($"{code} ({line}) vardiyası az önce başka bir kullanıcı tarafından kapatıldı.");
         }
 
+        _metrics?.ClosureOee(line, oee);
         var linkNote = linked.Count > 0 ? $" {linked.Count} duruş / fire kaydı bu kapanışa bağlandı." : string.Empty;
         return ShiftClosureResult.Ok((isRevision
             ? $"{code} ({line}) vardiyası revize edildi (OEE %{oee}) ve yeniden kilitlendi."
             : $"{code} ({line}) vardiyası OEE %{oee} ile kapatıldı ve kilitlendi.") + linkNote, record.Id, isRevision);
+    }
+
+    /// <summary>Kilit açma gerekçesinin en kısa uzunluğu: "düzeltme" gibi tek kelimelik gerekçeler kabul edilmez.</summary>
+    public const int MinUnlockReasonLength = 10;
+
+    /// <summary>Kilit açma gerekçesi geçerliyse null, değilse kullanıcıya gösterilecek mesaj.</summary>
+    public static string? ValidateUnlockReason(string? reason) =>
+        (reason?.Trim().Length ?? 0) < MinUnlockReasonLength
+            ? $"Kilidi açmak için en az {MinUnlockReasonLength} karakterlik bir gerekçe yazın (ör. \"Fire adedi yanlış girilmiş, kalite raporu ile düzeltilecek\")."
+            : null;
+
+    /// <summary>
+    /// Tek bir kapanışı kilitler ya da kilidini açar. Kilit açmak gerekçe ister: kim, ne zaman, neden açtı denetim
+    /// izinde kalır. Kilit açılınca kapanış raporlardan düşer; aynı vardiya yeniden kapatılınca revizyon olarak
+    /// kilitlenir ve önceki / yeni değerler denetim izine yazılır.
+    /// </summary>
+    public async Task<ShiftClosureResult> SetLockAsync(int id, bool locked, string? reason, AuditActor actor)
+    {
+        var item = await _db.ShiftClosures.FirstOrDefaultAsync(c => c.Id == id);
+        if (item is null)
+            return ShiftClosureResult.Fail($"#{id} numaralı vardiya kapanış kaydı bulunamadı.");
+        if (item.IsLocked == locked)
+            return ShiftClosureResult.Fail($"{item.ShiftCode} ({item.LineCode}) zaten {(locked ? "kilitli" : "açık")}.");
+
+        if (!locked && ValidateUnlockReason(reason) is { } error)
+            return ShiftClosureResult.Fail(error);
+
+        item.IsLocked = locked;
+        _audit.Add(actor, AuditModule, locked ? "Vardiya Kilitlendi" : "Vardiya Kilidi Açıldı",
+            locked
+                ? $"{item.ShiftCode} ({item.LineCode})"
+                : $"{item.ShiftCode} ({item.LineCode}) | Gerekçe: {reason!.Trim()} | Kayıtlı değerler: OEE %{item.OeeScore} | Duruş: {item.DowntimeMinutes}dk | Fire: {item.ScrapUnits}");
+        await _db.SaveChangesAsync();
+
+        return ShiftClosureResult.Ok(locked
+            ? $"{item.ShiftCode} ({item.LineCode}) vardiyası yeniden kilitlendi."
+            : $"{item.ShiftCode} ({item.LineCode}) vardiya kilidi açıldı; gerekçe denetim izine yazıldı. Düzeltmeden sonra vardiyayı yeniden kapatın.", item.Id);
     }
 
     /// <summary>

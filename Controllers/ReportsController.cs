@@ -22,14 +22,14 @@ public class ReportsController : Controller
 
     public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, string? line, string? shift)
     {
-        var filter = ShiftReportFilter.Create(from, to, line, shift, FactoryTime.Today);
+        var filter = ShiftReportFilter.Create(from, to, line, shift, this.Clock().FactoryToday());
         ViewBag.OeeTarget = await OeeTarget.LoadAsync(_db);
         return View(await _reports.BuildAsync(filter));
     }
 
     public async Task<IActionResult> ExportCsv(DateOnly? from, DateOnly? to, string? line, string? shift)
     {
-        var filter = ShiftReportFilter.Create(from, to, line, shift, FactoryTime.Today);
+        var filter = ShiftReportFilter.Create(from, to, line, shift, this.Clock().FactoryToday());
         var report = await _reports.BuildAsync(filter);
 
         // Üretim verisinin dışarı alınması denetim izine yazılır.

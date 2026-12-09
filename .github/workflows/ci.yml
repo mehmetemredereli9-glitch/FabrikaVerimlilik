@@ -37,6 +37,10 @@ jobs:
           --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
           --collect:"XPlat Code Coverage"
 
+      # Eşik: iş kuralları %80, veri katmanı %90, uygulama geneli %70 satır kapsamının altına düşerse derleme kırılır.
+      - name: Kod kapsamı eşiği
+        run: python3 tools/coverage_gate.py "TestResults/**/coverage.cobertura.xml"
+
       # Kod kapsamı: uygulama kodu (migration'lar ve Razor'un ürettiği sınıflar hariç). Özet, Actions sayfasındaki
       # çalıştırma özetine yazılır; ayrıntılı HTML rapor "coverage-report" artifact'ında.
       - name: Kod kapsamı raporu
@@ -66,16 +70,58 @@ jobs:
       - name: Güvenlik açığı taraması (NuGet)
         run: |
           dotnet list FabrikaVerimlilik.csproj package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          dotnet list tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj package --vulnerable --include-transitive 2>&1 | tee -a vulnerable.txt
+          {
+            echo "### NuGet güvenlik açığı taraması"
+            echo '```'
+            cat vulnerable.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           if grep -qi "has the following vulnerable packages" vulnerable.txt; then
             echo "::error::Güvenlik açığı olan paket bulundu."
             exit 1
           fi
+          # Tarama ağ hatası yüzünden sessizce "temiz" sayılmasın: kaynağa ulaşılamadıysa derleme kırılır.
+          if grep -qiE "unable to load|failed to retrieve|NU1900" vulnerable.txt; then
+            echo "::error::Güvenlik verisi alınamadı; tarama doğrulanamadı."
+            exit 1
+          fi
 
   docker:
-    name: Docker imajı derlenebiliyor mu
+    name: Docker imajı - temiz kurulum ve güvenlik taraması
     runs-on: ubuntu-latest
     needs: build-and-test
     steps:
       - uses: actions/checkout@v4
       - name: İmajı derle
         run: docker build -t fabrikaverimlilik-mes:ci .
+
+      # Temiz kurulum kanıtı: boş bir volume ile canlı ortam (Production) ayarlarında başlat; migration'lar
+      # uygulanmalı, /health "Healthy" dönmeli, giriş sayfası açılmalı, yönetim sayfası girişe yönlendirmeli.
+      - name: Temiz kurulumla çalıştır ve sağlık kontrolü
+        run: |
+          docker run -d --name fv -p 8080:8080 \
+            -e ASPNETCORE_ENVIRONMENT=Production -e Security__AllowHttp=true \
+            -e Seed__InitialPassword=CiKurulum2026x fabrikaverimlilik-mes:ci
+          for i in $(seq 1 30); do
+            if [ "$(curl -s http://localhost:8080/health)" = "Healthy" ]; then echo "Sağlıklı ($i sn)"; break; fi
+            sleep 1
+          done
+          test "$(curl -s http://localhost:8080/health)" = "Healthy"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/Account/Login)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/Portal/AuditLogs)" = "302"
+          echo "### Temiz kurulum: /health Healthy, giriş sayfası 200, korumalı sayfa 302 (girişe yönlendirme)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Uygulama logları
+        if: always()
+        run: docker logs fv 2>&1 | tail -n 60
+
+      # İmajdaki işletim sistemi paketleri ve .NET bağımlılıkları: düzeltmesi yayımlanmış KRİTİK açık varsa derleme kırılır.
+      - name: İmaj güvenlik taraması (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: fabrikaverimlilik-mes:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table

@@ -106,11 +106,13 @@ public sealed class EnterpriseWeeklyScheduleService
 
     private readonly AppDbContext _db;
     private readonly AuditTrail _audit;
+    private readonly TimeProvider _clock;
 
-    public EnterpriseWeeklyScheduleService(AppDbContext db, AuditTrail audit)
+    public EnterpriseWeeklyScheduleService(AppDbContext db, AuditTrail audit, TimeProvider? clock = null)
     {
         _db = db;
         _audit = audit;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public static IReadOnlyCollection<string> ShiftCodes => ShiftTypes.Keys;
@@ -271,7 +273,7 @@ public sealed class EnterpriseWeeklyScheduleService
         if (employee is null)
             return new(false, $"'{code}' sicilli aktif personel bulunamadı.");
 
-        var today = FactoryTime.Today;
+        var today = _clock.FactoryToday();
         if (workDate < today.AddDays(-31) || workDate > today.AddDays(366))
             return new(false, "Vardiya değişikliği geçmiş 31 gün ile önümüzdeki 1 yıl arasındaki bir tarih için yapılabilir.");
 
@@ -303,7 +305,7 @@ public sealed class EnterpriseWeeklyScheduleService
         record.IsOffOrLeave = isOff;
         record.Note = cleanNote;
         record.UpdatedBy = actor.DisplayName;
-        record.UpdatedAt = FactoryTime.UtcNow;
+        record.UpdatedAt = _clock.UtcNowDateTime();
 
         _audit.Add(actor, AuditModule, "Günlük Vardiya / İzin Güncellendi",
             $"{workDate:dd.MM.yyyy} | {employee.Code} - {employee.FullName} → {normalizedShift} ({window}), FM: +{overtime.ToString("0.0", Tr)}s | Not: {cleanNote}");

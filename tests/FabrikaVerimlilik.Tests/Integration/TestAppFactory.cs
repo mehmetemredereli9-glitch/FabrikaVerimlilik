@@ -34,6 +34,9 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
 
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"fv-test-{Guid.NewGuid():N}.db");
 
+    /// <summary>Verilirse uygulamanın saati bu olur (FakeTimeProvider ile gece yarısı gibi anları sabitlemek için).</summary>
+    public TimeProvider? Clock { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -52,6 +55,12 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
             // o dizin yazılamayan bir ortamda (salt okunur klon, kısıtlı CI / sandbox) form içeren her sayfa
             // 500 dönüyordu. Testler artık makinenin ayarlarına bağlı değil.
             services.AddDataProtection().UseEphemeralDataProtectionProvider();
+
+            if (Clock is not null)
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton(Clock);
+            }
 
             // İstekte X-Test-Role başlığı varsa o rolle oturum açılmış sayılır; yoksa gerçek
             // cookie doğrulaması çalışır (giriş akışı testleri bunu kullanır).

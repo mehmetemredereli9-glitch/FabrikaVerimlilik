@@ -9,7 +9,14 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 > **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
-> tamper-evident audit trail, a REST API with OpenAPI, and 346 automated tests (unit + end-to-end).
+> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring and 360 automated tests (unit + end-to-end).
+
+| | |
+|---|---|
+| **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
+| **Ana senaryo** | Operatör duruşu / fireyi anında bildirir → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
+| **Kanıt** | 360 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kapsam dışı (bilerek)** | Makineden otomatik veri (PLC / SCADA), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi ve SHA-256 zincirli denetim izi](docs/demo.gif)
 
@@ -38,7 +45,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 | Alan | Ne yapıyor? |
 |---|---|
-| **Vardiya kapanışı & OEE kilidi** | Mühendis gün + vardiyayı seçer (1: 08-16, 2: 16-24, 3: 00-08); form, o hat ve vardiya saatlerinde açılmış **duruş / fire kayıtlarını bulup toplamları önerir**. Kapanışta bu kayıtlar kapanışa **bağlanır**: bir kayıp iki vardiyada sayılamaz, kilitli kapanışa bağlı kayıt değiştirilemez / silinemez, mühendis öneriden farklı değer girerse fark denetim izine yazılır. OEE hesaplanır ve kayıt **kilitlenir**; kilidi açılırsa revizyon olarak yeniden kilitlenir (vardiyanın günü korunur, bağlar yenilenir). Aynı hat + vardiya iki kez kapatılamaz. |
+| **Vardiya kapanışı & OEE kilidi** | Mühendis gün + vardiyayı seçer (1: 08-16, 2: 16-24, 3: 00-08); form, o hat ve vardiya saatlerinde açılmış **duruş / fire kayıtlarını bulup toplamları önerir**. Kapanışta bu kayıtlar kapanışa **bağlanır**: bir kayıp iki vardiyada sayılamaz, kilitli kapanışa bağlı kayıt değiştirilemez / silinemez, mühendis öneriden farklı değer girerse fark denetim izine yazılır. OEE hesaplanır ve kayıt **kilitlenir**. Kilidi açmak **gerekçe** ister (kim / ne zaman / neden denetim izinde); yeniden kapatma revizyon olarak kilitlenir ve **önceki → yeni** değerler denetim izine yazılır (vardiyanın günü korunur, bağlar yenilenir). Aynı hat + vardiya iki kez kapatılamaz; iki mühendis aynı anda kapatırsa veritabanı yarışı çözer, kaybeden anlaşılır bir çakışma mesajı alır (testli). |
 | **Dashboard** | Seçilen döneme (bugün / 7 / 30 gün) göre OEE ve bileşenleri, günlük trend, hat bazında OEE, duruş nedenleri **Pareto** grafiği, hedef altı uyarıları ve "duruşu azaltırsak OEE ne olur?" **simülatörü**. |
 | **Üretim & OEE raporu** | Tarih / hat / vardiya filtreli rapor, hat ve vardiya kırılımı, Excel uyumlu CSV dışa aktarma. |
 | **Üretim hatları (tek kaynak)** | Hatlar tek bir tablodan yönetilir; pasife alınan hatta yeni kapanış ve duruş/fire kaydı açılamaz. |
@@ -202,15 +209,20 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**346 test**, iki katman:
+**360 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
-  vardiya geçiş anları), duruş kayıtlarının kapanışa bağlanması, UTC veri geçişi, denetim izi hash zinciri ve çapası (kurcalama, kuyruktan silme ve zinciri yeniden yazma tespiti), veritabanı hatalarının ayrımı, şifre politikası, hesap kilitleme, kullanıcı yönetimi kuralları, vardiya çizelgesi, CSV güvenliği,
+  vardiya geçiş anları; saate bağlı kurallar `FakeTimeProvider` ile sabit saatte), eşzamanlı kapanış yarışı, kilit açma
+  gerekçesi ve revizyon izi, izleme ölçümleri, duruş kayıtlarının kapanışa bağlanması, UTC veri geçişi, denetim izi hash zinciri ve çapası (kurcalama, kuyruktan silme ve zinciri yeniden yazma tespiti), veritabanı hatalarının ayrımı, şifre politikası, hesap kilitleme, kullanıcı yönetimi kuralları, vardiya çizelgesi, CSV güvenliği,
   veritabanı kurulumu ve eski şemadan yükseltme.
 - **Uçtan uca testler** (`WebApplicationFactory`): uygulamanın tamamı bellekte başlatılır ve gerçek HTTP istekleri
   gönderilir — ana ekranlar × her rol için yetki matrisi, gerçek giriş akışı (antiforgery + cookie + zorunlu şifre
   değişikliği), API durum kodları, form iş kuralları, güvenlik başlıkları ve sayfalarda gömülü betik kalmadığı.
+
+**Kod kapsamı** (satır, migration'lar ve üretilen kod hariç): iş kuralları (`Services`) **%84**, veri katmanı **%97**,
+uygulama geneli **%72**. CI bu değerler eşiğin (80 / 90 / 70) altına düşerse kırılır (`tools/coverage_gate.py`).
+Kapsam bir hedef değil, alarm: asıl güvence, yukarıdaki riskli senaryoların her birinin ayrı testi olmasıdır.
 
 Testler gerçek veritabanına dokunmaz. GitHub Actions `main`'e her push'ta ve her PR'da derler, testleri çalıştırır,
 **kod kapsamı raporu** üretir (özet çalıştırma sayfasında, HTML rapor `coverage-report` artifact'ında), paketleri
@@ -229,7 +241,16 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
   açılır; şema güncel, veri eksiksiz, bütünlük kontrolü ve denetim zinciri sağlam olmalıdır (`BackupRestoreTests`).
   Geri yüklemek için uygulama durdurulur ve yedek dosyası `FabrikaVerimlilik.db` adıyla yerine konur.
 - **Sağlık kontrolü:** `GET /health` oturum gerektirmeden `Healthy` / `Unhealthy` döner (veritabanı okunabiliyor mu).
-  Ters vekil, Docker ya da izleme aracı için; hata ayrıntısı dışarı verilmez, loga yazılır.
+  Ters vekil, Docker ya da izleme aracı için; hata ayrıntısı dışarı verilmez, loga yazılır. CI her push'ta imajı boş bir
+  volume ile canlı ortam ayarlarında başlatıp bu uç noktayı kontrol eder (temiz kurulum kanıtı).
+- **İzleme (OpenTelemetry):** uygulama kendi ölçümlerini üretir: kapanış sayısı (kapatıldı / revize / çakışma /
+  reddedildi), kapanış OEE dağılımı, giriş denemeleri, kilitli kayda engellenen müdahaleler. `OTEL_EXPORTER_OTLP_ENDPOINT`
+  verilirse bu ölçümler, ASP.NET Core / EF Core metrikleri, istek izleri ve loglar OTLP ile dışarı aktarılır.
+  Tek komutla yerel pano: `docker compose --profile izleme up --build` → http://localhost:18888 (ayrıntı
+  `docker-compose.yml` başında). Pano kurmadan: `dotnet-counters monitor -n FabrikaVerimlilik --counters FabrikaVerimlilik`.
+- **Hata kaydı:** beklenmeyen hatalar loglanır; kullanıcı iç ayrıntı görmez, hata sayfasında **istek kimliği** görür
+  (loglarda ve izlerde aynı kimlikle bulunur). Veritabanı hataları ayrıştırılır: yalnızca gerçek çakışma (aynı vardiya
+  iki kez) kullanıcıya "çakışma" olarak gösterilir, diğerleri gizlenmez.
 - Oturum anahtarı klasörü (`Storage:DataProtectionKeys`) yazılamıyorsa uygulama açılışta **net bir hata mesajıyla**
   durur; aksi halde form içeren her sayfa sebebi belirsiz 500 hatası verirdi.
 - Veritabanı dosyası depoya **girmez** (`.gitignore`); her kurulum kendi veritabanını oluşturur.

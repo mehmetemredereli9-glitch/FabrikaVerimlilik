@@ -14,6 +14,25 @@
         var form = e.target;
         if (!(form instanceof HTMLFormElement)) return;
 
+        // <form data-reason-prompt="Neden?"> : gönderimden önce gerekçe sorar ve "reason" alanına yazar
+        // (ör. vardiya kilidini açmak). Gerekçenin geçerliliğini sunucu denetler.
+        var reasonPrompt = form.getAttribute('data-reason-prompt');
+        if (reasonPrompt) {
+            var reason = window.prompt(reasonPrompt, '');
+            if (reason === null) {
+                e.preventDefault();
+                return;
+            }
+            var field = form.querySelector('input[name="reason"]');
+            if (!field) {
+                field = document.createElement('input');
+                field.type = 'hidden';
+                field.name = 'reason';
+                form.appendChild(field);
+            }
+            field.value = reason.trim();
+        }
+
         var message = form.getAttribute('data-confirm');
         if (message && !window.confirm(message)) {
             e.preventDefault();

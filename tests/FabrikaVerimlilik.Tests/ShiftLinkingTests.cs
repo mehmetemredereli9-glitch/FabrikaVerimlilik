@@ -249,4 +249,72 @@ public class ShiftLinkingTests : IDisposable
         Assert.Null(links["DUR-1"]);            // bağ boşaldı, yeni kapanışta yeniden önerilir
         Assert.Equal(2, (await SuggestAsync()).Records.Count);
     }
+
+    // ------------------------------------------------------------------
+    // Kilit açma gerekçesi ve revizyon izi
+    // ------------------------------------------------------------------
+
+    private async Task<ShiftClosureResult> SetLockAsync(bool locked, string? reason)
+    {
+        await using var db = _database.CreateContext();
+        var id = (await db.ShiftClosures.SingleAsync()).Id;
+        return await new ShiftClosureService(db, new AuditTrail(db)).SetLockAsync(id, locked, reason, Actor);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("düzeltme")] // tek kelime: neden belli değil
+    public async Task Unlock_WithoutAProperReason_IsRejected_AndStaysLocked(string? reason)
+    {
+        await CloseAsync(Request());
+
+        var result = await SetLockAsync(false, reason);
+
+        Assert.False(result.Success);
+        Assert.Contains("gerekçe", result.Message);
+        await using var db = _database.CreateContext();
+        Assert.True((await db.ShiftClosures.SingleAsync()).IsLocked);
+    }
+
+    [Fact]
+    public async Task Unlock_WithReason_IsAudited_WithWhoAndWhy()
+    {
+        await CloseAsync(Request());
+
+        var result = await SetLockAsync(false, "Fire adedi yanlış girilmiş, kalite raporuyla düzeltilecek");
+
+        Assert.True(result.Success, result.Message);
+        await using var db = _database.CreateContext();
+        var audit = await db.AuditLogs.OrderByDescending(a => a.Id).FirstAsync();
+        Assert.Equal("Vardiya Kilidi Açıldı", audit.Action);
+        Assert.Equal(Actor.DisplayName, audit.UserName);
+        Assert.Contains("Gerekçe: Fire adedi yanlış girilmiş", audit.Detail);
+    }
+
+    [Fact]
+    public async Task Revision_AuditKeepsPreviousAndNewValues()
+    {
+        await CloseAsync(Request(downtime: 30, scrap: 5));
+        await SetLockAsync(false, "Fire adedi yanlış girilmiş, kalite raporuyla düzeltilecek");
+
+        var result = await CloseAsync(Request(downtime: 30, scrap: 9));
+
+        Assert.True(result.IsRevision);
+        await using var db = _database.CreateContext();
+        var audit = await db.AuditLogs.OrderByDescending(a => a.Id).FirstAsync();
+        Assert.Equal("Vardiya Revize Edilip Yeniden Kilitlendi", audit.Action);
+        Assert.Contains("Fire: 9", audit.Detail);
+        Assert.Contains("Önceki: OEE", audit.Detail);
+        Assert.Contains("Fire 5", audit.Detail);
+    }
+
+    [Fact]
+    public async Task Relocking_NeedsNoReason()
+    {
+        await CloseAsync(Request());
+        await SetLockAsync(false, "Fire adedi yanlış girilmiş, kalite raporuyla düzeltilecek");
+
+        Assert.True((await SetLockAsync(true, null)).Success);
+    }
 }
