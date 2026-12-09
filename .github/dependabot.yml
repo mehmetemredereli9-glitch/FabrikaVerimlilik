@@ -1,4 +1,5 @@
 # Bağımlılık güncellemeleri: haftalık PR açılır; CI (testler + güvenlik taraması) geçmeden birleştirilmez.
+# .NET ana sürüm yükseltmeleri (10 → 11) otomatik önerilmez: hedef çerçeve değişikliği bilinçli bir karardır.
 version: 2
 updates:
   - package-ecosystem: nuget
@@ -8,14 +9,25 @@ updates:
     groups:
       microsoft:
         patterns: ["Microsoft.*", "System.*"]
+    ignore:
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: nuget
     directory: "/tests/FabrikaVerimlilik.Tests"
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
