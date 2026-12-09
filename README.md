@@ -65,10 +65,10 @@ cd FabrikaVerimlilik
 dotnet run
 ```
 
-Tarayıcıda **http://localhost:5277** açılır. Veritabanı ilk açılışta geçişlerle (migrations) sıfırdan kurulur ve
+Uygulama çalışırken kendi tarayıcınızda `http://localhost:5277` adresini açın. Veritabanı ilk açılışta geçişlerle (migrations) sıfırdan kurulur ve
 örnek verilerle (son 30 günün 3 hat × 3 vardiya kapanışı, duruş / fire kayıtları) doldurulur; ayrıca bir kurulum
 adımı yoktur. Geliştirme ortamında giriş ekranında tek tıkla
-demo girişi ve **http://localhost:5277/swagger** API arayüzü açıktır.
+demo girişi ve `http://localhost:5277/swagger` API arayüzü açıktır.
 
 ### Docker ile
 ```bash
@@ -77,7 +77,7 @@ FV_INITIAL_PASSWORD=EnAz8Karakter1 docker compose up --build
 # PowerShell
 $env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; docker compose up --build
 ```
-**http://localhost:8080** — Uygulama bu sefer canlı ortam ayarlarıyla çalışır (hızlı demo girişi ve Swagger kapalı).
+`http://localhost:8080` (container çalışırken kendi bilgisayarınızda) — Uygulama bu sefer canlı ortam ayarlarıyla çalışır (hızlı demo girişi ve Swagger kapalı).
 Compose dosyası demo içindir (`Seed__DemoData=true`): demo hesaplar ve 30 günlük örnek veri, **sizin verdiğiniz**
 ilk şifreyle oluşur; aşağıdaki geliştirme şifresi burada geçersizdir. Veritabanı, yedekler ve oturum anahtarları
 `fv-data` volume'unda kalıcıdır.
