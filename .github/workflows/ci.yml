@@ -118,7 +118,7 @@ jobs:
 
       # İmajdaki işletim sistemi paketleri ve .NET bağımlılıkları: düzeltmesi yayımlanmış KRİTİK açık varsa derleme kırılır.
       - name: İmaj güvenlik taraması (Trivy)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: fabrikaverimlilik-mes:ci
           severity: CRITICAL
