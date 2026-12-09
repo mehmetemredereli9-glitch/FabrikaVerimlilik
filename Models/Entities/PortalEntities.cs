@@ -99,8 +99,16 @@ public class OperationTaskRecord
     public string Owner { get; set; } = string.Empty;
     public string Status { get; set; } = "Açık";
 
-    /// <summary>Kaydın oluşturulma zamanı: dashboard ve raporlar dönemi buna göre filtreler.</summary>
-    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    /// <summary>Kaydın oluşturulma anı (UTC): dashboard ve raporlar dönemi, vardiya kapanışı vardiyayı buna göre bulur.</summary>
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Duruş / fire kaydının sayıldığı vardiya kapanışı. Kapanışta, aynı hat ve vardiya saatlerindeki bağsız kayıtlar
+    /// buraya bağlanır; böylece bir kayıp iki vardiyada sayılamaz ve kilitli vardiyanın kaydı sessizce değiştirilemez.
+    /// </summary>
+    public int? ShiftClosureId { get; set; }
+
+    public ShiftClosureRecord? ShiftClosure { get; set; }
 }
 
 public class MasterDataCode

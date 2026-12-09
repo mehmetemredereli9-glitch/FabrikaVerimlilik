@@ -127,6 +127,18 @@ public class DatabaseSetupTests
         var losses = await db.OperationTaskRecords.AsNoTracking().Where(t => t.Code.StartsWith("DUR-") || t.Code.StartsWith("FIR-")).ToListAsync();
         Assert.True(losses.Count > 30);
         Assert.True(losses.Select(t => t.CreatedAt.Date).Distinct().Count() > 20); // kayıtlar döneme yayılmış
+
+        // Kapanış kodları vardiya takviminden; duruş / fire kayıtları kendi hattının, kendi vardiyasının kapanışına bağlı.
+        Assert.All(closures, c => Assert.Equal(ShiftCalendar.Of(c.ShiftDate, c.ShiftNo).Code, c.ShiftCode));
+        var byId = closures.ToDictionary(c => c.Id);
+        var linked = losses.Where(t => t.ShiftClosureId != null).ToList();
+        Assert.True(linked.Count > losses.Count / 2);
+        Assert.All(linked, t =>
+        {
+            var owner = byId[t.ShiftClosureId!.Value];
+            Assert.Equal(owner.LineCode, t.LineCode);
+            Assert.True(ShiftCalendar.Of(owner.ShiftDate, owner.ShiftNo).Contains(t.CreatedAt));
+        });
     }
 
     [Fact]
@@ -219,10 +231,19 @@ public class DatabaseSetupTests
         Assert.Empty(await check.Database.GetPendingMigrationsAsync());
         Assert.Contains(await check.Database.GetAppliedMigrationsAsync(), m => m.EndsWith("_ConsolidateSchema"));
 
-        // Eski tarih düzeltildi: 01.12.2026 → 1 Aralık (12 Ocak değil).
+        // Eski tarih düzeltildi: 01.12.2026 → 1 Aralık (12 Ocak değil); yerel saat (UTC+3) UTC'ye çevrildi.
         var oldEntry = await check.AuditLogs.SingleAsync(a => a.Action == "Eski Kayıt");
-        Assert.Equal(new DateTime(2026, 12, 1, 22, 49, 9), oldEntry.CreatedAt);
-        Assert.Equal(2, await check.AuditLogs.CountAsync()); // veri kaybı yok
+        Assert.Equal(new DateTime(2026, 12, 1, 19, 49, 9), oldEntry.CreatedAt);
+        Assert.Equal(DateTimeKind.Utc, oldEntry.CreatedAt.Kind);
+        var newEntry = await check.AuditLogs.SingleAsync(a => a.Action == "Yeni Kayıt");
+        Assert.Equal(new DateTime(2026, 12, 8, 9, 35, 30).AddTicks(6763300), newEntry.CreatedAt); // salise kaybolmadı
+
+        // Veri kaybı yok; eski kayıtlar hash zincirine bağlandı ve bu bir denetim kaydıyla duyuruldu.
+        Assert.Equal(3, await check.AuditLogs.CountAsync());
+        Assert.Contains(await check.AuditLogs.ToListAsync(), a => a.Action == "Denetim Zinciri Oluşturuldu");
+        var chain = await AuditChain.VerifyAsync(check);
+        Assert.True(chain.IsIntact);
+        Assert.Equal(0, chain.UnchainedCount);
 
         // Eski kullanıcı korunmuş; seed onu ezmedi, demo kullanıcılar da eklenmedi.
         var users = await check.SystemUsers.AsNoTracking().ToListAsync();

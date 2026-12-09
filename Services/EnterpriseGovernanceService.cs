@@ -68,11 +68,11 @@ public sealed class EnterpriseGovernanceService
     public async Task<EnterpriseControlViewModel> BuildControlViewModelAsync(string currentActor)
     {
         var settings = await LoadSettingsAsync();
-        var since = DateTime.Now.AddDays(-CostPeriodDays);
+        var since = FactoryTime.Today.AddDays(-CostPeriodDays);
 
         var closures = await _db.ShiftClosures
             .AsNoTracking()
-            .Where(c => c.IsLocked && c.ClosedAt >= since)
+            .Where(c => c.IsLocked && c.ShiftDate >= since)
             .ToListAsync();
 
         // --- Hat bazlı maliyet: gerçek vardiya kapanışlarındaki duruş ve fire toplamlarından ---
@@ -120,7 +120,7 @@ public sealed class EnterpriseGovernanceService
             .Where(a => a.Status != StatusClosed)
             .ToListAsync();
 
-        var overdueCount = openActions.Count(a => a.DueDate.Date < DateTime.Today);
+        var overdueCount = openActions.Count(a => a.DueDate.Date < FactoryTime.Now.Date);
         if (overdueCount > 0)
             alerts.Add($"{overdueCount} aksiyonun termin tarihi geçti.");
 
@@ -190,7 +190,7 @@ public sealed class EnterpriseGovernanceService
             return EnterpriseResult.Fail("Aksiyon başlığı 5-200 karakter arasında olmalı.");
         if (assignee.Length is 0 or > 100)
             return EnterpriseResult.Fail("Sorumlu kişi boş olamaz ve en fazla 100 karakter olabilir.");
-        if (dueDate.Date < DateTime.Today)
+        if (dueDate.Date < FactoryTime.Now.Date)
             return EnterpriseResult.Fail("Termin tarihi geçmiş bir tarih olamaz.");
         if (estimatedCostTry is < 0m or > 10_000_000m)
             return EnterpriseResult.Fail("Tahmini maliyet 0 ile 10.000.000 TL arasında olmalı.");
@@ -210,7 +210,7 @@ public sealed class EnterpriseGovernanceService
             DueDate = dueDate.Date,
             Status = StatusOpen,
             EstimatedCostTry = Math.Round(estimatedCostTry, 2),
-            CreatedAt = DateTime.Now,
+            CreatedAt = FactoryTime.UtcNow,
             CreatedBy = actor.DisplayName
         };
 
@@ -231,10 +231,10 @@ public sealed class EnterpriseGovernanceService
             return EnterpriseResult.Fail($"{item.Code} zaten kapalı.");
 
         item.Status = StatusClosed;
-        item.ClosedAt = DateTime.Now;
+        item.ClosedAt = FactoryTime.UtcNow;
         item.ClosedBy = actor.DisplayName;
 
-        var late = item.ClosedAt.Value.Date > item.DueDate.Date ? " (termin sonrası kapatıldı)" : string.Empty;
+        var late = FactoryTime.ToLocal(item.ClosedAt.Value).Date > item.DueDate.Date ? " (termin sonrası kapatıldı)" : string.Empty;
         AddAudit(actor, "Aksiyon Kapatıldı", $"{item.Code} - {item.Title}{late}");
         await _db.SaveChangesAsync();
 
@@ -278,7 +278,7 @@ public sealed class EnterpriseGovernanceService
             IsAcknowledged = false,
             OpenIssuesSummary = issues,
             StockAndSafetyNotes = safety,
-            CreatedAt = DateTime.Now
+            CreatedAt = FactoryTime.UtcNow
         };
 
         _db.ShiftHandovers.Add(record);
@@ -302,7 +302,7 @@ public sealed class EnterpriseGovernanceService
 
         record.IsAcknowledged = true;
         record.AcknowledgedBy = actor.DisplayName;
-        record.AcknowledgedAt = DateTime.Now;
+        record.AcknowledgedAt = FactoryTime.UtcNow;
 
         AddAudit(actor, "Devir Teslim Onaylandı",
             $"#{record.Id} {record.LineCode}: {record.OutgoingShiftCode} → {record.IncomingShiftCode} | Devreden: {record.HandoverBy}");
@@ -355,7 +355,7 @@ public sealed class EnterpriseGovernanceService
         rule.ThresholdValue = value;
         rule.HourlyDowntimeCostTry = s.HourlyDowntimeCostTry;
         rule.UnitScrapCostTry = s.UnitScrapCostTry;
-        rule.UpdatedAt = DateTime.Now;
+        rule.UpdatedAt = FactoryTime.UtcNow;
     }
 
     private async Task<EnterpriseSettings> LoadSettingsAsync()
@@ -395,7 +395,7 @@ public sealed class EnterpriseGovernanceService
                 : Path.Combine(_env.ContentRootPath, "Backups");
             Directory.CreateDirectory(backupDir);
 
-            var fileName = $"FabrikaVerimlilik_{DateTime.Now:yyyyMMdd_HHmmss}.db";
+            var fileName = $"FabrikaVerimlilik_{FactoryTime.Now:yyyyMMdd_HHmmss}.db";
             var targetPath = Path.Combine(backupDir, fileName);
 
             // Dosya yolu SQL parametresi olarak gönderilir ({0} => @p0), metne gömülmez.
@@ -452,7 +452,7 @@ public sealed class EnterpriseGovernanceService
     /// <summary>İlk kurulumda yazılacak eşik kuralları (DbInitializer kullanır).</summary>
     public static IEnumerable<ThresholdRuleRecord> DefaultThresholdRules()
     {
-        var now = DateTime.Now;
+        var now = FactoryTime.UtcNow;
         ThresholdRuleRecord Rule(string metric, decimal value) => new()
         {
             MetricName = metric,

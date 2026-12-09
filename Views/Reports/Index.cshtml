@@ -129,7 +129,7 @@ else
                     {
                         var oee = ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits);
                         <tr>
-                            <td>@c.ClosedAt.ToString("dd.MM.yyyy HH:mm", tr)</td>
+                            <td>@c.ClosedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm", tr)</td>
                             <td><div class="fw-semibold">@c.ShiftCode</div><div class="small text-muted">@c.ShiftName</div></td>
                             <td>@c.LineCode</td>
                             <td class="text-end">@c.PlannedUnits</td>

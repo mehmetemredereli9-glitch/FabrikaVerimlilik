@@ -37,7 +37,7 @@ public sealed class AuditTrail
     {
         _db.AuditLogs.Add(new AuditLogRecord
         {
-            CreatedAt = DateTime.Now,
+            CreatedAt = FactoryTime.UtcNow,
             UserName = string.IsNullOrWhiteSpace(userName) ? "-" : userName,
             Role = string.IsNullOrWhiteSpace(role) ? "-" : role,
             Module = module,

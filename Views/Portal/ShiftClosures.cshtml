@@ -7,6 +7,9 @@
     var lines = ViewBag.Lines as List<string> ?? new List<string>();
     var activeLines = ViewData["ActiveLines"] as List<string> ?? new List<string>();
     var oeeTarget = ViewBag.OeeTarget is double target ? target : FabrikaVerimlilik.Services.OeeTarget.Default;
+    var linkedCounts = ViewBag.LinkedCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var window = ViewBag.DefaultWindow as ShiftWindow ?? ShiftCalendar.ToClose(FactoryTime.UtcNow);
+    var suggestion = ViewBag.DefaultSuggestion as ShiftLossSuggestion;
 }
 
 <style>
@@ -38,19 +41,26 @@
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Vardiya Sonu Kapanış Al &amp; OEE Kaydını Kilitle</div>
     <div class="card-body">
-        <form method="post" action="/Portal/CloseShift" class="row g-2 align-items-end">
+        <form method="post" action="/Portal/CloseShift" class="row g-2 align-items-end" id="fvCloseShiftForm"
+              data-loss-suggest="/Portal/ShiftClosureSuggestion">
             @Html.AntiForgeryToken()
             <div class="col-md-2">
-                <label class="form-label small mb-1">Vardiya Kodu</label>
-                <input type="text" name="shiftCode" class="form-control form-control-sm" placeholder="Boş: otomatik" />
+                <label class="form-label small mb-1" for="fvShiftDate">Vardiya Günü</label>
+                <input type="date" id="fvShiftDate" name="shiftDate" class="form-control form-control-sm" required
+                       value="@window.Date.ToString("yyyy-MM-dd")" max="@FactoryTime.Today.ToString("yyyy-MM-dd")" />
             </div>
             <div class="col-md-2">
-                <label class="form-label small mb-1">Vardiya Adı</label>
-                <input type="text" name="shiftName" class="form-control form-control-sm" value="1. Vardiya (08:00-16:00)" />
+                <label class="form-label small mb-1" for="fvShiftNo">Vardiya</label>
+                <select id="fvShiftNo" name="shiftNo" class="form-select form-select-sm" required>
+                    @foreach (var no in ShiftCalendar.ShiftNumbers)
+                    {
+                        <option value="@no" selected="@(no == window.ShiftNo)">@ShiftCalendar.NameOf(no)</option>
+                    }
+                </select>
             </div>
             <div class="col-md-1">
-                <label class="form-label small mb-1">Hat</label>
-                <select name="lineCode" class="form-select form-select-sm" required>
+                <label class="form-label small mb-1" for="fvShiftLine">Hat</label>
+                <select id="fvShiftLine" name="lineCode" class="form-select form-select-sm" required>
                     @foreach (var ln in activeLines) { <option value="@ln">@ln</option> }
                 </select>
             </div>
@@ -63,12 +73,12 @@
                 <input type="number" name="producedUnits" class="form-control form-control-sm" value="440" min="0" />
             </div>
             <div class="col-md-1">
-                <label class="form-label small mb-1">Fire</label>
-                <input type="number" name="scrapUnits" class="form-control form-control-sm" value="6" min="0" />
+                <label class="form-label small mb-1" for="fvScrap">Fire</label>
+                <input type="number" id="fvScrap" name="scrapUnits" class="form-control form-control-sm" value="@(suggestion?.ScrapUnits ?? 0)" min="0" />
             </div>
             <div class="col-md-1">
-                <label class="form-label small mb-1">Duruş(dk)</label>
-                <input type="number" name="downtimeMinutes" class="form-control form-control-sm" value="20" min="0" />
+                <label class="form-label small mb-1" for="fvDowntime">Duruş(dk)</label>
+                <input type="number" id="fvDowntime" name="downtimeMinutes" class="form-control form-control-sm" value="@(suggestion?.DowntimeMinutes ?? 0)" min="0" />
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Teslim / Kapanış Notu</label>
@@ -78,7 +88,21 @@
                 <button type="submit" class="btn btn-primary btn-sm">Kilitle</button>
             </div>
         </form>
-        <div class="small text-muted mt-2">* OEE'nin ideal hızı hattın tanımlı saatlik hedefinden hesaplanır (Üretim Hatları ekranı); formdaki hedef yalnızca hedefi tanımlı olmayan hatlarda kullanılır.</div>
+        <div id="fvLossHint" class="small mt-2" aria-live="polite">
+            @if (suggestion is not null)
+            {
+                if (suggestion.Records.Count == 0)
+                {
+                    <span class="text-muted">@suggestion.LineCode, @window.Date.ToString("dd.MM.yyyy") @window.Name: bu saatlerde açılmış bağsız duruş / fire kaydı yok.</span>
+                }
+                else
+                {
+                    <span class="text-primary">Duruş ve fire, @suggestion.LineCode hattının bu vardiyadaki @suggestion.Records.Count kaydından önerildi (@(string.Join(", ", suggestion.Records.Select(r => r.Code)))). Kayda girmemiş mikro duruş varsa değeri artırabilirsiniz; fark denetim izine yazılır.</span>
+                }
+            }
+        </div>
+        <div class="small text-muted mt-1">Vardiya kodu gün ve vardiyadan otomatik oluşur (ör. @window.Code). Kapanışta o vardiyanın duruş / fire kayıtları kapanışa bağlanır; kilitli kapanışa bağlı kayıt değiştirilemez.</div>
+        <div class="small text-muted mt-1">* OEE'nin ideal hızı hattın tanımlı saatlik hedefinden hesaplanır (Üretim Hatları ekranı); formdaki hedef yalnızca hedefi tanımlı olmayan hatlarda kullanılır.</div>
     </div>
 </div>
 
@@ -177,7 +201,14 @@
                         <td class="fw-semibold text-nowrap">@item.ShiftCode</td>
                         <td>
                             <div class="fw-semibold">@item.ShiftName</div>
-                            <div class="text-muted small">@item.ClosedAt.ToString("dd.MM.yyyy HH:mm") • @item.Notes</div>
+                            <div class="text-muted small">
+                                @if (item.ShiftNo > 0) { <span>Gün @item.ShiftDate.ToString("dd.MM.yyyy") •</span> }
+                                Kapanış @item.ClosedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm") • @item.Notes
+                            </div>
+                            @if (linkedCounts.TryGetValue(item.Id, out var linkedCount))
+                            {
+                                <a class="badge bg-info-subtle text-info-emphasis border text-decoration-none" href="/Portal/DowntimeAnalysis?line=@Uri.EscapeDataString(item.LineCode)&from=@item.ShiftDate.ToString("yyyy-MM-dd")&to=@item.ShiftDate.ToString("yyyy-MM-dd")">@linkedCount bağlı duruş / fire kaydı</a>
+                            }
                         </td>
                         <td><span class="badge bg-light text-dark border">@item.LineCode</span></td>
                         <td class="text-nowrap">@item.ProducedUnits / @item.PlannedUnits</td>
@@ -232,5 +263,6 @@
 
 
 
-<!-- FV_CLOSESHIFT_4S_START -->
-<!-- FV_CLOSESHIFT_4S_END -->
+@section Scripts {
+    <script src="~/js/shift-closure.js" asp-append-version="true"></script>
+}

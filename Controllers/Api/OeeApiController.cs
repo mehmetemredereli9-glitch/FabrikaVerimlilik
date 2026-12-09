@@ -26,7 +26,7 @@ public sealed class OeeApiController : ControllerBase
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<OeeSummaryDto> Summary(DateOnly? from, DateOnly? to, string? line, string? shift)
     {
-        var filter = ShiftReportFilter.Create(from, to, line, shift, DateOnly.FromDateTime(DateTime.Now));
+        var filter = ShiftReportFilter.Create(from, to, line, shift, FactoryTime.Today);
         var report = await _reports.BuildAsync(filter);
 
         return new OeeSummaryDto(

@@ -11,12 +11,18 @@ public class ShiftReportServiceTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
+    /// <param name="closedAt">Fabrika saati; vardiya bu anı içeren vardiya sayılır, kayda UTC yazılır.</param>
     private static ShiftClosureRecord Closure(string line, DateTime closedAt, int planned, int produced, int scrap, int downtime,
-        string shift = "1. Vardiya", string code = "VRD") => new()
+        string shift = "1. Vardiya", string code = "VRD")
     {
-        ShiftCode = $"{code}-{line}-{closedAt:MMddHH}", ShiftName = shift, LineCode = line, ClosedAt = closedAt,
-        ClosedBy = "Test", PlannedUnits = planned, ProducedUnits = produced, ScrapUnits = scrap, DowntimeMinutes = downtime, IsLocked = true
-    };
+        var window = ShiftCalendar.Containing(FactoryTime.ToUtc(closedAt));
+        return new()
+        {
+            ShiftCode = $"{code}-{line}-{closedAt:MMddHHmm}", ShiftName = shift, LineCode = line, ClosedAt = FactoryTime.ToUtc(closedAt),
+            ShiftDate = window.Date, ShiftNo = window.ShiftNo,
+            ClosedBy = "Test", PlannedUnits = planned, ProducedUnits = produced, ScrapUnits = scrap, DowntimeMinutes = downtime, IsLocked = true
+        };
+    }
 
     private async Task SeedAsync(params ShiftClosureRecord[] closures)
     {
@@ -75,6 +81,19 @@ public class ShiftReportServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task EveningShift_ClosedAfterMidnight_CountsInItsOwnDay()
+    {
+        // 7 Aralık 2. vardiyası (16-24) 8 Aralık 00:20'de kapatıldı: rapor 7 Aralık'ta göstermeli.
+        var closure = Closure("HAT-01", new DateTime(2026, 12, 8, 0, 20, 0), 480, 440, 6, 20, "2. Vardiya");
+        closure.ShiftDate = new DateOnly(2026, 12, 7);
+        closure.ShiftNo = 2;
+        await SeedAsync(closure);
+
+        Assert.Single((await BuildAsync(new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 7))).Closures);
+        Assert.Empty((await BuildAsync(new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 8))).Closures);
+    }
+
+    [Fact]
     public async Task OverallOee_IsComputedFromTotals_NotAverageOfShifts()
     {
         // Ortalama alınsaydı (100 + 50) / 2 = 75 çıkardı; toplamlardan hesap 950/1000 = %95 performans verir.
@@ -119,7 +138,8 @@ public class ShiftReportServiceTests : IDisposable
         var lines = csv.TrimEnd().Split(Environment.NewLine);
 
         Assert.Equal(3, lines.Length); // başlık + 1 kayıt + toplam
-        Assert.StartsWith("Kapanış Tarihi;", lines[0]);
+        Assert.StartsWith("Vardiya Günü;Kapanış (fabrika saati);", lines[0]);
+        Assert.StartsWith("08.12.2026;08.12.2026 09:00;", lines[1]); // UTC değil, fabrika saati
         Assert.StartsWith("TOPLAM;", lines[2]);
         Assert.Contains("90,4", lines[1]); // Türkçe ondalık (434 sağlam / 480 teorik adet)
         Assert.Contains("\"'=HYPERLINK", lines[1]); // formül çalıştırılamaz

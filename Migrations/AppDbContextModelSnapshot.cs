@@ -403,6 +403,9 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ShiftClosureId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -412,6 +415,8 @@ namespace FabrikaVerimlilik.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ShiftClosureId");
 
                     b.ToTable("OperationTaskRecords");
                 });
@@ -565,14 +570,22 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateOnly>("ShiftDate")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ShiftName")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("ShiftNo")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ShiftCode", "LineCode")
                         .IsUnique();
+
+                    b.HasIndex("LineCode", "ShiftDate", "ShiftNo");
 
                     b.ToTable("ShiftClosures");
                 });
@@ -736,6 +749,16 @@ namespace FabrikaVerimlilik.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("WorkSchedulePlans");
+                });
+
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.OperationTaskRecord", b =>
+                {
+                    b.HasOne("FabrikaVerimlilik.Models.Entities.ShiftClosureRecord", "ShiftClosure")
+                        .WithMany()
+                        .HasForeignKey("ShiftClosureId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ShiftClosure");
                 });
 
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.SystemUser", b =>

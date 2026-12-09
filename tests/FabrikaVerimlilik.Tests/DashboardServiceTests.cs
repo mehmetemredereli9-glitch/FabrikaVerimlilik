@@ -15,12 +15,15 @@ public class DashboardServiceTests : IDisposable
     private static ClaimsPrincipal UserInRole(string role) =>
         new(new ClaimsIdentity(new[] { new Claim(ClaimTypes.Role, role) }, authenticationType: "test"));
 
+    /// <param name="closedAt">Fabrika saati: vardiya bu anı içeren vardiya sayılır.</param>
     private static ShiftClosureRecord Closure(string line, DateTime closedAt, int planned, int produced, int scrap, int downtime) => new()
     {
         ShiftCode = $"VRD-{Guid.NewGuid():N}"[..20],
         ShiftName = "Test",
         LineCode = line,
-        ClosedAt = closedAt,
+        ClosedAt = FactoryTime.ToUtc(closedAt),
+        ShiftDate = ShiftCalendar.Containing(FactoryTime.ToUtc(closedAt)).Date,
+        ShiftNo = ShiftCalendar.Containing(FactoryTime.ToUtc(closedAt)).ShiftNo,
         ClosedBy = "test",
         PlannedUnits = planned,
         ProducedUnits = produced,

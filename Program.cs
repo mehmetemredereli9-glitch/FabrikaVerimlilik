@@ -14,6 +14,9 @@ using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Fabrika saati: veritabanı UTC tutar, ekran / rapor / vardiya sınırları bu saat dilimine göre (bkz. FactoryTime).
+FactoryTime.Configure(builder.Configuration["Factory:TimeZone"]);
+
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=FabrikaVerimlilik.db"));
 

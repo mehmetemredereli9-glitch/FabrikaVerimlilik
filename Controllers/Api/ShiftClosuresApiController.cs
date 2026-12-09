@@ -38,17 +38,16 @@ public sealed class ShiftClosuresApiController : ControllerBase
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
-        var filter = ShiftReportFilter.Create(from, to, line, null, DateOnly.FromDateTime(DateTime.Now));
-        var start = filter.From.ToDateTime(TimeOnly.MinValue);
-        var endExclusive = filter.To.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var filter = ShiftReportFilter.Create(from, to, line, null, FactoryTime.Today);
 
-        var query = _db.ShiftClosures.AsNoTracking().Where(c => c.ClosedAt >= start && c.ClosedAt < endExclusive);
+        // Gün aralığı vardiyanın üretim gününe göre (rapor ekranıyla aynı).
+        var query = _db.ShiftClosures.AsNoTracking().Where(c => c.ShiftDate >= filter.From && c.ShiftDate <= filter.To);
         if (filter.LineCode is not null)
             query = query.Where(c => c.LineCode.ToUpper() == filter.LineCode);
 
         Response.Headers["X-Total-Count"] = (await query.CountAsync()).ToString();
 
-        var items = await query.OrderByDescending(c => c.ClosedAt).ThenByDescending(c => c.Id)
+        var items = await query.OrderByDescending(c => c.ShiftDate).ThenByDescending(c => c.ClosedAt).ThenByDescending(c => c.Id)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return items.Select(ShiftClosureDto.From).ToList();
     }
@@ -73,7 +72,7 @@ public sealed class ShiftClosuresApiController : ControllerBase
     {
         var result = await _closures.CloseShiftAsync(
             new CloseShiftRequest(request.ShiftCode, request.ShiftName, request.LineCode, request.PlannedUnits,
-                request.ProducedUnits, request.ScrapUnits, request.DowntimeMinutes, request.Notes),
+                request.ProducedUnits, request.ScrapUnits, request.DowntimeMinutes, request.Notes, request.ShiftDate, request.ShiftNo),
             AuditActor.From(User));
 
         if (!result.Success)

@@ -42,6 +42,12 @@ public static class DbInitializer
         // WAL: okuma ve yazma birbirini beklemez; ayar veritabanı dosyasında kalıcıdır.
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL;");
 
+        // Zaman damgalarını UTC'ye çeviren geçiş, özetin içindeki zamanı değiştirdiği için zinciri sıfırlar;
+        // zincir burada en eski kayıttan yeniden kurulur ve bu bir denetim kaydıyla duyurulur.
+        var rechained = await AuditChain.RebuildIfUnchainedAsync(db, "zaman damgaları UTC'ye çevrildi / zincir öncesi kayıtlar");
+        if (rechained > 0)
+            logger.LogInformation("{Count} denetim kaydı hash zincirine bağlandı.", rechained);
+
         // İlk kurulum: hiç kullanıcı yok. Örnek veriler yalnızca bu durumda yazılır.
         var freshInstall = !await db.SystemUsers.AnyAsync();
 
@@ -51,7 +57,7 @@ public static class DbInitializer
         if (freshInstall && seedDemoData)
             await SeedPortalDemoDataAsync(db);
         if (freshInstall && seedDemoData && seedDemoOperations)
-            await SeedDemoOperationsAsync(db, DateTime.Now);
+            await SeedDemoOperationsAsync(db, FactoryTime.Now);
         await LinkUsersToEmployeesAsync(db, logger);
         await RecalculateStoredOeeAsync(db, logger);
     }
@@ -246,6 +252,9 @@ public static class DbInitializer
     /// Gerçekçi demo: 3 hat × 3 vardiya × son 30 gün kapanış ve aynı dönemin duruş / fire kayıtları.
     /// Sabit tohumlu rastgele sayı üretici kullanılır; her kurulumda aynı veri oluşur (ekran görüntüleri tekrarlanabilir).
     /// Kaynak hattı (HAT-03) bilerek daha zayıf: dashboard'daki hedef altı uyarısı ve simülatör anlamlı görünsün.
+    /// <paramref name="now"/> fabrika saatidir; kayıtlara UTC olarak yazılır. Duruş / fire kayıtları kendi vardiyasının
+    /// kapanışına bağlanır (gerçek kapanıştaki gibi). Kapanıştaki toplam duruş, kayıtlı büyük arızalardan fazladır:
+    /// kısa mikro duruşlar ayrı kayıt olarak açılmaz.
     /// </summary>
     internal static async Task SeedDemoOperationsAsync(AppDbContext db, DateTime now)
     {
@@ -259,23 +268,20 @@ public static class DbInitializer
             ("HAT-02", 60, 0.93, 25),
             ("HAT-03", 45, 0.86, 42)
         };
-        var shifts = new (string Name, int CloseHour, int CloseMinute, int DayShift)[]
-        {
-            ("1. Vardiya", 16, 5, 0),
-            ("2. Vardiya", 23, 55, 0),
-            ("3. Vardiya", 7, 55, 1) // gece vardiyası ertesi sabah kapanır
-        };
         var engineers = new[] { "Zeynep Koç (MH-202)", "Selin Doğan (SF-301)" };
+        var nowUtc = FactoryTime.ToUtc(now);
+        var closuresByWindow = new Dictionary<(string Line, DateOnly Date, int No), ShiftClosureRecord>();
 
         for (var dayOffset = 30; dayOffset >= 1; dayOffset--)
         {
-            var day = now.Date.AddDays(-dayOffset);
+            var day = DateOnly.FromDateTime(now.Date.AddDays(-dayOffset));
             foreach (var line in lines)
             {
-                foreach (var shift in shifts)
+                foreach (var shiftNo in ShiftCalendar.ShiftNumbers)
                 {
-                    var closedAt = day.AddDays(shift.DayShift).AddHours(shift.CloseHour).AddMinutes(shift.CloseMinute);
-                    if (closedAt > now)
+                    var window = ShiftCalendar.Of(day, shiftNo);
+                    var closedAt = window.EndUtc.AddMinutes(-5); // vardiya bitmeden hemen önce kapatılır
+                    if (closedAt > nowUtc)
                         continue;
 
                     var planned = line.UnitsPerHour * 8;
@@ -285,10 +291,12 @@ public static class DbInitializer
                     var produced = (int)Math.Round(capacity * Math.Clamp(line.Speed + (rnd.NextDouble() - 0.5) * 0.08, 0.7, 1.0));
                     var scrap = (int)Math.Round(produced * (0.005 + rnd.NextDouble() * (line.Code == "HAT-03" ? 0.035 : 0.015)));
 
-                    db.ShiftClosures.Add(new ShiftClosureRecord
+                    var closure = new ShiftClosureRecord
                     {
-                        ShiftCode = $"VRD-{closedAt.AddDays(-shift.DayShift):yyyyMMdd}-{shift.Name[0]}",
-                        ShiftName = shift.Name,
+                        ShiftCode = window.Code,
+                        ShiftName = window.Name,
+                        ShiftDate = window.Date,
+                        ShiftNo = window.ShiftNo,
                         LineCode = line.Code,
                         ClosedAt = closedAt,
                         ClosedBy = engineers[rnd.Next(engineers.Length)],
@@ -299,7 +307,9 @@ public static class DbInitializer
                         OeeScore = ShiftClosureService.CalculateOee(downtime, planned, produced, scrap).Oee,
                         IsLocked = true,
                         Notes = "Vardiya kapanışı onaylandı ve kilitlendi."
-                    });
+                    };
+                    db.ShiftClosures.Add(closure);
+                    closuresByWindow[(line.Code, window.Date, window.ShiftNo)] = closure;
                 }
             }
         }
@@ -324,8 +334,8 @@ public static class DbInitializer
             var events = rnd.Next(1, 3);
             for (var e = 0; e < events; e++)
             {
-                var createdAt = day.AddHours(rnd.Next(6, 23)).AddMinutes(rnd.Next(0, 60));
-                if (createdAt > now)
+                var createdAt = FactoryTime.ToUtc(day.AddHours(rnd.Next(6, 23)).AddMinutes(rnd.Next(0, 60)));
+                if (createdAt > nowUtc)
                     continue;
 
                 var isScrap = rnd.NextDouble() < 0.3;
@@ -345,8 +355,11 @@ public static class DbInitializer
                 }
 
                 counter++;
+                var shift = ShiftCalendar.Containing(createdAt);
+                closuresByWindow.TryGetValue((line, shift.Date, shift.ShiftNo), out var ownerClosure);
                 db.OperationTaskRecords.Add(new OperationTaskRecord
                 {
+                    ShiftClosure = ownerClosure,
                     Code = $"{(isScrap ? "FIR" : "DUR")}-{counter}",
                     Category = isScrap ? OperationRecordService.CategoryScrap : OperationRecordService.CategoryDowntime,
                     Title = title,
@@ -364,7 +377,7 @@ public static class DbInitializer
 
     private static async Task SeedPortalDemoDataAsync(AppDbContext db)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = FactoryTime.Today;
         if (!db.AttendanceRecords.Any())
         {
             db.AttendanceRecords.AddRange(

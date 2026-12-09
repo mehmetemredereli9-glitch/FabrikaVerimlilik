@@ -69,11 +69,18 @@ public sealed class OperationRecordService
     {
         var query = _db.OperationTaskRecords.AsNoTracking().AsQueryable();
 
-        // Tarih filtresi veritabanında; metin filtreleri Türkçe karşılaştırma için bellekte (ListFilter).
+        // Tarih filtresi veritabanında (fabrika takvimindeki günler, UTC sınırlarla); metin filtreleri Türkçe
+        // karşılaştırma için bellekte (ListFilter).
         if (filter.From is { } from)
-            query = query.Where(r => r.CreatedAt >= from.ToDateTime(TimeOnly.MinValue));
+        {
+            var startUtc = FactoryTime.DayStartUtc(from);
+            query = query.Where(r => r.CreatedAt >= startUtc);
+        }
         if (filter.To is { } to)
-            query = query.Where(r => r.CreatedAt < to.AddDays(1).ToDateTime(TimeOnly.MinValue));
+        {
+            var endUtc = FactoryTime.DayStartUtc(to.AddDays(1));
+            query = query.Where(r => r.CreatedAt < endUtc);
+        }
 
         var categories = filter.Categories.Select(ListFilter.Normalize).ToHashSet();
         return (await query.ToListAsync())
@@ -89,11 +96,11 @@ public sealed class OperationRecordService
     public static string ToCsv(IEnumerable<OperationTaskRecord> records)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Tarih;Kod;Tür;Açıklama;Hat;Kayıp (dk / adet);Sorumlu;Durum");
+        sb.AppendLine("Tarih (fabrika saati);Kod;Tür;Açıklama;Hat;Kayıp (dk / adet);Sorumlu;Durum");
         foreach (var r in records)
         {
             sb.AppendLine(string.Join(";",
-                r.CreatedAt.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                r.CreatedAt.ToFactoryLocal().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
                 CsvText.Cell(r.Code), CsvText.Cell(r.Category), CsvText.Cell(r.Title), CsvText.Cell(r.LineCode),
                 r.ImpactMinutesOrQty, CsvText.Cell(r.Owner), CsvText.Cell(r.Status)));
         }
@@ -106,7 +113,7 @@ public sealed class OperationRecordService
 
     public async Task<OperationResult> AddAsync(OperationRecordInput input, IReadOnlyCollection<string> allowedCategories, AuditActor actor)
     {
-        var record = new OperationTaskRecord { Status = Open, CreatedAt = DateTime.Now };
+        var record = new OperationTaskRecord { Status = Open, CreatedAt = FactoryTime.UtcNow };
         var error = await ApplyAsync(record, input, allowedCategories, actor, isNew: true);
         if (error is not null)
             return new OperationResult(false, error);
@@ -169,6 +176,17 @@ public sealed class OperationRecordService
             .Any(c => string.Equals(c.Trim(), code, StringComparison.OrdinalIgnoreCase));
         if (duplicate)
             return $"'{code}' kodlu kayıt zaten mevcut. Benzersiz bir kod girin.";
+
+        // Kilitli bir vardiya kapanışında sayılmış kayıp sessizce değiştirilemez: kapanıştaki toplam ile kayıtlar ayrışır.
+        if (!isNew && record.ShiftClosureId is { } closureId &&
+            (record.ImpactMinutesOrQty != input.ImpactMinutesOrQty || record.LineCode != line || record.Category != category))
+        {
+            var closure = await _db.ShiftClosures.AsNoTracking().Where(c => c.Id == closureId)
+                .Select(c => new { c.ShiftCode, c.IsLocked }).FirstOrDefaultAsync();
+            if (closure is { IsLocked: true })
+                return $"Bu kayıt kilitli {closure.ShiftCode} vardiya kapanışında sayıldı; değeri, hattı ve türü değiştirilemez. " +
+                       "Düzeltme için önce kapanışın kilidini açın, kaydı düzeltin ve kapanışı revize edin.";
+        }
 
         record.Code = code;
         record.Category = category!;

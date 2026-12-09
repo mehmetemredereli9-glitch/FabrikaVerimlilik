@@ -27,12 +27,15 @@ public sealed record OeeGroupDto(string Key, OeeTotalsDto Totals);
 public sealed record OeeSummaryDto(DateOnly From, DateOnly To, string? LineCode, string? ShiftName,
     OeeTotalsDto Overall, IReadOnlyList<OeeGroupDto> ByLine, IReadOnlyList<OeeGroupDto> ByShift);
 
+/// <param name="ShiftDate">Vardiyanın üretim günü (fabrika takvimi).</param>
+/// <param name="ShiftNo">1: 08-16, 2: 16-24, 3: 00-08 (fabrika saati).</param>
+/// <param name="ClosedAt">Kapanış anı, UTC ("Z" ile).</param>
 public sealed record ShiftClosureDto(
-    int Id, string ShiftCode, string ShiftName, string LineCode, DateTime ClosedAt, string ClosedBy,
+    int Id, string ShiftCode, string ShiftName, DateOnly ShiftDate, int ShiftNo, string LineCode, DateTime ClosedAt, string ClosedBy,
     int PlannedUnits, int ProducedUnits, int ScrapUnits, int DowntimeMinutes, OeeDto Oee, bool IsLocked, string Notes)
 {
     public static ShiftClosureDto From(ShiftClosureRecord c) => new(
-        c.Id, c.ShiftCode, c.ShiftName, c.LineCode, c.ClosedAt, c.ClosedBy,
+        c.Id, c.ShiftCode, c.ShiftName, c.ShiftDate, c.ShiftNo, c.LineCode, DateTime.SpecifyKind(c.ClosedAt, DateTimeKind.Utc), c.ClosedBy,
         c.PlannedUnits, c.ProducedUnits, c.ScrapUnits, c.DowntimeMinutes,
         OeeDto.From(ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits)),
         c.IsLocked, c.Notes);
@@ -41,11 +44,22 @@ public sealed record ShiftClosureDto(
 /// <summary>Vardiya kapanışı isteği. İş kuralları (hat aktif mi, fire üretimi aşıyor mu...) ShiftClosureService'te.</summary>
 public sealed class CloseShiftApiRequest
 {
+    /// <summary>
+    /// Vardiyanın üretim günü (fabrika takvimi). <see cref="ShiftNo"/> ile birlikte verilir; verilirse kod ve vardiya adı
+    /// bunlardan üretilir (VRD-20261209-3) ve ShiftCode / ShiftName yok sayılır. Önerilen kullanım budur.
+    /// </summary>
+    public DateOnly? ShiftDate { get; init; }
+
+    /// <summary>1: 08-16, 2: 16-24, 3: 00-08 (fabrika saati).</summary>
+    [Range(1, 3)]
+    public int? ShiftNo { get; init; }
+
+    /// <summary>Eski istemciler için. ShiftDate / ShiftNo yoksa kullanılır; kapanış en son biten vardiyaya yazılır.</summary>
     [StringLength(30, MinimumLength = 3)]
     public string? ShiftCode { get; init; }
 
-    [Required, StringLength(60)]
-    public string ShiftName { get; init; } = "1. Vardiya (08:00-16:00)";
+    [StringLength(60)]
+    public string? ShiftName { get; init; } = "1. Vardiya (08:00-16:00)";
 
     [Required, StringLength(24)]
     public string LineCode { get; init; } = string.Empty;

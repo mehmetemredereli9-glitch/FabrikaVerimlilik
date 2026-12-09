@@ -117,7 +117,7 @@ public sealed class EnterpriseWeeklyScheduleService
 
     public static DateTime GetMonday(DateTime? date)
     {
-        var d = (date ?? DateTime.Today).Date;
+        var d = (date ?? FactoryTime.Now).Date;
         int offset = ((int)d.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
         return d.AddDays(-offset);
     }
@@ -271,7 +271,7 @@ public sealed class EnterpriseWeeklyScheduleService
         if (employee is null)
             return new(false, $"'{code}' sicilli aktif personel bulunamadı.");
 
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = FactoryTime.Today;
         if (workDate < today.AddDays(-31) || workDate > today.AddDays(366))
             return new(false, "Vardiya değişikliği geçmiş 31 gün ile önümüzdeki 1 yıl arasındaki bir tarih için yapılabilir.");
 
@@ -303,7 +303,7 @@ public sealed class EnterpriseWeeklyScheduleService
         record.IsOffOrLeave = isOff;
         record.Note = cleanNote;
         record.UpdatedBy = actor.DisplayName;
-        record.UpdatedAt = DateTime.Now;
+        record.UpdatedAt = FactoryTime.UtcNow;
 
         _audit.Add(actor, AuditModule, "Günlük Vardiya / İzin Güncellendi",
             $"{workDate:dd.MM.yyyy} | {employee.Code} - {employee.FullName} → {normalizedShift} ({window}), FM: +{overtime.ToString("0.0", Tr)}s | Not: {cleanNote}");

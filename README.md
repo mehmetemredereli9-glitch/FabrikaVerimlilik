@@ -9,7 +9,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 > **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
-> tamper-evident audit trail, a REST API with OpenAPI, and 269 automated tests (unit + end-to-end).
+> tamper-evident audit trail, a REST API with OpenAPI, and 339 automated tests (unit + end-to-end).
 
 ---
 
@@ -34,7 +34,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 | Alan | Ne yapıyor? |
 |---|---|
-| **Vardiya kapanışı & OEE kilidi** | Mühendis vardiyayı kapatır; OEE hesaplanır ve kayıt **kilitlenir**. Kilitli vardiya değiştirilemez; kilidi açılırsa revizyon olarak yeniden kilitlenir (kapanış tarihi korunur, raporlarda kendi gününde kalır). Aynı hat + vardiya iki kez kapatılamaz (veritabanında benzersiz index). Toplu kilit açma / kilitleme de denetim izine yazılır. |
+| **Vardiya kapanışı & OEE kilidi** | Mühendis gün + vardiyayı seçer (1: 08-16, 2: 16-24, 3: 00-08); form, o hat ve vardiya saatlerinde açılmış **duruş / fire kayıtlarını bulup toplamları önerir**. Kapanışta bu kayıtlar kapanışa **bağlanır**: bir kayıp iki vardiyada sayılamaz, kilitli kapanışa bağlı kayıt değiştirilemez / silinemez, mühendis öneriden farklı değer girerse fark denetim izine yazılır. OEE hesaplanır ve kayıt **kilitlenir**; kilidi açılırsa revizyon olarak yeniden kilitlenir (vardiyanın günü korunur, bağlar yenilenir). Aynı hat + vardiya iki kez kapatılamaz. |
 | **Dashboard** | Seçilen döneme (bugün / 7 / 30 gün) göre OEE ve bileşenleri, günlük trend, hat bazında OEE, duruş nedenleri **Pareto** grafiği, hedef altı uyarıları ve "duruşu azaltırsak OEE ne olur?" **simülatörü**. |
 | **Üretim & OEE raporu** | Tarih / hat / vardiya filtreli rapor, hat ve vardiya kırılımı, Excel uyumlu CSV dışa aktarma. |
 | **Üretim hatları (tek kaynak)** | Hatlar tek bir tablodan yönetilir; pasife alınan hatta yeni kapanış ve duruş/fire kaydı açılamaz. |
@@ -130,6 +130,11 @@ flowchart LR
   çalışır; liste ekranlarının arama / filtre kuralı tek yerdedir (`ListFilter`).
 - **Tek OEE formülü:** `OeeCalculator` her yerde (kapanış, dashboard, rapor, API) kullanılır. Dönem OEE'si vardiya
   yüzdelerinin ortalaması değil, **toplam adet ve sürelerden** hesaplanır.
+- **Zaman: veritabanı UTC, ekran fabrika saati.** Tüm zaman damgaları UTC saklanır; ekran, CSV, "bugün" ve dönem
+  filtreleri fabrika saatine göredir (`Factory:TimeZone`, varsayılan `Europe/Istanbul`, bkz. `FactoryTime`). Sunucu
+  hangi saat diliminde çalışırsa çalışsın gece vardiyası ve gün sınırları değişmez. Raporlar kapanış anına değil
+  vardiyanın **üretim gününe** göre filtreler: gece yarısından sonra kapatılan akşam vardiyası kendi gününde sayılır.
+  Vardiya takvimi (`ShiftCalendar`) gece yarısı ve geçiş anları dahil birim testlidir.
 - **Tek denetim yazıcısı:** Tüm denetim kayıtları `AuditTrail` üzerinden yazılır; hash zinciri `AppDbContext.SaveChanges` içinde, iş verisiyle aynı işlemde (transaction) hesaplanır.
 - **Şemanın tek sahibi migration'lardır:** Uygulama kodu tablo yaratmaz; eski veritabanları açılışta güvenle yükseltilir.
 
@@ -193,10 +198,11 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**269 test**, iki katman:
+**339 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
-  rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, denetim izi hash zinciri (kurcalama tespiti), şifre politikası, hesap kilitleme, kullanıcı yönetimi kuralları, vardiya çizelgesi, CSV güvenliği,
+  rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
+  vardiya geçiş anları), duruş kayıtlarının kapanışa bağlanması, UTC veri geçişi, denetim izi hash zinciri (kurcalama tespiti), şifre politikası, hesap kilitleme, kullanıcı yönetimi kuralları, vardiya çizelgesi, CSV güvenliği,
   veritabanı kurulumu ve eski şemadan yükseltme.
 - **Uçtan uca testler** (`WebApplicationFactory`): uygulamanın tamamı bellekte başlatılır ve gerçek HTTP istekleri
   gönderilir — ana ekranlar × her rol için yetki matrisi, gerçek giriş akışı (antiforgery + cookie + zorunlu şifre
@@ -241,11 +247,10 @@ tests/              xUnit: servis testleri + Integration/ (uçtan uca)
 
 Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı ve sıradaki adımlardır:
 
-- **Duruş kayıtlarının vardiya bağı yok.** Kayıtlar oluşturulma zamanını taşır (dashboard ve CSV dönem filtreler),
-  ama belirli bir vardiya kapanışına bağlanmaz; bu yüzden kapanış formu duruş / fireyi kayıtlardan çekmez, elle
-  girilir. Sıradaki adım: kaydı vardiyaya bağlayıp kapanışta öneri olarak göstermek.
-- **Saat dilimi:** Zamanlar sunucunun yerel saatiyle tutulur. Docker imajı varsayılan olarak UTC'dir; Türkiye saati
-  için `TZ=Europe/Istanbul` verilmelidir.
+- **Vardiya takvimi sabittir** (3 × 8 saat, 08 / 16 / 00). Farklı vardiya düzeni (ör. 2 × 12) için `ShiftCalendar`
+  yapılandırılabilir hale getirilmelidir.
+- **Duruş kaydının vardiyası, kaydın açıldığı ana göre** bulunur. Vardiya bittikten sonra geriye dönük girilen bir
+  arıza, girildiği vardiyaya düşer; arıza başlangıç saati ayrı bir alan olarak sıradaki adımdır.
 - **Vardiya devir onayı** iki farklı yetkili gerektirir; tek yöneticili kurulumda devir onaylanamaz.
 - **Denetim zinciri anahtarsızdır** (ayrıntı Güvenlik bölümünde).
 - **Bordro ve izin bakiyesi bilerek kapsam dışıdır:** proje bir MES / OEE uygulamasıdır; yarım kalmış bir

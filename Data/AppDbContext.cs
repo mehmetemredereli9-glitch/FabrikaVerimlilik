@@ -2,6 +2,7 @@ using FabrikaVerimlilik.Models.Entities;
 using FabrikaVerimlilik.Models.Enterprise;
 using FabrikaVerimlilik.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace FabrikaVerimlilik.Data;
 
@@ -52,7 +53,39 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ThresholdRuleRecord>()
             .HasIndex(r => r.MetricName)
             .IsUnique();
+
+        // Duruş / fire kaydı en fazla bir vardiya kapanışında sayılır. Kapanış silinirse kayıt silinmez, bağı boşalır.
+        modelBuilder.Entity<OperationTaskRecord>()
+            .HasOne(r => r.ShiftClosure)
+            .WithMany()
+            .HasForeignKey(r => r.ShiftClosureId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // Bir hattın bir üretim günündeki vardiyası (raporlar ve kapanış önerisi bu alanlarla arar).
+        modelBuilder.Entity<ShiftClosureRecord>()
+            .HasIndex(c => new { c.LineCode, c.ShiftDate, c.ShiftNo });
+
+        // --- Zaman damgaları UTC (bkz. FactoryTime) ---
+        // Yazarken: sistem saatine göre üretilmiş (Kind = Local) bir değer kaçarsa UTC'ye çevrilir.
+        // Okurken: SQLite saat dilimi bilgisi saklamadığı için değer UTC olarak işaretlenir (API'de "Z" ile döner).
+        modelBuilder.Entity<AuditLogRecord>().Property(a => a.CreatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<ShiftClosureRecord>().Property(c => c.ClosedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<OperationTaskRecord>().Property(r => r.CreatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<ShiftAssignmentOverrideRecord>().Property(o => o.UpdatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<ActionItemRecord>().Property(a => a.CreatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<ActionItemRecord>().Property(a => a.ClosedAt).HasConversion(NullableUtcConverter);
+        modelBuilder.Entity<ShiftHandoverRecord>().Property(h => h.CreatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<ShiftHandoverRecord>().Property(h => h.AcknowledgedAt).HasConversion(NullableUtcConverter);
+        modelBuilder.Entity<ThresholdRuleRecord>().Property(r => r.UpdatedAt).HasConversion(UtcConverter);
     }
+
+    private static readonly ValueConverter<DateTime, DateTime> UtcConverter = new(
+        v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+        v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    private static readonly ValueConverter<DateTime?, DateTime?> NullableUtcConverter = new(
+        v => v.HasValue && v.Value.Kind == DateTimeKind.Local ? v.Value.ToUniversalTime() : v,
+        v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<BranchLocation> BranchLocations => Set<BranchLocation>();
     public DbSet<EmployeeRecord> EmployeeRecords => Set<EmployeeRecord>();

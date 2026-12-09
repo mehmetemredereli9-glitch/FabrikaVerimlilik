@@ -120,16 +120,17 @@ public sealed class AdministrationController : PortalControllerBase
                 (x.Module ?? string.Empty).Contains(q));
         }
 
+        // Gün sınırları fabrika saatine göre; kayıtlar UTC.
         if (fromDate.HasValue)
         {
-            var start = fromDate.Value.Date;
-            query = query.Where(x => (((DateTime?)x.CreatedAt) ?? DateTime.MinValue) >= start);
+            var start = FactoryTime.DayStartUtc(DateOnly.FromDateTime(fromDate.Value));
+            query = query.Where(x => x.CreatedAt >= start);
         }
 
         if (toDate.HasValue)
         {
-            var end = toDate.Value.Date.AddDays(1);
-            query = query.Where(x => (((DateTime?)x.CreatedAt) ?? DateTime.MaxValue) < end);
+            var end = FactoryTime.DayStartUtc(DateOnly.FromDateTime(toDate.Value).AddDays(1));
+            query = query.Where(x => x.CreatedAt < end);
         }
 
         var rows = query
@@ -210,6 +211,15 @@ public sealed class AdministrationController : PortalControllerBase
                 break;
             case "Task":
                 var tsk = _db.OperationTaskRecords.FirstOrDefault(x => x.Id == id);
+                var lockedOwner = tsk?.ShiftClosureId is { } ownerId
+                    ? _db.ShiftClosures.Where(c => c.Id == ownerId && c.IsLocked).Select(c => c.ShiftCode).FirstOrDefault()
+                    : null;
+                if (lockedOwner != null)
+                {
+                    // Kilitli bir kapanışta sayılmış kayıp silinirse kapanıştaki toplam ile kayıtlar ayrışır.
+                    TempData["ErrorMessage"] = $"{tsk!.Code} kilitli {lockedOwner} vardiya kapanışında sayıldı; silmek için önce kapanışın kilidini açın.";
+                    return RedirectToPortalAction(targetAction);
+                }
                 if (tsk != null)
                 {
                     label = $"{tsk.Code} - {tsk.Title}";
