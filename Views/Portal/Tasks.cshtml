@@ -53,7 +53,7 @@
                 @foreach (var item in Model)
                 {
                     <tr>
-                        <td class="text-nowrap small">@item.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td><td class="fw-semibold">@item.Code</td><td>@item.Title</td><td>@item.LineCode</td><td>@item.ImpactMinutesOrQty dk</td><td>@item.Owner</td>
+                        <td class="text-nowrap small">@item.CreatedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm")</td><td class="fw-semibold">@item.Code</td><td>@item.Title</td><td>@item.LineCode</td><td>@item.ImpactMinutesOrQty dk</td><td>@item.Owner</td>
                         <td><span class="badge @(item.Status == "Kapandı" ? "bg-success" : "bg-primary")">@item.Status</span></td>
                         <td class="text-end">@if (!User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Worker)) {<form method="post" asp-action="ToggleTask" class="d-inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@item.Id" /><button type="submit" class="btn btn-outline-secondary btn-sm">@(item.Status == "Kapandı" ? "Yeniden Aç" : "Tamamla")</button></form>}</td>
                     </tr>

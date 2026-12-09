@@ -52,14 +52,14 @@ public sealed class ShiftReportService
 
     public async Task<ShiftReport> BuildAsync(ShiftReportFilter filter)
     {
-        var start = filter.From.ToDateTime(TimeOnly.MinValue);
-        var endExclusive = filter.To.AddDays(1).ToDateTime(TimeOnly.MinValue);
-
         // Yalnızca kilitli (onaylı) kapanışlar: revizyondaki kayıt rapora, API'ye ve CSV'ye girmez.
-        var inRange = await _db.ShiftClosures.AsNoTracking()
-            .Where(c => c.IsLocked && c.ClosedAt >= start && c.ClosedAt < endExclusive)
-            .OrderByDescending(c => c.ClosedAt)
-            .ToListAsync();
+        // Gün filtresi vardiyanın üretim gününe göredir, kapanış anına değil: 1 Aralık 2. vardiyası (16-24)
+        // gece yarısından sonra kapatılsa da 1 Aralık'ta sayılır.
+        var inRange = (await _db.ShiftClosures.AsNoTracking()
+            .Where(c => c.IsLocked && c.ShiftDate >= filter.From && c.ShiftDate <= filter.To)
+            .ToListAsync())
+            .OrderByDescending(c => c.ShiftDate).ThenByDescending(c => ShiftOrder(c.ShiftNo)).ThenByDescending(c => c.Id)
+            .ToList();
 
         // Filtre seçenekleri, seçili filtreden bağımsız olarak tarih aralığındaki tüm kayıtlardan gelir.
         var availableLines = inRange.Select(c => ProductionLineCatalog.Normalize(c.LineCode))
@@ -86,6 +86,9 @@ public sealed class ShiftReportService
             availableShifts);
     }
 
+    /// <summary>Gün içindeki sıra: 3 (00-08), 1 (08-16), 2 (16-24).</summary>
+    internal static int ShiftOrder(int shiftNo) => shiftNo switch { 3 => 0, 1 => 1, 2 => 2, _ => -1 };
+
     private static List<ShiftReportRow> Group(IEnumerable<ShiftClosureRecord> closures, Func<ShiftClosureRecord, string> key) =>
         closures.GroupBy(key)
             .Select(g => new ShiftReportRow(g.Key, OeeTotals.From(g.ToList())))
@@ -98,12 +101,13 @@ public sealed class ShiftReportService
         static string N(double v) => v.ToString("0.0", Tr);
 
         var sb = new StringBuilder();
-        sb.AppendLine("Kapanış Tarihi;Vardiya Kodu;Vardiya;Hat;Planlanan;Üretilen;Fire;Sağlam;Duruş (dk);Kullanılabilirlik %;Performans %;Kalite %;OEE %;Kilit;Kapatan");
+        sb.AppendLine("Vardiya Günü;Kapanış (fabrika saati);Vardiya Kodu;Vardiya;Hat;Planlanan;Üretilen;Fire;Sağlam;Duruş (dk);Kullanılabilirlik %;Performans %;Kalite %;OEE %;Kilit;Kapatan");
         foreach (var c in report.Closures)
         {
             var oee = ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits);
             sb.AppendLine(string.Join(';',
-                c.ClosedAt.ToString("dd.MM.yyyy HH:mm", Tr),
+                c.ShiftDate.ToString("dd.MM.yyyy", Tr),
+                c.ClosedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm", Tr),
                 CsvText.Cell(c.ShiftCode),
                 CsvText.Cell(c.ShiftName),
                 CsvText.Cell(c.LineCode),
@@ -114,7 +118,7 @@ public sealed class ShiftReportService
         }
 
         var t = report.Overall;
-        sb.AppendLine(string.Join(';', "TOPLAM", "", $"{t.ClosedShifts} vardiya", "",
+        sb.AppendLine(string.Join(';', "TOPLAM", "", "", $"{t.ClosedShifts} vardiya", "",
             t.PlannedUnits, t.ProducedUnits, t.ScrapUnits, Math.Max(0, t.ProducedUnits - t.ScrapUnits), t.DowntimeMinutes,
             N(t.Oee.Availability), N(t.Oee.Performance), N(t.Oee.Quality), N(t.Oee.Oee), "", ""));
         return sb.ToString();

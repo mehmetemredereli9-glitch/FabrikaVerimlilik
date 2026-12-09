@@ -42,7 +42,7 @@ public class OperationRecordServiceTests : IDisposable
     [Fact]
     public async Task Add_SavesRecordWithTimestamp_AndAudits()
     {
-        var before = DateTime.Now.AddSeconds(-1);
+        var before = DateTime.UtcNow.AddSeconds(-1);
         var result = await AddAsync(Input(code: "dur-10"));
 
         Assert.True(result.Success, result.Message);
@@ -50,7 +50,8 @@ public class OperationRecordServiceTests : IDisposable
         var record = await db.OperationTaskRecords.SingleAsync();
         Assert.Equal("DUR-10", record.Code);
         Assert.Equal("Açık", record.Status);
-        Assert.True(record.CreatedAt >= before);
+        Assert.True(record.CreatedAt >= before); // UTC saklanır
+        Assert.Equal(DateTimeKind.Utc, record.CreatedAt.Kind);
         Assert.Contains("DUR-10", (await db.AuditLogs.SingleAsync()).Detail);
     }
 
@@ -151,9 +152,12 @@ public class OperationRecordServiceTests : IDisposable
         await using (var db = _database.CreateContext())
         {
             db.OperationTaskRecords.AddRange(
-                new OperationTaskRecord { Code = "DUR-A", Category = "Duruş", Title = "Gece", LineCode = "HAT-01", ImpactMinutesOrQty = 5, CreatedAt = new DateTime(2026, 12, 7, 23, 50, 0) },
-                new OperationTaskRecord { Code = "DUR-B", Category = "Duruş", Title = "Önceki ay", LineCode = "HAT-01", ImpactMinutesOrQty = 5, CreatedAt = new DateTime(2026, 11, 20, 10, 0, 0) },
-                new OperationTaskRecord { Code = "GRV-A", Category = "Görev", Title = "Görev", LineCode = "HAT-01", ImpactMinutesOrQty = 5, CreatedAt = new DateTime(2026, 12, 7, 9, 0, 0) });
+                // 7 Aralık 23:50 fabrika saati = 20:50 UTC: 7 Aralık'a aittir.
+                new OperationTaskRecord { Code = "DUR-A", Category = "Duruş", Title = "Gece", LineCode = "HAT-01", ImpactMinutesOrQty = 5, CreatedAt = FactoryTime.ToUtc(new DateTime(2026, 12, 7, 23, 50, 0)) },
+                // 7 Aralık 22:30 UTC = 8 Aralık 01:30 fabrika saati: aralık dışı (UTC günüyle bakılsaydı yanlışlıkla dahil olurdu).
+                new OperationTaskRecord { Code = "DUR-C", Category = "Duruş", Title = "Ertesi gece", LineCode = "HAT-01", ImpactMinutesOrQty = 5, CreatedAt = new DateTime(2026, 12, 7, 22, 30, 0, DateTimeKind.Utc) },
+                new OperationTaskRecord { Code = "DUR-B", Category = "Duruş", Title = "Önceki ay", LineCode = "HAT-01", ImpactMinutesOrQty = 5, CreatedAt = FactoryTime.ToUtc(new DateTime(2026, 11, 20, 10, 0, 0)) },
+                new OperationTaskRecord { Code = "GRV-A", Category = "Görev", Title = "Görev", LineCode = "HAT-01", ImpactMinutesOrQty = 5, CreatedAt = FactoryTime.ToUtc(new DateTime(2026, 12, 7, 9, 0, 0)) });
             await db.SaveChangesAsync();
         }
 
@@ -167,11 +171,11 @@ public class OperationRecordServiceTests : IDisposable
     {
         var csv = OperationRecordService.ToCsv(new[]
         {
-            new OperationTaskRecord { Code = "DUR-1", Category = "Duruş", Title = "=HYPERLINK(\"x\")", LineCode = "HAT-01", ImpactMinutesOrQty = 10, Owner = "A", Status = "Açık", CreatedAt = new DateTime(2026, 12, 8, 9, 5, 0) }
+            new OperationTaskRecord { Code = "DUR-1", Category = "Duruş", Title = "=HYPERLINK(\"x\")", LineCode = "HAT-01", ImpactMinutesOrQty = 10, Owner = "A", Status = "Açık", CreatedAt = new DateTime(2026, 12, 8, 6, 5, 0, DateTimeKind.Utc) }
         });
 
-        Assert.StartsWith("Tarih;Kod;", csv);
-        Assert.Contains("2026-12-08 09:05;\"DUR-1\"", csv); // metin hücreleri tırnak içinde
+        Assert.StartsWith("Tarih (fabrika saati);Kod;", csv);
+        Assert.Contains("2026-12-08 09:05;\"DUR-1\"", csv); // 06:05 UTC = 09:05 fabrika saati; metin hücreleri tırnak içinde
         Assert.Contains("\"'=HYPERLINK", csv);
     }
 

@@ -41,6 +41,37 @@ public static class AuditChain
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 
+    /// <summary>
+    /// Hiçbir kaydı özetli olmayan (zinciri hiç başlamamış ya da bir veri geçişiyle bilerek sıfırlanmış) denetim
+    /// izini, en eski kayıttan başlayarak zincire bağlar ve bunu yeni bir denetim kaydıyla duyurur.
+    /// Zincir bir kez başladıysa hiçbir şey yapmaz: özetli kayıtlar asla yeniden hesaplanmaz (aksi halde
+    /// sonradan yapılan bir değişiklik "onaylanmış" olurdu). Döndürdüğü değer: zincire bağlanan kayıt sayısı.
+    /// </summary>
+    /// <remarks>
+    /// Güvenlik notu: özetler gizli bir anahtar içermediğinden, veritabanına yazabilen biri zinciri zaten yeniden
+    /// hesaplayabilir. Bu yöntem bu riski artırmaz; yeniden bağlama da denetim izinde görünür.
+    /// </remarks>
+    public static async Task<int> RebuildIfUnchainedAsync(AppDbContext db, string reason, CancellationToken ct = default)
+    {
+        if (await db.AuditLogs.AnyAsync(a => a.ChainHash != "", ct) || !await db.AuditLogs.AnyAsync(ct))
+            return 0;
+
+        var records = await db.AuditLogs.OrderBy(a => a.Id).ToListAsync(ct);
+        var previous = string.Empty;
+        foreach (var record in records)
+        {
+            record.ChainHash = Compute(previous, record);
+            previous = record.ChainHash;
+        }
+        await db.SaveChangesAsync(ct);
+
+        // Ayrı kaydetme: yeni kayıt, az önce yazılan son özete bağlanır.
+        new AuditTrail(db).Add("Sistem (açılış)", "Sistem", "Veri Bütünlüğü", "Denetim Zinciri Oluşturuldu",
+            $"{records.Count} denetim kaydı en eskiden başlayarak hash zincirine bağlandı. Neden: {reason}");
+        await db.SaveChangesAsync(ct);
+        return records.Count;
+    }
+
     /// <summary>Tüm denetim izini baştan sona doğrular (Id sırasıyla, bellekte tek geçiş).</summary>
     public static async Task<AuditChainReport> VerifyAsync(AppDbContext db, CancellationToken ct = default)
     {

@@ -6,7 +6,15 @@ public class ShiftClosureRecord
     public string ShiftCode { get; set; } = string.Empty;
     public string ShiftName { get; set; } = string.Empty;
     public string LineCode { get; set; } = string.Empty;
-    public DateTime ClosedAt { get; set; } = DateTime.Now;
+
+    /// <summary>Vardiyanın üretim günü (fabrika takvimi): 3. vardiya için gecenin başladığı gün. Bkz. ShiftCalendar.</summary>
+    public DateOnly ShiftDate { get; set; }
+
+    /// <summary>1: 08-16, 2: 16-24, 3: 00-08 (fabrika saati).</summary>
+    public int ShiftNo { get; set; }
+
+    /// <summary>Kapanışın yapıldığı an (UTC). Raporlar kapanış anına değil vardiyanın gününe göre filtreler.</summary>
+    public DateTime ClosedAt { get; set; } = DateTime.UtcNow;
     public string ClosedBy { get; set; } = string.Empty;
     public int PlannedUnits { get; set; }
     public int ProducedUnits { get; set; }

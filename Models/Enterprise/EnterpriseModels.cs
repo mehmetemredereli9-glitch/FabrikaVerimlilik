@@ -12,10 +12,10 @@ namespace FabrikaVerimlilik.Models.Enterprise
         public string Title { get; set; } = string.Empty;
         public string AssigneeName { get; set; } = string.Empty;
         public string AssigneeRole { get; set; } = "Vardiya Mühendisi";
-        public DateTime DueDate { get; set; } = DateTime.Today.AddDays(1);
+        public DateTime DueDate { get; set; } = FabrikaVerimlilik.Services.FactoryTime.Now.Date.AddDays(1); // fabrika takviminde gün (saat yok)
         public string Status { get; set; } = "Açık"; // Açık, Devam Ediyor, Kapalı
         public decimal EstimatedCostTry { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         // Kim açtı, kim ne zaman kapattı: aksiyonun izlenebilirliği için.
         public string CreatedBy { get; set; } = string.Empty;
@@ -35,7 +35,7 @@ namespace FabrikaVerimlilik.Models.Enterprise
         public DateTime? AcknowledgedAt { get; set; }
         public string OpenIssuesSummary { get; set; } = string.Empty;
         public string StockAndSafetyNotes { get; set; } = string.Empty;
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 
     public sealed class ThresholdRuleRecord
@@ -46,7 +46,7 @@ namespace FabrikaVerimlilik.Models.Enterprise
         public decimal HourlyDowntimeCostTry { get; set; } = 4500m;
         public decimal UnitScrapCostTry { get; set; } = 185m;
         public bool IsActive { get; set; } = true;
-        public DateTime UpdatedAt { get; set; } = DateTime.Now;
+        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     }
 
     public sealed class EnterpriseControlViewModel

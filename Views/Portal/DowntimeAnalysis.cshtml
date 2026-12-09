@@ -132,7 +132,7 @@
                 {
                     var badgeClass = item.Category == "Fire" ? "bg-warning text-dark" : "bg-danger";
                     <tr>
-                        <td class="text-nowrap small">@item.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                        <td class="text-nowrap small">@item.CreatedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm")</td>
                         <td class="fw-semibold">@item.Code</td>
                         <td><span class="badge @badgeClass">@item.Category</span></td>
                         <td>@item.Title</td>

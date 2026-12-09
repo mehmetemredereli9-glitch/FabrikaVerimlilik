@@ -22,10 +22,17 @@ public sealed class ShiftClosuresController : PortalControllerBase
         _enterprise = enterprise;
     }
 
+    /// <summary>Liste sırası: vardiyanın günü ve gün içindeki sırası (gece, gündüz, akşam), en yeni üstte.</summary>
+    private static List<ShiftClosureRecord> NewestShiftFirst(IEnumerable<ShiftClosureRecord> closures) =>
+        closures.OrderByDescending(x => x.ShiftDate)
+            .ThenByDescending(x => ShiftReportService.ShiftOrder(x.ShiftNo))
+            .ThenByDescending(x => x.Id)
+            .ToList();
+
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
     public async Task<IActionResult> ShiftClosures(string? search, string? line, string? lockState)
     {
-        var all = _db.ShiftClosures.OrderByDescending(x => x.Id).ToList();
+        var all = NewestShiftFirst(_db.ShiftClosures.ToList());
         var lines = ActiveLineCodes()
             .Concat(all.Select(x => x.LineCode)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
 
@@ -47,7 +54,61 @@ public sealed class ShiftClosuresController : PortalControllerBase
             ? DatabaseMaintenance.CountDuplicateShiftClosures(_db)
             : 0;
         ViewBag.OeeTarget = await OeeTarget.LoadAsync(_db);
+
+        // Her kapanışa bağlı duruş / fire kaydı sayısı (listede "3 kayıt" rozeti).
+        ViewBag.LinkedCounts = await _db.OperationTaskRecords.AsNoTracking()
+            .Where(r => r.ShiftClosureId != null)
+            .GroupBy(r => r.ShiftClosureId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key!.Value, x => x.Count);
+
+        // Form varsayılanı: bitmiş (ya da 1 saat içinde bitecek) en son vardiya ve o vardiyanın kayıt önerisi.
+        var window = ShiftCalendar.ToClose(FactoryTime.UtcNow);
+        ViewBag.DefaultWindow = window;
+        var firstLine = ActiveLineCodes().FirstOrDefault();
+        ViewBag.DefaultSuggestion = firstLine is null ? null : await _shiftClosures.SuggestAsync(firstLine, window);
         return View(query.ToList());
+    }
+
+    /// <summary>
+    /// Kapanış formunun önerisi (JSON): seçilen hat ve vardiyanın saatlerinde açılmış, henüz bir kapanışa bağlı olmayan
+    /// duruş / fire kayıtları ve toplamları. Form bu değerlerle doldurulur; mühendis gerekirse değiştirir.
+    /// </summary>
+    [HttpGet]
+    [Authorize(Roles = AppRoles.AdminOrEngineer)]
+    public async Task<IActionResult> ShiftClosureSuggestion(string? line, DateOnly? date, int? shift)
+    {
+        if (string.IsNullOrWhiteSpace(line) || date is null || shift is not { } no || !ShiftCalendar.IsValid(no))
+            return BadRequest(new { error = "Hat, gün ve vardiya (1, 2 ya da 3) gereklidir." });
+
+        var window = ShiftCalendar.Of(date.Value, no);
+        var lineCode = ProductionLineCatalog.Normalize(line);
+        var closedAs = await _db.ShiftClosures.AsNoTracking()
+            .Where(c => c.LineCode == lineCode && (c.ShiftCode == window.Code || (c.ShiftDate == window.Date && c.ShiftNo == window.ShiftNo)))
+            .Select(c => new { c.ShiftCode, c.IsLocked, c.Id })
+            .FirstOrDefaultAsync();
+        var s = await _shiftClosures.SuggestAsync(lineCode, window, closedAs?.Id);
+
+        return Json(new
+        {
+            code = window.Code,
+            name = window.Name,
+            start = window.StartUtc.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm"),
+            end = window.EndUtc.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm"),
+            notStarted = window.StartUtc > FactoryTime.UtcNow,
+            closedAs = closedAs?.ShiftCode,
+            closedLocked = closedAs?.IsLocked ?? false,
+            downtimeMinutes = s.DowntimeMinutes,
+            scrapUnits = s.ScrapUnits,
+            records = s.Records.Select(r => new
+            {
+                code = r.Code,
+                category = r.Category,
+                title = r.Title,
+                impact = r.ImpactMinutesOrQty,
+                time = r.CreatedAt.ToFactoryLocal().ToString("HH:mm")
+            })
+        });
     }
 
     /// <summary>
@@ -92,10 +153,12 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CloseShift(string? shiftCode, string? shiftName, string? lineCode,
-        int plannedUnits, int producedUnits, int scrapUnits, int downtimeMinutes, string? notes)
+        int plannedUnits, int producedUnits, int scrapUnits, int downtimeMinutes, string? notes,
+        DateOnly? shiftDate, int? shiftNo)
     {
         // İş kuralları ShiftClosureService'te; controller sadece formu servise iletip sonucu gösterir.
-        var request = new CloseShiftRequest(shiftCode, shiftName, lineCode, plannedUnits, producedUnits, scrapUnits, downtimeMinutes, notes);
+        var request = new CloseShiftRequest(shiftCode, shiftName, lineCode, plannedUnits, producedUnits, scrapUnits, downtimeMinutes, notes,
+            shiftDate, shiftNo);
         var result = await _shiftClosures.CloseShiftAsync(request, AuditActor.From(User));
 
         TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
@@ -190,7 +253,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
     public IActionResult ExportShiftClosuresCsv(string? search, string? line, string? lockState)
     {
-        var all = _db.ShiftClosures.OrderByDescending(x => x.Id).ToList();
+        var all = NewestShiftFirst(_db.ShiftClosures.ToList());
         IEnumerable<FabrikaVerimlilik.Models.Entities.ShiftClosureRecord> query = all;
 
         query = query.Search(search, x => x.ShiftCode, x => x.ShiftName, x => x.ClosedBy, x => x.Notes);
@@ -204,16 +267,16 @@ public sealed class ShiftClosuresController : PortalControllerBase
 
         string Esc(string? s) => CsvText.Cell(s);
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine("Vardiya_Kodu;Vardiya_Adi;Hat;Kapanis_Zamani;Onaylayan;Hedef;Uretim;Fire;Durus_Dk;OEE_Yuzde;Kilit_Durumu;Not");
+        sb.AppendLine("Vardiya_Kodu;Vardiya_Adi;Vardiya_Gunu;Hat;Kapanis_Zamani;Onaylayan;Hedef;Uretim;Fire;Durus_Dk;OEE_Yuzde;Kilit_Durumu;Not");
         foreach (var r in query)
         {
             var kilit = r.IsLocked ? "Kilitli" : "Acik";
-            sb.AppendLine($"{Esc(r.ShiftCode)};{Esc(r.ShiftName)};{Esc(r.LineCode)};{r.ClosedAt:yyyy-MM-dd HH:mm};{Esc(r.ClosedBy)};{r.PlannedUnits};{r.ProducedUnits};{r.ScrapUnits};{r.DowntimeMinutes};{r.OeeScore.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)};{kilit};{Esc(r.Notes)}");
+            sb.AppendLine($"{Esc(r.ShiftCode)};{Esc(r.ShiftName)};{r.ShiftDate:yyyy-MM-dd};{Esc(r.LineCode)};{r.ClosedAt.ToFactoryLocal():yyyy-MM-dd HH:mm};{Esc(r.ClosedBy)};{r.PlannedUnits};{r.ProducedUnits};{r.ScrapUnits};{r.DowntimeMinutes};{r.OeeScore.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)};{kilit};{Esc(r.Notes)}");
         }
 
         var bytes = CsvText.ToExcelBytes(sb.ToString());
         LogAudit("Raporlama", "Vardiya Kapanış CSV İndirildi", $"Kayıt sayısı: {query.Count()}");
         _db.SaveChanges();
-        return File(bytes, CsvText.ContentType, $"Vardiya_Kapanis_{DateTime.Now:yyyyMMdd_HHmm}.csv");
+        return File(bytes, CsvText.ContentType, $"Vardiya_Kapanis_{FactoryTime.Now:yyyyMMdd_HHmm}.csv");
     }
 }

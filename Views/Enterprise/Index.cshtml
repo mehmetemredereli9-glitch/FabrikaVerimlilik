@@ -192,7 +192,7 @@
                         </div>
                         <div class="col-6">
                             <label class="form-label small">Termin Tarihi</label>
-                            <input type="date" name="dueDate" value="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" class="form-control form-control-sm" required />
+                            <input type="date" name="dueDate" value="@FactoryTime.Now.Date.AddDays(1).ToString("yyyy-MM-dd")" min="@FactoryTime.Now.Date.ToString("yyyy-MM-dd")" class="form-control form-control-sm" required />
                         </div>
                         <div class="col-12">
                             <label class="form-label small">Aksiyon Başlığı</label>
@@ -251,7 +251,7 @@
                                         else
                                         {
                                             <span class="badge bg-warning text-dark">@a.Status</span>
-                                            @if (a.DueDate.Date < DateTime.Today)
+                                            @if (a.DueDate.Date < FactoryTime.Now.Date)
                                             {
                                                 <span class="badge bg-danger">Gecikmiş</span>
                                             }

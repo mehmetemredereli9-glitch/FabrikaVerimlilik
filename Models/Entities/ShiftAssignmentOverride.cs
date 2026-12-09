@@ -16,5 +16,5 @@ public class ShiftAssignmentOverrideRecord
     public bool IsOffOrLeave { get; set; }
     public string Note { get; set; } = string.Empty;
     public string UpdatedBy { get; set; } = string.Empty;
-    public DateTime UpdatedAt { get; set; } = DateTime.Now;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

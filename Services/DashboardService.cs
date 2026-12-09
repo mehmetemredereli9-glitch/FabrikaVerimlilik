@@ -77,18 +77,21 @@ public sealed class DashboardService
         _db = db;
     }
 
+    /// <param name="now">Fabrika saati (test için); verilmezse <see cref="FactoryTime.Now"/>.</param>
     public async Task<DashboardViewModel> BuildAsync(ClaimsPrincipal user, int? periodDays, DateTime? now = null)
     {
         var days = periodDays is { } d && AllowedPeriods.Contains(d) ? d : DefaultPeriodDays;
-        var today = (now ?? DateTime.Now).Date;
+        var today = (now ?? FactoryTime.Now).Date;
         var periodStart = today.AddDays(-(days - 1)); // 1 gün = sadece bugün
+        var periodFirstDay = DateOnly.FromDateTime(periodStart);
+        var periodStartUtc = FactoryTime.DayStartUtc(periodFirstDay);
 
         var isAdmin = user.IsInRole(AppRoles.Admin);
         var isEngineer = user.IsInRole(AppRoles.Engineer);
 
         // Yalnızca kilitli (onaylı) kapanışlar: kilidi açılıp düzeltilmekte olan kayıt hesaba girmez.
         var closures = await _db.ShiftClosures.AsNoTracking()
-            .Where(c => c.IsLocked && c.ClosedAt >= periodStart)
+            .Where(c => c.IsLocked && c.ShiftDate >= periodFirstDay) // vardiyanın günü: gece vardiyası kendi gününde sayılır
             .ToListAsync();
 
         var target = await OeeTarget.LoadAsync(_db);
@@ -106,7 +109,7 @@ public sealed class DashboardService
             .Select(i => periodStart.AddDays(i))
             .Select(day =>
             {
-                var ofDay = closures.Where(c => c.ClosedAt.Date == day).ToList();
+                var ofDay = closures.Where(c => c.ShiftDate == DateOnly.FromDateTime(day)).ToList();
                 return new DailyOee(DateOnly.FromDateTime(day), ofDay.Count > 0 ? OeeTotals.From(ofDay).Oee.Oee : null, ofDay.Count);
             })
             .ToList();
@@ -114,7 +117,7 @@ public sealed class DashboardService
         // --- Duruş Pareto'su: seçili dönemde oluşturulan duruş kayıtları ---
         // Açık görevler ise dönemden bağımsızdır: eski ama hâlâ açık bir iş de takip listesinde kalmalı.
         var tasks = await _db.OperationTaskRecords.AsNoTracking().ToListAsync();
-        var downtimeTasks = tasks.Where(t => Is(t.Category, "duruş") && t.CreatedAt >= periodStart).ToList();
+        var downtimeTasks = tasks.Where(t => Is(t.Category, "duruş") && t.CreatedAt >= periodStartUtc).ToList();
         var pareto = BuildPareto(downtimeTasks);
         var openTasks = tasks.Count(t => !Is(t.Status, "kapandı"));
 
@@ -135,7 +138,6 @@ public sealed class DashboardService
             pendingLeaves = leaves.Count(LeaveStatus.IsPending);
 
             // PDKS sapmaları seçili dönemle sınırlı (eskiden kayıtta tarih olmadığı için tüm zamanlar sayılıyordu).
-            var periodFirstDay = DateOnly.FromDateTime(periodStart);
             var attendance = await _db.AttendanceRecords.AsNoTracking()
                 .Where(a => a.WorkDate >= periodFirstDay)
                 .Select(a => a.Status).ToListAsync();

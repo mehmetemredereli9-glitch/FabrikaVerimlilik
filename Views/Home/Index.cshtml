@@ -320,7 +320,7 @@
                     @foreach (var log in Model.RecentLogs)
                     {
                         <tr>
-                            <td class="text-muted text-nowrap">@log.CreatedAt.ToString("dd.MM HH:mm", tr)</td>
+                            <td class="text-muted text-nowrap">@log.CreatedAt.ToFactoryLocal().ToString("dd.MM HH:mm", tr)</td>
                             <td class="fw-semibold">@log.UserName</td>
                             <td>@log.Module</td>
                             <td><span class="badge bg-primary">@log.Action</span></td>
