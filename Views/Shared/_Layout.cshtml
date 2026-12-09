@@ -114,6 +114,9 @@
                 </button>
                 <h1 class="fv-topbar-title text-truncate">@(ViewData["Title"] ?? "FabrikaVerimlilik MES")</h1>
                 <div class="ms-auto d-flex align-items-center gap-2">
+                    <span class="fv-live" id="fvLive" data-state="connecting" role="status" title="Bağlanıyor…">
+                        <span class="fv-live-dot" aria-hidden="true"></span><span class="fv-live-text d-none d-sm-inline">Bağlanıyor</span>
+                    </span>
                     <span class="badge @roleBadgeClass d-none d-sm-inline-block">@roleBadgeText</span>
                     <button class="fv-icon-btn" type="button" id="fvThemeToggle" aria-label="Koyu temaya geç" title="Açık / koyu tema">
                         @Icon("moon")
@@ -158,8 +161,12 @@
         </div>
     </div>
 
+    <div class="toast-container position-fixed bottom-0 end-0 p-3 fv-toasts" id="fvToasts"></div>
+
     <script src="~/lib/bootstrap/js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+    <script src="~/lib/microsoft-signalr/signalr.min.js" asp-append-version="true"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/live.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -1,6 +1,7 @@
 using FabrikaVerimlilik.Services;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Controllers.Api;
+using FabrikaVerimlilik.Hubs;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -21,8 +22,15 @@ var builder = WebApplication.CreateBuilder(args);
 // Fabrika saati: veritabanı UTC tutar, ekran / rapor / vardiya sınırları bu saat dilimine göre (bkz. FactoryTime).
 FactoryTime.Configure(builder.Configuration["Factory:TimeZone"]);
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=FabrikaVerimlilik.db"));
+// Canlı ekran (SignalR): kaydedilen kapanış / duruş / fire değişiklikleri açık ekranlara anında iletilir.
+// Bildirimleri veritabanı katmanındaki tek bir yakalayıcı üretir (LiveUpdateInterceptor); servisler bundan habersizdir.
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<ILiveUpdatePublisher, SignalRLiveUpdatePublisher>();
+builder.Services.AddScoped<LiveUpdateInterceptor>();
+
+builder.Services.AddDbContext<AppDbContext>((services, options) => options
+    .UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=FabrikaVerimlilik.db")
+    .AddInterceptors(services.GetRequiredService<LiveUpdateInterceptor>()));
 
 // Geliştirmede uygulama http://localhost üzerinden de açılabildiği için "SameAsRequest";
 // canlı ortamda cookie'ler yalnızca HTTPS üzerinden gönderilir.
@@ -288,6 +296,9 @@ app.Use(async (context, next) =>
 
 // Sağlık kontrolü: oturum gerektirmez, yalnızca "Healthy" / "Unhealthy" döner (ayrıntı vermez).
 app.MapHealthChecks("/health").AllowAnonymous();
+
+// Canlı güncelleme kanalı; oturum ister (genel yetki politikası), anonim bağlantı 401 alır.
+app.MapHub<LiveHub>(LiveHub.Path);
 
 app.MapControllerRoute(
     name: "default",

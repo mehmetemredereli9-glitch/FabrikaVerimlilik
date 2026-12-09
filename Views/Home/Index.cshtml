@@ -90,7 +90,7 @@
                     <span class="text-muted small fw-semibold">NET OEE</span>
                     <span class="badge @(hasData ? OeeBadge(o.Oee) : "bg-secondary")">Hedef %@Model.OeeTarget.ToString("0.#", tr)</span>
                 </div>
-                <div class="fs-2 fw-bold text-dark">@(hasData ? Pct(o.Oee) : "—")</div>
+                <div class="fs-2 fw-bold text-dark" data-live-key="oee">@(hasData ? Pct(o.Oee) : "—")</div>
                 <div class="small text-muted mt-1">Kullanılabilirlik × Performans × Kalite</div>
             </div>
         </div>
@@ -99,7 +99,7 @@
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="text-muted small fw-semibold mb-1">KULLANILABİLİRLİK</div>
-                <div class="fs-2 fw-bold text-primary">@(hasData ? Pct(o.Availability) : "—")</div>
+                <div class="fs-2 fw-bold text-primary" data-live-key="availability">@(hasData ? Pct(o.Availability) : "—")</div>
                 <div class="small text-muted mt-1">Duruş: <strong>@Model.Overall.DowntimeMinutes dk</strong> / @Model.Overall.PlannedMinutes dk planlı</div>
             </div>
         </div>
@@ -108,7 +108,7 @@
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="text-muted small fw-semibold mb-1">PERFORMANS</div>
-                <div class="fs-2 fw-bold text-info">@(hasData ? Pct(o.Performance) : "—")</div>
+                <div class="fs-2 fw-bold text-info" data-live-key="performance">@(hasData ? Pct(o.Performance) : "—")</div>
                 @{
                     // Performansın paydası: duruş dışındaki çalışma süresinde ideal hızla üretilebilecek adet.
                     var ov = Model.Overall;
@@ -122,7 +122,7 @@
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body">
                 <div class="text-muted small fw-semibold mb-1">KALİTE</div>
-                <div class="fs-2 fw-bold text-success">@(hasData ? Pct(o.Quality) : "—")</div>
+                <div class="fs-2 fw-bold text-success" data-live-key="quality">@(hasData ? Pct(o.Quality) : "—")</div>
                 <div class="small text-muted mt-1">Fire: <strong>@Model.Overall.ScrapUnits.ToString("N0", tr) adet</strong></div>
             </div>
         </div>
@@ -135,7 +135,7 @@
         <a asp-controller="Operations" asp-action="Tasks" class="text-decoration-none">
             <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
                 <div class="small text-muted fw-semibold">AÇIK GÖREV / DURUŞ</div>
-                <div class="fw-bold fs-5 text-dark">@Model.OpenTasks kayıt</div>
+                <div class="fw-bold fs-5 text-dark" data-live-key="open-tasks">@Model.OpenTasks kayıt</div>
                 <div class="small text-muted">Ort. duruş olayı: @Model.AverageDowntimeEventMinutes.ToString("0.#", tr) dk (seçili dönem)</div>
             </div></div>
         </a>
@@ -210,13 +210,13 @@
                             var t = line.Totals;
                             <tr>
                                 <td class="fw-semibold">@line.LineCode</td>
-                                <td>@t.ClosedShifts</td>
+                                <td data-live-key="line-@line.LineCode-shifts">@t.ClosedShifts</td>
                                 <td>@t.DowntimeMinutes dk</td>
                                 <td>@t.ScrapUnits ad</td>
                                 <td>@Pct(t.Oee.Availability)</td>
                                 <td>@Pct(t.Oee.Performance)</td>
                                 <td>@Pct(t.Oee.Quality)</td>
-                                <td class="text-end"><span class="badge @OeeBadge(t.Oee.Oee)">@Pct(t.Oee.Oee)</span></td>
+                                <td class="text-end"><span class="badge @OeeBadge(t.Oee.Oee)" data-live-key="line-@line.LineCode">@Pct(t.Oee.Oee)</span></td>
                             </tr>
                         }
                     </tbody>
