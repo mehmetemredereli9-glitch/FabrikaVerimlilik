@@ -11,6 +11,10 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -139,6 +143,25 @@ builder.Services.AddOpenApi("v1", options => options.AddDocumentTransformer((doc
         "çerezi (cookie) ile yapılır: önce /Account/Login üzerinden giriş yapın, ardından bu sayfadan istek gönderin.";
     return Task.CompletedTask;
 }));
+
+// Saat: iş kuralları "şimdi"yi buradan okur; testler FakeTimeProvider ile değiştirir (bkz. FactoryTime).
+builder.Services.AddSingleton(TimeProvider.System);
+
+// İzleme: uygulama ölçümleri (AppMetrics) her zaman üretilir. OTEL_EXPORTER_OTLP_ENDPOINT verilirse metrikler,
+// istek izleri (trace) ve loglar OpenTelemetry ile dışarı aktarılır (ör. docker compose --profile izleme ile gelen
+// Aspire panosu, Grafana / Jaeger). Verilmezse hiçbir dış bağlantı kurulmaz.
+builder.Services.AddSingleton<AppMetrics>();
+if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+{
+    builder.Services.AddOpenTelemetry()
+        .ConfigureResource(r => r.AddService(builder.Configuration["OTEL_SERVICE_NAME"] ?? "FabrikaVerimlilik"))
+        .WithMetrics(m => m.AddMeter(AppMetrics.MeterName,
+            "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel",
+            "Microsoft.AspNetCore.Diagnostics", "Microsoft.AspNetCore.RateLimiting", "Microsoft.EntityFrameworkCore"))
+        .WithTracing(t => t.AddSource("Microsoft.AspNetCore"))
+        .WithLogging()
+        .UseOtlpExporter();
+}
 
 // Uygulama servisleri: her HTTP isteği için bir örnek (DbContext ile aynı ömür).
 builder.Services.AddScoped<AuditTrail>();

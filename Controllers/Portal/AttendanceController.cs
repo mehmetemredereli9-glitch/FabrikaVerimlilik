@@ -88,7 +88,7 @@ public sealed class AttendanceController : PortalControllerBase
             return RedirectToAction(nameof(Attendance));
         }
 
-        var today = FactoryTime.Today;
+        var today = this.Clock().FactoryToday();
         var day = workDate ?? today;
         if (day > today || day < today.AddDays(-31))
         {

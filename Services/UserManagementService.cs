@@ -48,11 +48,13 @@ public sealed partial class UserManagementService
 
     private readonly AppDbContext _db;
     private readonly AuditTrail _audit;
+    private readonly TimeProvider _clock;
 
-    public UserManagementService(AppDbContext db, AuditTrail audit)
+    public UserManagementService(AppDbContext db, AuditTrail audit, TimeProvider? clock = null)
     {
         _db = db;
         _audit = audit;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public static string DefaultRoleLabel(string role) => role switch
@@ -68,7 +70,7 @@ public sealed partial class UserManagementService
 
     public async Task<List<UserListItem>> ListAsync()
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
         var users = await _db.SystemUsers.AsNoTracking().Include(u => u.Employee).OrderBy(u => u.UserName).ToListAsync();
         return users.Select(u => new UserListItem(
                 u.Id, u.UserName, u.FullName, u.RoleCode, u.RoleLabel, u.IsActive,

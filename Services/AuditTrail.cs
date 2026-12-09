@@ -24,10 +24,12 @@ public sealed record AuditActor(string DisplayName, string RoleTitle)
 public sealed class AuditTrail
 {
     private readonly AppDbContext _db;
+    private readonly TimeProvider _clock;
 
-    public AuditTrail(AppDbContext db)
+    public AuditTrail(AppDbContext db, TimeProvider? clock = null)
     {
         _db = db;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public void Add(AuditActor actor, string module, string action, string detail) =>
@@ -37,7 +39,7 @@ public sealed class AuditTrail
     {
         _db.AuditLogs.Add(new AuditLogRecord
         {
-            CreatedAt = FactoryTime.UtcNow,
+            CreatedAt = _clock.UtcNowDateTime(),
             UserName = string.IsNullOrWhiteSpace(userName) ? "-" : userName,
             Role = string.IsNullOrWhiteSpace(role) ? "-" : role,
             Module = module,

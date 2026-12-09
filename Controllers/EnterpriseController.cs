@@ -95,7 +95,7 @@ public sealed class EnterpriseController : Controller
         var csv = await _service.BuildExecutiveCsvAsync(CurrentActor());
 
         // UTF-8 + BOM: Excel Türkçe karakterleri doğru göstersin.
-        return File(CsvText.ToExcelBytes(csv), CsvText.ContentType, $"FabrikaVerimlilik_Maliyet_Raporu_{FactoryTime.Now:yyyyMMdd}.csv");
+        return File(CsvText.ToExcelBytes(csv), CsvText.ContentType, $"FabrikaVerimlilik_Maliyet_Raporu_{this.Clock().FactoryNow():yyyyMMdd}.csv");
     }
 
     // ----------------------------------------------------------------------------------

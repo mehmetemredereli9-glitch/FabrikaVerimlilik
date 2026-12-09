@@ -51,14 +51,17 @@ public sealed class EnterpriseGovernanceService
     private readonly ILogger<EnterpriseGovernanceService> _logger;
     private readonly IConfiguration _configuration;
 
+    private readonly TimeProvider _clock;
+
     public EnterpriseGovernanceService(AppDbContext db, AuditTrail audit, IWebHostEnvironment env,
-        ILogger<EnterpriseGovernanceService> logger, IConfiguration configuration)
+        ILogger<EnterpriseGovernanceService> logger, IConfiguration configuration, TimeProvider? clock = null)
     {
         _db = db;
         _audit = audit;
         _env = env;
         _logger = logger;
         _configuration = configuration;
+        _clock = clock ?? TimeProvider.System;
     }
 
     // ==================================================================================
@@ -68,7 +71,7 @@ public sealed class EnterpriseGovernanceService
     public async Task<EnterpriseControlViewModel> BuildControlViewModelAsync(string currentActor)
     {
         var settings = await LoadSettingsAsync();
-        var since = FactoryTime.Today.AddDays(-CostPeriodDays);
+        var since = _clock.FactoryToday().AddDays(-CostPeriodDays);
 
         var closures = await _db.ShiftClosures
             .AsNoTracking()
@@ -120,7 +123,7 @@ public sealed class EnterpriseGovernanceService
             .Where(a => a.Status != StatusClosed)
             .ToListAsync();
 
-        var overdueCount = openActions.Count(a => a.DueDate.Date < FactoryTime.Now.Date);
+        var overdueCount = openActions.Count(a => a.DueDate.Date < _clock.FactoryNow().Date);
         if (overdueCount > 0)
             alerts.Add($"{overdueCount} aksiyonun termin tarihi geçti.");
 
@@ -190,7 +193,7 @@ public sealed class EnterpriseGovernanceService
             return EnterpriseResult.Fail("Aksiyon başlığı 5-200 karakter arasında olmalı.");
         if (assignee.Length is 0 or > 100)
             return EnterpriseResult.Fail("Sorumlu kişi boş olamaz ve en fazla 100 karakter olabilir.");
-        if (dueDate.Date < FactoryTime.Now.Date)
+        if (dueDate.Date < _clock.FactoryNow().Date)
             return EnterpriseResult.Fail("Termin tarihi geçmiş bir tarih olamaz.");
         if (estimatedCostTry is < 0m or > 10_000_000m)
             return EnterpriseResult.Fail("Tahmini maliyet 0 ile 10.000.000 TL arasında olmalı.");
@@ -210,7 +213,7 @@ public sealed class EnterpriseGovernanceService
             DueDate = dueDate.Date,
             Status = StatusOpen,
             EstimatedCostTry = Math.Round(estimatedCostTry, 2),
-            CreatedAt = FactoryTime.UtcNow,
+            CreatedAt = _clock.UtcNowDateTime(),
             CreatedBy = actor.DisplayName
         };
 
@@ -231,7 +234,7 @@ public sealed class EnterpriseGovernanceService
             return EnterpriseResult.Fail($"{item.Code} zaten kapalı.");
 
         item.Status = StatusClosed;
-        item.ClosedAt = FactoryTime.UtcNow;
+        item.ClosedAt = _clock.UtcNowDateTime();
         item.ClosedBy = actor.DisplayName;
 
         var late = FactoryTime.ToLocal(item.ClosedAt.Value).Date > item.DueDate.Date ? " (termin sonrası kapatıldı)" : string.Empty;
@@ -278,7 +281,7 @@ public sealed class EnterpriseGovernanceService
             IsAcknowledged = false,
             OpenIssuesSummary = issues,
             StockAndSafetyNotes = safety,
-            CreatedAt = FactoryTime.UtcNow
+            CreatedAt = _clock.UtcNowDateTime()
         };
 
         _db.ShiftHandovers.Add(record);
@@ -302,7 +305,7 @@ public sealed class EnterpriseGovernanceService
 
         record.IsAcknowledged = true;
         record.AcknowledgedBy = actor.DisplayName;
-        record.AcknowledgedAt = FactoryTime.UtcNow;
+        record.AcknowledgedAt = _clock.UtcNowDateTime();
 
         AddAudit(actor, "Devir Teslim Onaylandı",
             $"#{record.Id} {record.LineCode}: {record.OutgoingShiftCode} → {record.IncomingShiftCode} | Devreden: {record.HandoverBy}");
@@ -355,7 +358,7 @@ public sealed class EnterpriseGovernanceService
         rule.ThresholdValue = value;
         rule.HourlyDowntimeCostTry = s.HourlyDowntimeCostTry;
         rule.UnitScrapCostTry = s.UnitScrapCostTry;
-        rule.UpdatedAt = FactoryTime.UtcNow;
+        rule.UpdatedAt = _clock.UtcNowDateTime();
     }
 
     private async Task<EnterpriseSettings> LoadSettingsAsync()
@@ -395,7 +398,7 @@ public sealed class EnterpriseGovernanceService
                 : Path.Combine(_env.ContentRootPath, "Backups");
             Directory.CreateDirectory(backupDir);
 
-            var fileName = $"FabrikaVerimlilik_{FactoryTime.Now:yyyyMMdd_HHmmss}.db";
+            var fileName = $"FabrikaVerimlilik_{_clock.FactoryNow():yyyyMMdd_HHmmss}.db";
             var targetPath = Path.Combine(backupDir, fileName);
 
             // Dosya yolu SQL parametresi olarak gönderilir ({0} => @p0), metne gömülmez.

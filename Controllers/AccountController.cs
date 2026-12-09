@@ -58,7 +58,7 @@ public class AccountController : Controller
 
         if (result.Status == LoginStatus.LockedOut)
         {
-            var minutesLeft = Math.Max(1, (int)Math.Ceiling((result.LockoutEnd!.Value - DateTimeOffset.UtcNow).TotalMinutes));
+            var minutesLeft = Math.Max(1, (int)Math.Ceiling((result.LockoutEnd!.Value - this.Clock().GetUtcNow()).TotalMinutes));
 
             await WriteAuditAsync(Truncate(username, 100), "-", "Kilitli Hesaba Giriş Denemesi / Hesap Kilitlendi",
                 $"{UserAuthService.MaxFailedAttempts} hatalı deneme sınırına ulaşıldı. Kilit bitimine ~{minutesLeft} dk.");

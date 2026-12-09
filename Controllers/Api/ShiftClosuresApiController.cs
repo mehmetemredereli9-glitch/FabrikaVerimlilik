@@ -38,7 +38,7 @@ public sealed class ShiftClosuresApiController : ControllerBase
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
-        var filter = ShiftReportFilter.Create(from, to, line, null, FactoryTime.Today);
+        var filter = ShiftReportFilter.Create(from, to, line, null, this.Clock().FactoryToday());
 
         // Gün aralığı vardiyanın üretim gününe göre (rapor ekranıyla aynı).
         var query = _db.ShiftClosures.AsNoTracking().Where(c => c.ShiftDate >= filter.From && c.ShiftDate <= filter.To);

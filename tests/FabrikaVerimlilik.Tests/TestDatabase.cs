@@ -37,5 +37,9 @@ public sealed class TestDatabase : IDisposable
     public AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
 
+    /// <summary>EF kesicisi (interceptor) takılı context: ör. kaydetme anına başka bir kullanıcının işlemini sokmak için.</summary>
+    public AppDbContext CreateContext(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options);
+
     public void Dispose() => _connection.Dispose();
 }

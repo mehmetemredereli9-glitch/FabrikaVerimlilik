@@ -7,6 +7,10 @@
 # (README'deki geliştirme şifresi burada GEÇERSİZDİR); ilk girişte şifre değiştirmek zorunludur.
 # Gerçek kurulumda Seed__DemoData satırını silin: yalnızca tek bir "admin" hesabı açılır, örnek kayıt yazılmaz.
 #
+# İzleme (isteğe bağlı): metrikler, istek izleri ve loglar Aspire panosunda → http://localhost:18888
+#   PowerShell:  $env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://aspire-dashboard:18889"
+#                docker compose --profile izleme up --build
+#
 # Security__AllowHttp=true yalnızca bu yerel demo içindir (HTTPS olmadan oturum çerezi gönderilebilsin).
 # Gerçek kurulumda uygulama, TLS'i sonlandıran bir ters vekil sunucunun (Nginx, Traefik, IIS...) arkasında
 # bu ayar OLMADAN çalıştırılmalıdır.
@@ -21,9 +25,20 @@ services:
       Security__AllowHttp: "true"
       Seed__DemoData: "true"   # son 30 günün örnek vardiya / duruş verisi (yalnızca boş veritabanında)
       Seed__InitialPassword: ${FV_INITIAL_PASSWORD:?FV_INITIAL_PASSWORD ortam degiskenini en az 8 karakterle ayarlayin}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}   # boşsa izleme verisi gönderilmez
+      OTEL_SERVICE_NAME: fabrikaverimlilik
     volumes:
       - fv-data:/app/data
     restart: unless-stopped
+
+  # Yalnızca "--profile izleme" ile başlar. Yerel geliştirme panosudur; kimlik doğrulaması kapalıdır, internete açmayın.
+  aspire-dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:latest
+    profiles: ["izleme"]
+    ports:
+      - "18888:18888"
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
 
 volumes:
   fv-data:

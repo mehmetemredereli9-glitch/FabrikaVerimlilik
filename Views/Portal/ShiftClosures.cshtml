@@ -8,7 +8,7 @@
     var activeLines = ViewData["ActiveLines"] as List<string> ?? new List<string>();
     var oeeTarget = ViewBag.OeeTarget is double target ? target : FabrikaVerimlilik.Services.OeeTarget.Default;
     var linkedCounts = ViewBag.LinkedCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
-    var window = ViewBag.DefaultWindow as ShiftWindow ?? ShiftCalendar.ToClose(FactoryTime.UtcNow);
+    var window = ViewBag.DefaultWindow as ShiftWindow ?? ShiftCalendar.ToClose(Clock.UtcNowDateTime());
     var suggestion = ViewBag.DefaultSuggestion as ShiftLossSuggestion;
 }
 
@@ -47,7 +47,7 @@
             <div class="col-md-2">
                 <label class="form-label small mb-1" for="fvShiftDate">Vardiya Günü</label>
                 <input type="date" id="fvShiftDate" name="shiftDate" class="form-control form-control-sm" required
-                       value="@window.Date.ToString("yyyy-MM-dd")" max="@FactoryTime.Today.ToString("yyyy-MM-dd")" />
+                       value="@window.Date.ToString("yyyy-MM-dd")" max="@Clock.FactoryToday().ToString("yyyy-MM-dd")" />
             </div>
             <div class="col-md-3">
                 <label class="form-label small mb-1" for="fvShiftNo">Vardiya</label>
@@ -145,7 +145,8 @@
         <label class="form-check-label fw-semibold" for="fvSelectAllShifts">Tümünü Seç</label>
     </div>
     <div class="d-flex flex-wrap gap-2">
-        <form asp-action="BulkToggleShiftLock" asp-controller="ShiftClosures" method="post" class="d-inline">
+        <form asp-action="BulkToggleShiftLock" asp-controller="ShiftClosures" method="post" class="d-inline"
+              data-reason-prompt="Kilidi açılacak kayıtlar varsa gerekçe gerekir (en az 10 karakter). Neden?">
             @Html.AntiForgeryToken()
             <input type="hidden" name="mode" value="toggle" />
             <input type="hidden" name="line" value="@Context.Request.Query["line"]" />
@@ -161,7 +162,8 @@
             <div id="fvBulkLockIds"></div>
             <button type="submit" class="btn btn-sm btn-warning" data-collect-ids="fvBulkLockIds" data-collect-from=".fv-shift-chk">Seçilenleri / Hattı Kilitle</button>
         </form>
-        <form asp-action="BulkToggleShiftLock" asp-controller="ShiftClosures" method="post" class="d-inline">
+        <form asp-action="BulkToggleShiftLock" asp-controller="ShiftClosures" method="post" class="d-inline"
+              data-reason-prompt="Kilit açma gerekçesi (en az 10 karakter; denetim izine yazılır):">
             @Html.AntiForgeryToken()
             <input type="hidden" name="mode" value="unlock" />
             <input type="hidden" name="line" value="@Context.Request.Query["line"]" />
@@ -224,7 +226,8 @@
                             @* Kilit açma / kilitleme yalnızca Admin'e açık (sunucu da [Authorize(Roles = Admin)] ile korur). *@
                             @if (User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Admin))
                             {
-                                <form method="post" action="/Portal/ToggleShiftLock" class="d-inline">
+                                <form method="post" action="/Portal/ToggleShiftLock" class="d-inline"
+                                      data-reason-prompt="@(item.IsLocked ? $"{item.ShiftCode} kilidini açma gerekçesi (en az 10 karakter; denetim izine yazılır):" : null)">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@item.Id" />
                                     <button type="submit" class="btn btn-outline-secondary btn-sm">@(item.IsLocked ? "Kilidi Aç" : "Kilitle")</button>

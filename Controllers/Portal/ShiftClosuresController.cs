@@ -63,7 +63,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
             .ToDictionaryAsync(x => x.Key!.Value, x => x.Count);
 
         // Form varsayılanı: bitmiş (ya da 1 saat içinde bitecek) en son vardiya ve o vardiyanın kayıt önerisi.
-        var window = ShiftCalendar.ToClose(FactoryTime.UtcNow);
+        var window = ShiftCalendar.ToClose(this.Clock().UtcNowDateTime());
         ViewBag.DefaultWindow = window;
         var firstLine = ActiveLineCodes().FirstOrDefault();
         ViewBag.DefaultSuggestion = firstLine is null ? null : await _shiftClosures.SuggestAsync(firstLine, window);
@@ -95,7 +95,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
             name = window.Name,
             start = window.StartUtc.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm"),
             end = window.EndUtc.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm"),
-            notStarted = window.StartUtc > FactoryTime.UtcNow,
+            notStarted = window.StartUtc > this.Clock().UtcNowDateTime(),
             closedAs = closedAs?.ShiftCode,
             closedLocked = closedAs?.IsLocked ?? false,
             downtimeMinutes = s.DowntimeMinutes,
@@ -168,37 +168,25 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult ToggleShiftLock(int id)
+    public async Task<IActionResult> ToggleShiftLock(int id, string? reason)
     {
-        if (id <= 0)
-        {
-            TempData["ErrorMessage"] = "Geçersiz vardiya kapanış kaydı.";
-            return RedirectToAction(nameof(ShiftClosures));
-        }
-
-        var item = _db.ShiftClosures.FirstOrDefault(x => x.Id == id);
-        if (item == null)
+        var current = await _db.ShiftClosures.AsNoTracking().Where(x => x.Id == id).Select(x => (bool?)x.IsLocked).FirstOrDefaultAsync();
+        if (current is null)
         {
             TempData["ErrorMessage"] = $"#{id} numaralı vardiya kapanış kaydı bulunamadı.";
             return RedirectToAction(nameof(ShiftClosures));
         }
 
-        item.IsLocked = !item.IsLocked;
-        var actor = CurrentActor();
-        var actionLabel = item.IsLocked ? "Vardiya Kilitlendi" : "Vardiya Kilidi Açıldı";
-        LogAudit("Vardiya Kapanış", actionLabel, $"{item.ShiftCode} ({item.LineCode}) | İşlem: {actor}");
-        _db.SaveChanges();
-
-        TempData["SuccessMessage"] = item.IsLocked
-            ? $"{item.ShiftCode} ({item.LineCode}) vardiyası yeniden kilitlendi."
-            : $"{item.ShiftCode} ({item.LineCode}) vardiya kilidi açıldı (denetim kaydı işlendi).";
+        // Kilit açma gerekçe ister (ShiftClosureService.SetLockAsync); kilitleme istemez.
+        var result = await _shiftClosures.SetLockAsync(id, !current.Value, reason, AuditActor.From(User));
+        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
         return RedirectToAction(nameof(ShiftClosures));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult BulkToggleShiftLock(string mode, string? line, string? lockState, int[]? selectedIds)
+    public IActionResult BulkToggleShiftLock(string mode, string? line, string? lockState, int[]? selectedIds, string? reason)
     {
         var normalizedMode = (mode ?? string.Empty).Trim().ToLowerInvariant();
         if (normalizedMode is not ("lock" or "unlock" or "toggle"))
@@ -230,6 +218,13 @@ public sealed class ShiftClosuresController : PortalControllerBase
             _ => !(records.Count > 0 && records.All(x => x.IsLocked)) // toggle: hepsi kilitliyse aç, değilse kilitle
         };
 
+        // Toplu kilit açma da gerekçe ister: tek tek açmaktan daha az denetlenebilir olmamalı.
+        if (!targetLock && ShiftClosureService.ValidateUnlockReason(reason) is { } reasonError)
+        {
+            TempData["ErrorMessage"] = reasonError;
+            return RedirectToAction(nameof(ShiftClosures), new { line, lockState });
+        }
+
         var changed = records.Where(r => r.IsLocked != targetLock).ToList();
         foreach (var rec in changed)
             rec.IsLocked = targetLock;
@@ -238,7 +233,8 @@ public sealed class ShiftClosuresController : PortalControllerBase
         {
             var codes = string.Join(", ", changed.Take(20).Select(r => $"{r.ShiftCode} ({r.LineCode})"));
             LogAudit("Vardiya Kapanış", targetLock ? "Toplu Kilitleme" : "Toplu Kilit Açma",
-                $"Kapsam: {scope} | {changed.Count} kayıt: {codes}{(changed.Count > 20 ? ", ..." : "")}");
+                $"Kapsam: {scope} | {changed.Count} kayıt: {codes}{(changed.Count > 20 ? ", ..." : "")}" +
+                (targetLock ? string.Empty : $" | Gerekçe: {reason!.Trim()}"));
             _db.SaveChanges();
         }
 
@@ -277,6 +273,6 @@ public sealed class ShiftClosuresController : PortalControllerBase
         var bytes = CsvText.ToExcelBytes(sb.ToString());
         LogAudit("Raporlama", "Vardiya Kapanış CSV İndirildi", $"Kayıt sayısı: {query.Count()}");
         _db.SaveChanges();
-        return File(bytes, CsvText.ContentType, $"Vardiya_Kapanis_{FactoryTime.Now:yyyyMMdd_HHmm}.csv");
+        return File(bytes, CsvText.ContentType, $"Vardiya_Kapanis_{this.Clock().FactoryNow():yyyyMMdd_HHmm}.csv");
     }
 }

@@ -54,11 +54,15 @@ public sealed class OperationRecordService
 
     private readonly AppDbContext _db;
     private readonly AuditTrail _audit;
+    private readonly TimeProvider _clock;
+    private readonly AppMetrics? _metrics;
 
-    public OperationRecordService(AppDbContext db, AuditTrail audit)
+    public OperationRecordService(AppDbContext db, AuditTrail audit, TimeProvider? clock = null, AppMetrics? metrics = null)
     {
         _db = db;
         _audit = audit;
+        _clock = clock ?? TimeProvider.System;
+        _metrics = metrics;
     }
 
     // ------------------------------------------------------------------
@@ -113,7 +117,7 @@ public sealed class OperationRecordService
 
     public async Task<OperationResult> AddAsync(OperationRecordInput input, IReadOnlyCollection<string> allowedCategories, AuditActor actor)
     {
-        var record = new OperationTaskRecord { Status = Open, CreatedAt = FactoryTime.UtcNow };
+        var record = new OperationTaskRecord { Status = Open, CreatedAt = _clock.UtcNowDateTime() };
         var error = await ApplyAsync(record, input, allowedCategories, actor, isNew: true);
         if (error is not null)
             return new OperationResult(false, error);
@@ -184,8 +188,11 @@ public sealed class OperationRecordService
             var closure = await _db.ShiftClosures.AsNoTracking().Where(c => c.Id == closureId)
                 .Select(c => new { c.ShiftCode, c.IsLocked }).FirstOrDefaultAsync();
             if (closure is { IsLocked: true })
+            {
+                _metrics?.LockedRecordEditBlocked();
                 return $"Bu kayıt kilitli {closure.ShiftCode} vardiya kapanışında sayıldı; değeri, hattı ve türü değiştirilemez. " +
                        "Düzeltme için önce kapanışın kilidini açın, kaydı düzeltin ve kapanışı revize edin.";
+            }
         }
 
         record.Code = code;

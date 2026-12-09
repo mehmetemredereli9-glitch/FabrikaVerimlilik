@@ -10,6 +10,11 @@ namespace FabrikaVerimlilik.Services;
 ///
 /// Tarih alanları (izin günleri, PDKS iş günü / giriş-çıkış saati, aksiyon termini) zaman damgası değildir:
 /// zaten fabrikanın yerel takvimindeki gün / saattir ve dönüştürülmez.
+///
+/// Saat okuma: iş kuralları (kapanış, kayıt, denetim izi, dashboard, giriş kilidi...) "şimdi"yi DI'dan gelen
+/// <see cref="TimeProvider"/> üzerinden okur (<c>clock.FactoryNow()</c>, <c>clock.UtcNowDateTime()</c>); testler
+/// FakeTimeProvider ile saati sabitler ya da ileri sarar. Aşağıdaki statik <see cref="Now"/> / <see cref="Today"/>
+/// yalnızca saate bağlı kural içermeyen yerler (dosya adı, demo verisi) içindir.
 /// </summary>
 public static class FactoryTime
 {
@@ -36,14 +41,23 @@ public static class FactoryTime
             $"Fabrika saat dilimi bulunamadı: '{id}'. Factory:TimeZone ayarına geçerli bir saat dilimi yazın (ör. Europe/Istanbul).");
     }
 
-    /// <summary>Veritabanına yazılacak an.</summary>
-    public static DateTime UtcNow => DateTime.UtcNow;
+    /// <summary>Sistem saatine göre şimdi (UTC). İş kurallarında <see cref="UtcNowDateTime"/> kullanın.</summary>
+    public static DateTime UtcNow => TimeProvider.System.UtcNowDateTime();
+
+    /// <summary>Sistem saatine göre fabrika duvar saati. İş kurallarında <see cref="FactoryNow"/> kullanın.</summary>
+    public static DateTime Now => TimeProvider.System.FactoryNow();
+
+    /// <summary>Sistem saatine göre fabrika takviminde bugün. İş kurallarında <see cref="FactoryToday"/> kullanın.</summary>
+    public static DateOnly Today => TimeProvider.System.FactoryToday();
+
+    /// <summary>Veritabanına yazılacak an (UTC, Kind = Utc).</summary>
+    public static DateTime UtcNowDateTime(this TimeProvider clock) => clock.GetUtcNow().UtcDateTime;
 
     /// <summary>Fabrikanın şu anki duvar saati (Kind = Unspecified).</summary>
-    public static DateTime Now => ToLocal(DateTime.UtcNow);
+    public static DateTime FactoryNow(this TimeProvider clock) => ToLocal(clock.UtcNowDateTime());
 
     /// <summary>Fabrika takvimine göre bugün.</summary>
-    public static DateOnly Today => DateOnly.FromDateTime(Now);
+    public static DateOnly FactoryToday(this TimeProvider clock) => DateOnly.FromDateTime(clock.FactoryNow());
 
     /// <summary>
     /// UTC zaman damgasını fabrika saatine çevirir. Veritabanından gelen değer UTC kabul edilir; sistem saatine
