@@ -12,7 +12,7 @@
       Sürümler bilerek sabit: herkes (ve CI) projeyi birebir aynı paketlerle derler. Güncellemek için
       README dosyasındaki "Paket güncelleme" bölümüne bakın; 11.x sürümler .NET 11 gerektirir.
     -->
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
