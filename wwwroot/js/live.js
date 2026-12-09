@@ -147,6 +147,35 @@
         showToast(update);
         if (isDashboard()) scheduleRefresh();
     });
+    // Makine kartı (OPC UA): her okumada hat durumları ve sayaçlar yerinde güncellenir.
+    var numberFormat = new Intl.NumberFormat('tr-TR');
+    connection.on('machines', function (payload) {
+        var card = document.getElementById('fvMachines');
+        if (!card) return;
+        var badge = card.querySelector('[data-machine-conn]');
+        if (badge) {
+            badge.textContent = payload.connected ? 'Bağlı' : 'Bağlantı yok';
+            badge.className = 'ms-auto badge ' + (payload.connected ? 'text-bg-success' : 'text-bg-warning');
+        }
+        (payload.lines || []).forEach(function (m) {
+            var box = card.querySelector('[data-machine-line="' + CSS.escape(m.line) + '"]');
+            if (!box) return;
+            box.classList.toggle('is-running', m.running);
+            box.classList.toggle('is-stopped', !m.running);
+            box.classList.remove('is-unknown');
+            box.querySelector('[data-field="status"]').textContent = m.status;
+            box.querySelector('[data-field="since"]').textContent = m.running ? '' : m.minutes + ' dk';
+            var count = box.querySelector('[data-field="count"]');
+            var text = numberFormat.format(m.count);
+            if (count.textContent !== text) {
+                count.textContent = text;
+                count.classList.remove('fv-tick');
+                void count.offsetWidth;
+                count.classList.add('fv-tick');
+            }
+        });
+    });
+
     connection.onreconnecting(function () { setState('offline'); });
     connection.onreconnected(function () {
         setState('live');

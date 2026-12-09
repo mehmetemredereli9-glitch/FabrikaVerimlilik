@@ -1,0 +1,43 @@
+@using System.Globalization
+@using Microsoft.Extensions.Options
+@inject IOptions<MachineOptions> MachineSettings
+@inject MachineStateStore Machines
+@*
+    Makine durumu kartı (OPC UA). Yalnızca Machines:Enabled=true iken görünür. İlk değerler sunucudan gelir;
+    sonrasında live.js her okumada (SignalR "machines" olayı) kartı yerinde günceller.
+*@
+@if (MachineSettings.Value.Enabled)
+{
+    var tr = new CultureInfo("tr-TR");
+    var now = Clock.UtcNowDateTime();
+    <div class="card mb-3 fv-machines" id="fvMachines">
+        <div class="card-header bg-white d-flex align-items-center gap-2 flex-wrap">
+            <span class="fw-semibold">Makine durumu</span>
+            <span class="text-body-secondary small">OPC UA · her @MachineSettings.Value.PollSeconds sn</span>
+            <span class="ms-auto badge @(Machines.Connected ? "text-bg-success" : "text-bg-warning")" data-machine-conn>
+                @(Machines.Connected ? "Bağlı" : "Bağlantı yok")
+            </span>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                @foreach (var line in MachineSettings.Value.EffectiveLines)
+                {
+                    var s = Machines.Get(line);
+                    var state = s is null ? "is-unknown" : s.Running ? "is-running" : "is-stopped";
+                    var minutes = s is null ? 0 : (int)Math.Max(0, (now - s.SinceUtc).TotalMinutes);
+                    <div class="col-sm-6 col-lg-4">
+                        <div class="fv-machine @state" data-machine-line="@line">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="fv-machine-dot" aria-hidden="true"></span>
+                                <span class="fw-semibold">@line</span>
+                                <span class="ms-auto small text-body-secondary" data-field="since">@(s is { Running: false } ? $"{minutes} dk" : "")</span>
+                            </div>
+                            <div class="fv-machine-status" data-field="status">@(s?.StatusText ?? "Veri bekleniyor")</div>
+                            <div class="small text-body-secondary">Sayaç <span class="fv-machine-count" data-field="count">@(s?.ProducedCount.ToString("N0", tr) ?? "—")</span></div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}

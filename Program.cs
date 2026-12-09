@@ -178,7 +178,20 @@ builder.Services.AddScoped<EnterpriseGovernanceService>();
 builder.Services.AddScoped<ShiftClosureService>();
 builder.Services.AddScoped<RecordDeletionService>();
 builder.Services.AddScoped<OperationRecordService>();
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database")
+    .AddCheck<MachineHealthCheck>("machines");
+
+// Makine bağlantısı (OPC UA): varsayılan kapalı. Açmak için Machines:Enabled=true (bkz. README → Makine bağlantısı).
+// Kapalıyken de durum deposu ve kayıt kuralları kayıtlıdır (dashboard kartı "kapalı" der, testler kuralları çalıştırır).
+builder.Services.Configure<MachineOptions>(builder.Configuration.GetSection(MachineOptions.Section));
+builder.Services.AddSingleton<MachineStateStore>();
+builder.Services.AddScoped<MachineDowntimeRecorder>();
+if (builder.Configuration.GetValue<bool>($"{MachineOptions.Section}:Enabled"))
+{
+    builder.Services.AddSingleton<IMachineConnector, OpcUaMachineConnector>();
+    builder.Services.AddHostedService<MachineMonitorService>();
+}
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<ShiftReportService>();
 builder.Services.AddScoped<UserManagementService>();

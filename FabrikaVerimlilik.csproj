@@ -21,6 +21,9 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <!-- Makine bağlantısı (OPC UA istemcisi, OPC Foundation resmi .NET kütüphanesi). -->
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="1.5.378.196" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="1.5.378.196" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.4.1-pre1" />
@@ -37,14 +40,14 @@
   </ItemGroup>
 
   <!--
-    Test projesi bu klasörün altında (tests/) duruyor. Web projesi varsayılan olarak alt
-    klasörlerdeki tüm .cs dosyalarını derlediği için test kodunu buradan hariç tutuyoruz.
+    Test projesi (tests/) ve makine simülatörü (tools/) bu klasörün altında duruyor. Web projesi varsayılan
+    olarak alt klasörlerdeki tüm .cs dosyalarını derlediği için onları buradan hariç tutuyoruz.
   -->
   <ItemGroup>
-    <Compile Remove="tests/**" />
-    <Content Remove="tests/**" />
-    <EmbeddedResource Remove="tests/**" />
-    <None Remove="tests/**" />
+    <Compile Remove="tests/**;tools/**" />
+    <Content Remove="tests/**;tools/**" />
+    <EmbeddedResource Remove="tests/**;tools/**" />
+    <None Remove="tests/**;tools/**" />
   </ItemGroup>
 
 </Project>

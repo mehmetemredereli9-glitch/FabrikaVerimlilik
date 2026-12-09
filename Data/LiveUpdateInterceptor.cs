@@ -135,8 +135,17 @@ public sealed class LiveUpdateInterceptor(ILiveUpdatePublisher publisher, ILogge
         var r = entry.Entity;
         var isLoss = r.Category is OperationRecordService.CategoryDowntime or OperationRecordService.CategoryScrap;
         var kind = isLoss ? "loss" : "task";
+        var fromMachine = r.Owner == MachineSignals.Owner;
         switch (entry.State)
         {
+            case EntityState.Added when fromMachine:
+                return new LiveUpdate("machine", $"{r.LineCode} makinesi durdu", $"{r.Code} · {r.Title}",
+                    r.LineCode, LiveAudience.Everyone, "danger");
+
+            case EntityState.Modified when fromMachine && entry.Property(x => x.ImpactMinutesOrQty).IsModified:
+                return new LiveUpdate("machine", $"{r.LineCode} makinesi yeniden çalışıyor", $"{r.Code} · {r.ImpactMinutesOrQty} dk duruş kaydedildi",
+                    r.LineCode, LiveAudience.Everyone, "success");
+
             case EntityState.Added when r.Category == OperationRecordService.CategoryDowntime:
                 return new LiveUpdate(kind, $"{r.LineCode} hattında duruş", $"{r.Code} · {r.Title} · {r.ImpactMinutesOrQty} dk",
                     r.LineCode, LiveAudience.Everyone, "danger");
@@ -185,6 +194,7 @@ public sealed class LiveUpdateInterceptor(ILiveUpdatePublisher publisher, ILogge
                 "closure" => $"{items.Count} vardiya kapanışı kaydedildi",
                 "closure-lock" => $"{items.Count} kapanışın kilidi değişti",
                 "loss" => $"{items.Count} duruş / fire kaydı değişti",
+                "machine" => $"{items.Count} makine durumu değişti",
                 _ => $"{items.Count} görev değişti"
             };
             result.Add(new LiveUpdate(group.Key.Kind, title, lines.Length > 0 ? $"Hatlar: {lines}" : "Toplu işlem",

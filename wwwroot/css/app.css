@@ -319,6 +319,27 @@ body {
 .fv-toast .btn-close-sm { font-size: .65rem; }
 .fv-toast-action { font-weight: 600; text-decoration: none; }
 
+/* Makine durumu kartı (OPC UA) */
+.fv-machine {
+    border: 1px solid var(--bs-border-color);
+    border-radius: .75rem;
+    padding: .75rem .9rem;
+    background: var(--fv-surface-2);
+    transition: border-color .3s, background-color .3s;
+}
+.fv-machine-dot { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; flex: 0 0 auto; }
+.fv-machine-status { font-weight: 600; margin: .35rem 0 .15rem; }
+.fv-machine-count { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--bs-body-color); display: inline-block; }
+.fv-machine.is-running .fv-machine-dot { background: #22c55e; animation: fv-live-ring 2.4s infinite; }
+.fv-machine.is-running .fv-machine-status { color: #15803d; }
+.fv-machine.is-stopped { border-color: rgba(220, 38, 38, .55); background: rgba(220, 38, 38, .07); }
+.fv-machine.is-stopped .fv-machine-dot { background: #dc2626; }
+.fv-machine.is-stopped .fv-machine-status { color: #b91c1c; }
+[data-bs-theme="dark"] .fv-machine.is-running .fv-machine-status { color: #4ade80; }
+[data-bs-theme="dark"] .fv-machine.is-stopped .fv-machine-status { color: #f87171; }
+.fv-tick { animation: fv-tick .5s ease-out; }
+@keyframes fv-tick { 0% { transform: translateY(-3px); opacity: .4; } 100% { transform: none; opacity: 1; } }
+
 /* Canlı güncellemede değeri değişen kart / satır kısa süre parlar. */
 .fv-flash { animation: fv-flash 1.8s ease-out; }
 @keyframes fv-flash {
@@ -326,7 +347,8 @@ body {
     100% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0); background-color: transparent; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .fv-live[data-state="live"] .fv-live-dot, .fv-live.fv-live-pulse .fv-live-dot, .fv-flash { animation: none; }
+    .fv-live[data-state="live"] .fv-live-dot, .fv-live.fv-live-pulse .fv-live-dot, .fv-flash,
+    .fv-machine.is-running .fv-machine-dot, .fv-tick { animation: none; }
 }
 
 /* Yazdırma: yalnızca içerik */
