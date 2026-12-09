@@ -29,8 +29,8 @@ public sealed class LineSimulator(string code, int unitsPerMinute)
             ProducedCount += whole;
             _fraction -= whole;
 
-            // Demo modunda ortalama ~1 dakikada, normal modda ~5 dakikada bir hat başına duruş.
-            var chance = fast ? 1.0 / 60 : 1.0 / 300;
+            // Demo modunda ortalama ~2 dakikada, normal modda ~10 dakikada bir hat başına duruş.
+            var chance = fast ? 1.0 / 120 : 1.0 / 600;
             if (random.NextDouble() < chance)
             {
                 var seconds = fast ? random.Next(20, 50) : random.Next(60, 240);

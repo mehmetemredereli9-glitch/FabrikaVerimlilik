@@ -50,7 +50,19 @@ await application
 await application.CheckApplicationInstanceCertificates(false);
 
 var server = new SimulatorServer(lines);
-await application.Start(server);
+try
+{
+    await application.Start(server);
+}
+catch (ServiceResultException ex) when (ex.StatusCode == StatusCodes.BadNoCommunication)
+{
+    Console.ForegroundColor = ConsoleColor.Yellow;
+    Console.WriteLine($"  {port} portu kullanımda: büyük olasılıkla başka bir simülatör penceresi hâlâ açık.");
+    Console.WriteLine("  O pencereyi kapatın ya da başka port deneyin:  --port 4841");
+    Console.WriteLine("  (Uygulamayı da aynı porta yönlendirin:  --Machines:Endpoint=opc.tcp://localhost:4841)");
+    Console.ResetColor();
+    return 1;
+}
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 Console.WriteLine();
@@ -59,6 +71,10 @@ Console.WriteLine($"  Ad alanı: {SimulatorNodeManager.NamespaceUri}");
 Console.WriteLine($"  Mod: {(fast ? "demo (sık ve kısa duruşlar)" : "normal")}");
 Console.WriteLine("  Tuşlar: 1 / 2 / 3 = o hattı durdur / çalıştır,  Q = kapat");
 Console.WriteLine();
+
+// Windows konsolunda pencereye tıklamak "seçim (QuickEdit)" moduna sokar ve ekrana yazan program donar:
+// simülasyon durur, değerler takılı kalır. Bu pencerede o mod kapatılır.
+ConsoleQuickEdit.Disable();
 
 var random = new Random();
 using var cts = new CancellationTokenSource();
@@ -89,6 +105,7 @@ while (!cts.IsCancellationRequested)
 
 Console.WriteLine("  Kapatılıyor...");
 server.Stop();
+return 0;
 
 static void Report(string message)
 {
@@ -96,4 +113,32 @@ static void Report(string message)
     Console.ForegroundColor = stopped ? ConsoleColor.Red : ConsoleColor.Green;
     Console.WriteLine($"  {DateTime.Now:HH:mm:ss}  {message}");
     Console.ResetColor();
+}
+
+/// <summary>Windows konsolunda QuickEdit (fareyle seçim) modunu kapatır; diğer sistemlerde bir şey yapmaz.</summary>
+internal static partial class ConsoleQuickEdit
+{
+    private const int StdInputHandle = -10;
+    private const uint EnableQuickEditMode = 0x0040;
+    private const uint EnableExtendedFlags = 0x0080;
+
+    public static void Disable()
+    {
+        if (!OperatingSystem.IsWindows() || Console.IsInputRedirected)
+            return;
+        var handle = GetStdHandle(StdInputHandle);
+        if (GetConsoleMode(handle, out var mode))
+            SetConsoleMode(handle, (mode & ~EnableQuickEditMode) | EnableExtendedFlags);
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll")]
+    private static partial nint GetStdHandle(int handle);
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool GetConsoleMode(nint handle, out uint mode);
+
+    [System.Runtime.InteropServices.LibraryImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static partial bool SetConsoleMode(nint handle, uint mode);
 }

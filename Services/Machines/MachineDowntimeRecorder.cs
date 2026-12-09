@@ -7,7 +7,8 @@ namespace FabrikaVerimlilik.Services;
 /// <summary>
 /// Makineden gelen durum değişikliklerini duruş kaydına çevirir (iş kuralları burada, testli):
 ///  • Çalışan makine durursa: o hat için otomatik bir duruş kaydı açılır ("Kalıp sıkışması (makine)", 0 dk).
-///  • Makine yeniden çalışırsa: açık kaydın süresi gerçek duruş süresiyle (dakika, yukarı yuvarlanır) yazılır.
+///  • Makine yeniden çalışırsa: açık kaydın süresi gerçek duruş süresiyle (dakika, yukarı yuvarlanır) yazılır
+///    ve kayıt "Kapandı" olur (olay bitti; açık iş listesini makine olaylarıyla doldurmaz).
 ///  • Aynı duruş için iki kayıt açılmaz; uygulama yeniden başlarsa yarım kalan kayıt bulunup tamamlanır.
 ///  • Kayıt kilitli bir vardiya kapanışına bağlandıysa süre değiştirilmez (kilit kuralı makine için de geçerli).
 ///  • Pasif ya da tanımsız hattın sinyali yok sayılır.
@@ -89,6 +90,7 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
 
         var minutes = Math.Max(1, (int)Math.Ceiling((nowUtc - record.CreatedAt).TotalMinutes));
         record.ImpactMinutesOrQty = minutes;
+        record.Status = "Kapandı";
         audit.Add(Actor, AuditModule, "Makine Duruşu Kapandı", $"{record.Code} ({record.LineCode}) | Süre: {minutes} dk");
         return true;
     }

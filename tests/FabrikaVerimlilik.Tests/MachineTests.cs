@@ -91,7 +91,9 @@ public class MachineTests : IDisposable
         var changes = await ApplyAsync(Running());
 
         Assert.Equal(1, changes);
-        Assert.Equal(4, Assert.Single(await MachineRecordsAsync()).ImpactMinutesOrQty);
+        var record = Assert.Single(await MachineRecordsAsync());
+        Assert.Equal(4, record.ImpactMinutesOrQty);
+        Assert.Equal("Kapandı", record.Status); // olay bitti: açık iş listesinde kalmaz
         await using var db = _database.CreateContext();
         Assert.True(await db.AuditLogs.AnyAsync(a => a.Action == "Makine Duruşu Kapandı" && a.Detail.Contains("4 dk")));
     }

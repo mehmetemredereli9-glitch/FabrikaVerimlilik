@@ -11,6 +11,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>FabrikaVerimlilik.PlcSimulator</RootNamespace>
+    <!-- Windows konsolunun QuickEdit modunu kapatan küçük sistem çağrısı (LibraryImport) için. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
