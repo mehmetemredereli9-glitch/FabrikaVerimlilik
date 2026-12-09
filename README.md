@@ -9,13 +9,13 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 > **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
-> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring and 403 automated tests (unit + end-to-end).
+> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring and 416 automated tests (unit + end-to-end).
 
 | | |
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Operatör duruşu / fireyi anında bildirir → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 403 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 416 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Makineden otomatik veri (PLC / SCADA), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi, SHA-256 zincirli denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
@@ -54,6 +54,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 | **Kullanıcı yönetimi** | Hesap açma (tek seferlik geçici şifre), rol değiştirme, kilit açma, şifre sıfırlama; son aktif Admin korunur. |
 | **Denetim izi** | Kritik her işlem (kapanış, onay, silme, rapor indirme, yetki değişikliği...) kim / ne zaman / ne yaptı olarak kaydedilir. Kayıtlar **SHA-256 hash zinciriyle** birbirine bağlıdır: veritabanında elle değiştirilen ya da aradan silinen kayıt ekranda tespit edilir (sınırları için Güvenlik bölümüne bakın). |
 | **REST API + Swagger** | Vardiya kapanışı, OEE özeti ve hatlar için sürümlü JSON API; ekranlarla aynı iş kuralları. |
+| **Canlı ekran (SignalR)** | Bir vardiya kapandığında, duruş / fire girildiğinde ya da kilit açıldığında açık olan tüm ekranlara **anında bildirim** düşer; dashboard **sayfa yenilenmeden** güncellenir ve değişen göstergeler kısa süre vurgulanır. Kilit açma gibi yönetim olaylarını yalnızca yönetici ve mühendis görür. Üst çubuktaki nokta bağlantı durumunu gösterir, kopan bağlantı kendiliğinden yeniden kurulur. |
 
 ## Ekran görüntüleri
 
@@ -142,6 +143,9 @@ flowchart LR
     CLK[[TimeProvider]] -.-> S
     MET[[AppMetrics]] -.-> OTEL[(OpenTelemetry<br/>OTLP → Aspire / Grafana)]
     S --> EF[(EF Core 10<br/>SQLite)]
+    EF -.->|kayıt başarılıysa| LIVE[LiveUpdateInterceptor]
+    LIVE --> HUB[SignalR hub<br/>/hubs/live]
+    HUB -.->|bildirim + canlı dashboard| B
     MIG[Migrations] --> EF
     H[/health/] --> EF
 ```
@@ -153,6 +157,11 @@ flowchart LR
 - **Arayüz:** Bootstrap 5.3 üzerine tek tema dosyası (`wwwroot/css/app.css`), **açık / koyu tema** (tercih tarayıcıda
   saklanır, ilk açılışta işletim sistemine uyar), telefon ve tablette açılır kapanır menü. Yazı tipi ve simgeler
   sunucudan gelir (CDN yok; CSP ile uyumlu, sayfada gömülü betik yok).
+- **Canlı ekran tek noktadan:** Bildirimleri servisler değil, veritabanı katmanındaki tek bir yakalayıcı
+  (`LiveUpdateInterceptor`, EF Core `SaveChangesInterceptor`) üretir. Böylece ekran, REST API ve toplu işlemler aynı
+  bildirimi üretir; olay kayıttan önce toplanır, **yalnızca kayıt başarılıysa** gönderilir (çakışan kapanış bildirim
+  üretmez), toplu işlemler tek özet bildirime iner, SignalR'a ulaşılamazsa işlem bozulmaz. Bildirim metni ekrana
+  `textContent` ile yazılır (HTML olarak yorumlanmaz).
 - **Tek OEE formülü:** `OeeCalculator` her yerde (kapanış, dashboard, rapor, API) kullanılır. Dönem OEE'si vardiya
   yüzdelerinin ortalaması değil, **toplam adet ve sürelerden** hesaplanır.
 - **Zaman: veritabanı UTC, ekran fabrika saati.** Tüm zaman damgaları UTC saklanır; ekran, CSV, "bugün" ve dönem
@@ -223,7 +232,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**403 test**, iki katman:
+**416 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
@@ -233,6 +242,8 @@ dotnet test tests/FabrikaVerimlilik.Tests
 - **Uçtan uca testler** (`WebApplicationFactory`): uygulamanın tamamı bellekte başlatılır ve gerçek HTTP istekleri
   gönderilir — ana ekranlar × her rol için yetki matrisi, gerçek giriş akışı (antiforgery + cookie + zorunlu şifre
   değişikliği), API durum kodları, form iş kuralları, güvenlik başlıkları ve sayfalarda gömülü betik kalmadığı.
+  Canlı ekran gerçek SignalR istemcisiyle test edilir: oturumsuz bağlantı reddedilir, API'den kapatılan vardiya
+  bağlı operatör ekranına düşer, yönetim olayları operatöre gitmez.
 
 **Kod kapsamı** (satır, migration'lar ve üretilen kod hariç): iş kuralları (`Services`) **%84**, veri katmanı **%97**,
 uygulama geneli **%72**. CI bu değerler eşiğin (80 / 90 / 70) altına düşerse kırılır (`tools/coverage_gate.py`).
@@ -276,12 +287,13 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
 
 ```
 Controllers/        MVC ekranları (Portal/* modülleri) ve Api/* (REST)
+Hubs/               SignalR canlı güncelleme kanalı
 Services/           İş kuralları: vardiya kapanışı, OEE, rapor, dashboard, çizelge, kullanıcı, denetim izi
 Data/               DbContext, açılış (migrate + örnek veri), eski veritabanı yükseltici
 Migrations/         EF Core geçişleri (şemanın tek kaynağı)
 Models/             Entity'ler
 Views/              Razor görünümleri
-wwwroot/            app.css (tema), js/ (site, theme, dashboard...), img/icons.svg, fonts/ (Inter), lib/ (Bootstrap, Chart.js)
+wwwroot/            app.css (tema), js/ (site, theme, dashboard, live...), img/icons.svg, fonts/ (Inter), lib/ (Bootstrap, Chart.js, SignalR istemcisi)
 tests/              xUnit: servis testleri + Integration/ (uçtan uca, güvenlik)
 tools/              CI yardımcıları (kod kapsamı eşiği)
 .github/workflows/  CI
@@ -301,7 +313,8 @@ Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı 
 - **Tek uygulama örneği için tasarlandı:** SQLite + süreç içi kilit (denetim zinciri, eşzamanlı kapanış) tek sunucuda
   doğrudur. Birden çok örnek / yüksek erişilebilirlik için PostgreSQL / SQL Server ve veritabanı seviyesinde kilit
   (ör. `SELECT ... FOR UPDATE` ya da advisory lock) gerekir; iş kuralları servislerde olduğu için değişiklik veri
-  katmanıyla sınırlı kalır.
+  katmanıyla sınırlı kalır. Canlı ekran da tek örnek içindir: birden çok örnekte SignalR için ortak bir ileti
+  katmanı (Redis backplane ya da Azure SignalR) gerekir.
 - **Bordro ve izin bakiyesi bilerek kapsam dışıdır:** proje bir MES / OEE uygulamasıdır; yarım kalmış bir
   bordro modülü yerine çıkarılmıştır. İzin talebi, çakışma kontrolü ve onay akışı ise tam çalışır.
 - **Haftalık çizelge** sabit V1 / V2 / V3 pencereleriyle 8 günlük bir döngü önerir; "Standart Çalışma Planları"
