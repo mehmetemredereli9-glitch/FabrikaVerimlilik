@@ -422,16 +422,6 @@ public static class DbInitializer
             );
         }
 
-        if (!db.PayrollSummaries.Any())
-        {
-            db.PayrollSummaries.AddRange(
-                new PayrollSummary { Code = "OP-101", EmployeeName = "Mehmet Kaya", TeamName = "A Ekibi", WorkedDays = 22, RegularHours = 176m, OvertimeHours = 12m, BaseSalary = 42000m, BonusAmount = 4500m, Status = "Onaylandı" },
-                new PayrollSummary { Code = "MH-202", EmployeeName = "Zeynep Koç", TeamName = "A Ekibi", WorkedDays = 22, RegularHours = 176m, OvertimeHours = 8m, BaseSalary = 54000m, BonusAmount = 5000m, Status = "Onaylandı" },
-                new PayrollSummary { Code = "OP-104", EmployeeName = "Onur Kılıç", TeamName = "B Ekibi", WorkedDays = 21, RegularHours = 168m, OvertimeHours = 6m, BaseSalary = 39500m, BonusAmount = 2000m, Status = "Bekliyor" },
-                new PayrollSummary { Code = "SF-301", EmployeeName = "Selin Doğan", TeamName = "Vardiya Liderleri", WorkedDays = 22, RegularHours = 176m, OvertimeHours = 14m, BaseSalary = 58000m, BonusAmount = 6000m, Status = "Bekliyor" }
-            );
-        }
-
         if (!db.LeaveRequestRecords.Any())
         {
             db.LeaveRequestRecords.AddRange(

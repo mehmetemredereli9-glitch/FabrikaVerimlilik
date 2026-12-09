@@ -96,7 +96,7 @@ harf + rakam içermeli ve kullanıcı adını içeremez).
 
 | Kullanıcı | Rol | Görebildikleri |
 |---|---|---|
-| `selin.dogan` | **Admin** (Fabrika Müdürü) | Her şey: kullanıcı yönetimi, bordro, hatlar, denetim izi, yedekleme |
+| `selin.dogan` | **Admin** (Fabrika Müdürü) | Her şey: kullanıcı ve personel yönetimi, hatlar, kilit açma, denetim izi, yedekleme |
 | `zeynep.koc` | **Engineer** (Vardiya Mühendisi) | Vardiya kapanışı, raporlar, izin onayı, PDKS kaydı, görevler |
 | `mehmet.kaya`, `ali.yilmaz` | **Worker** (Operatör) | **Kendi** izin ve giriş-çıkış kayıtları, izin talebi; hat panosu (dashboard), görev ve duruş / fire bildirimi. Vardiya kapanışları, raporlar ve personel verileri kapalıdır. |
 
@@ -169,7 +169,7 @@ iki kez cezalandırılmaz (standart OEE tanımı).
 | Yetki | Rol bazlı yetki her işlemde sunucuda; operatör yalnızca kendi kayıtlarını görür (KVKK: izin nedenleri sağlık bilgisi içerebilir). Personel kartı pasife alınan çalışanın hesabı giriş yapamaz ve açık oturumu düşer |
 | Hatalar | Canlıda iç ayrıntı göstermeyen hata sayfası; API'de RFC 9457 ProblemDetails |
 | Denetim izi bütünlüğü | Her kayıt bir öncekinin özetini içeren SHA-256 zinciriyle yazılır (`AuditChain`); Denetim İzi ekranı zinciri doğrular ve ilk bozuk kaydı gösterir (zincir başladıktan sonra özeti boşaltılmış kayıt da kırılma sayılır). **Sınır:** zincir anahtarsızdır; veritabanına tam yazma erişimi olan biri tüm zinciri yeniden hesaplayabilir ve en sondaki kayıtların silinmesi tek başına fark edilmez. Bu nedenle zincir uygulama dışından yapılan basit düzeltmeleri yakalar, güçlü kanıt için son özetin ayrıca (ör. yedekle) saklanması gerekir. |
-| Dört göz ilkesi | Kimse kendi bordrosunu ya da izin talebini onaylayamaz; personel kartına bağlı olmayan hesap onay veremez; onay ve geri alma denetim izine yazılır |
+| Dört göz ilkesi | Kimse kendi izin talebini onaylayamaz; personel kartına bağlı olmayan hesap onay veremez; yönetici kendi hesabını başka bir karta bağlayamaz; her karar denetim izine yazılır |
 | Bağımlılıklar | CI her derlemede doğrudan ve dolaylı paketleri bilinen açıklara karşı tarar |
 
 ## REST API
@@ -214,7 +214,13 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
   ```
   Uygulama açılışta bekleyen geçişleri kendisi uygular.
 - Yönetici, **Kurumsal Kontrol Merkezi** ekranından tutarlı bir yedek alabilir (`VACUUM INTO`; WAL'daki son
-  yazılanlar dahil).
+  yazılanlar dahil). Yedeğin **geri yüklenebildiği** de test edilir: yedek dosyası uygulamanın veritabanı olarak
+  açılır; şema güncel, veri eksiksiz, bütünlük kontrolü ve denetim zinciri sağlam olmalıdır (`BackupRestoreTests`).
+  Geri yüklemek için uygulama durdurulur ve yedek dosyası `FabrikaVerimlilik.db` adıyla yerine konur.
+- **Sağlık kontrolü:** `GET /health` oturum gerektirmeden `Healthy` / `Unhealthy` döner (veritabanı okunabiliyor mu).
+  Ters vekil, Docker ya da izleme aracı için; hata ayrıntısı dışarı verilmez, loga yazılır.
+- Oturum anahtarı klasörü (`Storage:DataProtectionKeys`) yazılamıyorsa uygulama açılışta **net bir hata mesajıyla**
+  durur; aksi halde form içeren her sayfa sebebi belirsiz 500 hatası verirdi.
 - Veritabanı dosyası depoya **girmez** (`.gitignore`); her kurulum kendi veritabanını oluşturur.
 
 ## Proje yapısı
@@ -242,9 +248,8 @@ Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı 
   için `TZ=Europe/Istanbul` verilmelidir.
 - **Vardiya devir onayı** iki farklı yetkili gerektirir; tek yöneticili kurulumda devir onaylanamaz.
 - **Denetim zinciri anahtarsızdır** (ayrıntı Güvenlik bölümünde).
-- **Bordro ve izin bakiyesi ekranları gösterim amaçlıdır:** bordro satırları örnek veridir (oluşturma ekranı yok;
-  toplam ücret 176 saat ve 1,5 kat fazla mesai varsayımıyla hesaplanır, Fazla Mesai Kuralları tablosunu kullanmaz),
-  "İzin Bakiyeleri" ekranı bakiye hesaplamaz, onay geçmişini listeler. Çekirdek kapsam vardiya / OEE tarafıdır.
+- **Bordro ve izin bakiyesi bilerek kapsam dışıdır:** proje bir MES / OEE uygulamasıdır; yarım kalmış bir
+  bordro modülü yerine çıkarılmıştır. İzin talebi, çakışma kontrolü ve onay akışı ise tam çalışır.
 - **Haftalık çizelge** sabit V1 / V2 / V3 pencereleriyle 8 günlük bir döngü önerir; "Standart Çalışma Planları"
   tablosundaki tanımları henüz kullanmaz.
 - **Destek talepleri** tüm kullanıcılara açık bir iç bildirim listesidir (kişiye özel değildir).

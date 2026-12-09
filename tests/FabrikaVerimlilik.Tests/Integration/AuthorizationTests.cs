@@ -19,8 +19,9 @@ public class AuthorizationTests : IClassFixture<TestAppFactory>
         "/Users",
         "/Portal/Stations",
         "/Portal/AuditLogs",
-        "/Portal/Payroll",
         "/Portal/Personnel",
+        "/Portal/Teams",
+        "/Portal/Branches",
         "/Portal/WorkSchedules",
         "/Portal/OvertimeRules",
         "/Enterprise"
@@ -30,7 +31,6 @@ public class AuthorizationTests : IClassFixture<TestAppFactory>
     public static TheoryData<string> ManagerPages => new()
     {
         "/Reports",
-        "/Portal/LeaveBalances",
         "/Portal/ShiftClosures"
     };
 
@@ -41,7 +41,12 @@ public class AuthorizationTests : IClassFixture<TestAppFactory>
         "/Portal/Attendance",
         "/Portal/LeaveRequests",
         "/Portal/Tasks",
-        "/Portal/DowntimeAnalysis"
+        "/Portal/DowntimeAnalysis",
+        "/Portal/LateArrivals",
+        "/Portal/MasterCodes",
+        "/Portal/Support",
+        "/Portal/Settings",
+        "/Portal/UserGuide"
     };
 
     [Theory]
@@ -102,6 +107,16 @@ public class AuthorizationTests : IClassFixture<TestAppFactory>
         var response = await _factory.CreateClientAs(AppRoles.Worker).GetAsync(url);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task HealthEndpoint_IsAnonymous_AndRevealsNothing()
+    {
+        // İzleme araçları giriş yapmadan kontrol edebilmeli; yanıt yalnızca durum kelimesi olmalı.
+        var response = await _factory.CreateClientAs(null).GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

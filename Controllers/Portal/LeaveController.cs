@@ -188,30 +188,4 @@ public sealed class LeaveController : PortalControllerBase
         TempData["SuccessMessage"] = $"{item.EmployeeName} izin talebi: {status}.";
         return RedirectToAction(nameof(LeaveRequests));
     }
-
-    [Authorize(Roles = AppRoles.AdminOrEngineer)]
-    public IActionResult LeaveBalances(string? search, string? status, string? leaveType)
-    {
-        var all = _db.LeaveRequestRecords.ToList();
-        var defaultTypes = new[] { "Y\u0131ll\u0131k \u0130zin", "Mazeret \u0130zni", "Rapor / Sa\u011fl\u0131k", "\u00dccretsiz \u0130zin" };
-        var types = defaultTypes
-            .Concat(all.Select(x => x.LeaveType))
-            .Where(x => !string.IsNullOrWhiteSpace(x))
-            .Select(x => x.Trim())
-            .Distinct()
-            .OrderBy(x => x)
-            .ToList();
-
-        IEnumerable<LeaveRequestRecord> query = all;
-
-        query = query.Search(search, x => x.Code, x => x.EmployeeName, x => x.LeaveType);
-        query = query.WhereEquals(leaveType, x => x.LeaveType);
-        query = query.WhereEquals(status, x => x.Status);
-
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
-        ViewBag.LeaveType = string.IsNullOrWhiteSpace(leaveType) ? "T\u00fcm\u00fc" : leaveType.Trim();
-        ViewBag.LeaveTypes = types;
-        return View(query.OrderByDescending(x => x.Id).ToList());
-    }
 }

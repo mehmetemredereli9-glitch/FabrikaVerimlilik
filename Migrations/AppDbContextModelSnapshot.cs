@@ -448,48 +448,6 @@ namespace FabrikaVerimlilik.Migrations
                     b.ToTable("OvertimePolicies");
                 });
 
-            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.PayrollSummary", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<decimal>("BaseSalary")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("BonusAmount")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Code")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("EmployeeName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("OvertimeHours")
-                        .HasColumnType("TEXT");
-
-                    b.Property<decimal>("RegularHours")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("TeamName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("WorkedDays")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("PayrollSummaries");
-                });
-
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.ProductionLine", b =>
                 {
                     b.Property<int>("Id")

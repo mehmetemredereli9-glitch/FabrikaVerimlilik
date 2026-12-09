@@ -162,17 +162,6 @@
             </a>
         </div>
     }
-    @if (Model.PendingPayrolls is not null)
-    {
-        <div class="col">
-            <a asp-controller="Payroll" asp-action="Payroll" class="text-decoration-none">
-                <div class="card border-0 shadow-sm h-100"><div class="card-body py-3">
-                    <div class="small text-muted fw-semibold">ONAY BEKLEYEN BORDRO</div>
-                    <div class="fw-bold fs-5 text-dark">@Model.PendingPayrolls kişi</div>
-                </div></div>
-            </a>
-        </div>
-    }
     @if (Model.ActivePersonnel is not null)
     {
         <div class="col">
