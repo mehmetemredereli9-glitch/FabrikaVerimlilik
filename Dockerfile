@@ -2,7 +2,7 @@
 # FabrikaVerimlilik MES — çok aşamalı imaj: SDK ile derlenir, yalnızca çalışma zamanıyla (ASP.NET) taşınır.
 
 # ---- 1) Derleme ----
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Önce yalnızca proje dosyası: paketler değişmedikçe "restore" katmanı önbellekten gelir.
