@@ -1,27 +1,30 @@
 @{
-    ViewData["Title"] = "Sistem Ayarları, Roller & Yetkiler";
+    ViewData["Title"] = "Sistem Kuralları, Roller & Yetkiler";
 }
-
+@* Bu sayfadaki her madde kodda uygulanan bir kuralı anlatır (ayar ekranı değil, bilgilendirme sayfasıdır). *@
 <div class="row g-3">
     <div class="col-md-6">
         <div class="card p-4 h-100">
             <h5 class="fw-semibold mb-2">Vardiya &amp; OEE Kuralları</h5>
-            <p class="text-muted small">Aktif vardiya kapatma, revizyon gerekçesi zorunluluğu ve Pareto kayıp eşikleri kurumsal standartlara göre yapılandırılmıştır.</p>
+            <p class="text-muted small">Uygulamanın sunucu tarafında zorunlu tuttuğu kurallar.</p>
             <ul class="list-group list-group-flush small mb-3">
-                <li class="list-group-item d-flex justify-content-between"><span>Kapalı Vardiya Revizyon Gerekçesi</span><span class="badge bg-success">Zorunlu</span></li>
-                <li class="list-group-item d-flex justify-content-between"><span>Vardiya Devir Onay Akışı</span><span class="badge bg-success">Aktif</span></li>
-                <li class="list-group-item d-flex justify-content-between"><span>CSV / Excel Dışa Aktarım</span><span class="badge bg-primary">Aktif</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Kapatılan vardiya kilitlenir, değiştirilemez</span><span class="badge bg-success">Zorunlu</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Aynı hat + vardiya ikinci kez kapatılamaz</span><span class="badge bg-success">Zorunlu</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Kilidi yalnızca Admin açar; her açma denetim izine yazılır</span><span class="badge bg-success">Zorunlu</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>OEE'nin ideal hızı hattın ana verisinden gelir</span><span class="badge bg-success">Zorunlu</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>Raporlar yalnızca kilitli kapanışları sayar</span><span class="badge bg-success">Zorunlu</span></li>
+                <li class="list-group-item d-flex justify-content-between"><span>CSV / Excel dışa aktarımı denetim izine yazılır</span><span class="badge bg-primary">Aktif</span></li>
             </ul>
             <div class="d-flex gap-2">
                 <a asp-controller="Home" asp-action="Index" class="btn btn-primary btn-sm">OEE Paneli</a>
-                <a asp-controller="Facilities" asp-action="Locations" class="btn btn-outline-secondary btn-sm">Hat &amp; Konumlar</a>
+                <a href="/Portal/UserGuide" class="btn btn-outline-secondary btn-sm">Kullanım Rehberi</a>
             </div>
         </div>
     </div>
     <div class="col-md-6">
         <div class="card p-4 h-100">
             <h5 class="fw-semibold mb-2">Kullanıcı Rolleri &amp; Yetki Matrisi</h5>
-            <p class="text-muted small">Saha operasyonlarında görev dağılımı ve onay yetkileri.</p>
+            <p class="text-muted small">Yetki her işlemde sunucuda kontrol edilir; menüde görünmeyen bir sayfaya adresle de girilemez.</p>
             <table class="table table-sm mb-0">
                 <thead>
                     <tr>
@@ -30,9 +33,9 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr><td><strong>Operatör</strong></td><td>Üretim, duruş, fire girişi ve devir notu</td></tr>
-                    <tr><td><strong>Vardiya Mühendisi</strong></td><td>Vardiya kapatma, revizyon ve aksiyon onayı</td></tr>
-                    <tr><td><strong>Üretim Şefi</strong></td><td>Puantaj, izin, hat ve rapor yönetimi</td></tr>
+                    <tr><td><strong>Operatör</strong></td><td>Hat panosu, duruş / fire ve görev bildirimi, kendi izin ve giriş-çıkış kayıtları</td></tr>
+                    <tr><td><strong>Vardiya Mühendisi</strong></td><td>Vardiya kapanışı, raporlar, izin onayı (kendi talebi hariç), görev ve duruş düzenleme</td></tr>
+                    <tr><td><strong>Admin</strong></td><td>Kullanıcı ve personel yönetimi, hatlar, kilit açma, kayıt silme, denetim izi, yedekleme</td></tr>
                 </tbody>
             </table>
         </div>

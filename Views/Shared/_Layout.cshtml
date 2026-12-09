@@ -120,23 +120,12 @@
                 <a class="fv-nav-link" href="/Portal/ShiftClosures">Vardiya Kapanış &amp; Kilit</a>
             }
 
-            @if (isAdminRole)
-            {
-                <div class="fv-nav-group">PUANTAJ &amp; MAAŞ</div>
-                <a class="fv-nav-link" href="/Portal/Timesheet">Vardiya Puantaj Cetveli</a>
-                <a class="fv-nav-link" href="/Portal/Payroll">Mesai &amp; Prim / Maaş Özeti</a>
-            }
-
             <div class="fv-nav-group">GÖREVLER &amp; DURUŞ/FİRE</div>
             <a class="fv-nav-link" href="/Portal/Tasks">Vardiya Görevleri &amp; Aksiyonlar</a>
             <a class="fv-nav-link" href="/Portal/DowntimeAnalysis">Duruş &amp; Fire / Pareto Analizi</a>
 
             <div class="fv-nav-group">İZİN YÖNETİMİ</div>
             <a class="fv-nav-link" href="/Portal/LeaveRequests">İzin Talepleri</a>
-            @if (!isWorkerRole)
-            {
-                <a class="fv-nav-link" href="/Portal/LeaveBalances">İzin Bakiyeleri &amp; Onay Geçmişi</a>
-            }
 
             @if (!isWorkerRole)
             {

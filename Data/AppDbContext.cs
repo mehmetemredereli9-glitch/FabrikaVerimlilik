@@ -59,7 +59,6 @@ public class AppDbContext : DbContext
     public DbSet<ShiftTeam> ShiftTeams => Set<ShiftTeam>();
     public DbSet<WorkSchedulePlan> WorkSchedulePlans => Set<WorkSchedulePlan>();
     public DbSet<OvertimePolicy> OvertimePolicies => Set<OvertimePolicy>();
-    public DbSet<PayrollSummary> PayrollSummaries => Set<PayrollSummary>();
     public DbSet<LeaveRequestRecord> LeaveRequestRecords => Set<LeaveRequestRecord>();
     public DbSet<OperationTaskRecord> OperationTaskRecords => Set<OperationTaskRecord>();
     public DbSet<MasterDataCode> MasterDataCodes => Set<MasterDataCode>();

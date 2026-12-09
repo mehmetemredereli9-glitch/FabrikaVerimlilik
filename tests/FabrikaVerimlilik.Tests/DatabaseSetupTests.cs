@@ -143,7 +143,6 @@ public class DatabaseSetupTests
         Assert.Equal(AppRoles.Admin, user.RoleCode);
         Assert.True(user.MustChangePassword);
         Assert.Equal(0, await db.EmployeeRecords.CountAsync());
-        Assert.Equal(0, await db.PayrollSummaries.CountAsync());
         Assert.Equal(0, await db.LeaveRequestRecords.CountAsync());
         Assert.Equal(0, await db.ShiftClosures.CountAsync());
     }

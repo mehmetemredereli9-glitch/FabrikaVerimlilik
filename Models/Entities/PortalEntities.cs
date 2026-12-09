@@ -75,21 +75,6 @@ public class OvertimePolicy
     public bool IsActive { get; set; } = true;
 }
 
-public class PayrollSummary
-{
-    public int Id { get; set; }
-    public string Code { get; set; } = string.Empty;
-    public string EmployeeName { get; set; } = string.Empty;
-    public string TeamName { get; set; } = string.Empty;
-    public int WorkedDays { get; set; }
-    public decimal RegularHours { get; set; }
-    public decimal OvertimeHours { get; set; }
-    public decimal BaseSalary { get; set; }
-    public decimal BonusAmount { get; set; }
-    public decimal TotalPay => BaseSalary + BonusAmount + (OvertimeHours * (BaseSalary / 176m) * 1.5m);
-    public string Status { get; set; } = "Bekliyor";
-}
-
 public class LeaveRequestRecord
 {
     public int Id { get; set; }

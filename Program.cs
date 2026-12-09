@@ -48,6 +48,7 @@ if (knownProxies.Count > 0)
 // başlayınca silinir (herkesin oturumu düşer); bu ayar verilirse kalıcı bir klasörde saklanır.
 if (builder.Configuration["Storage:DataProtectionKeys"] is { Length: > 0 } keysPath)
 {
+    StorageCheck.EnsureWritable(keysPath, "Oturum anahtarı (Storage:DataProtectionKeys)");
     builder.Services.AddDataProtection()
         .SetApplicationName("FabrikaVerimlilik")
         .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
@@ -142,6 +143,7 @@ builder.Services.AddScoped<UserAuthService>();
 builder.Services.AddScoped<EnterpriseGovernanceService>();
 builder.Services.AddScoped<ShiftClosureService>();
 builder.Services.AddScoped<OperationRecordService>();
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<ShiftReportService>();
 builder.Services.AddScoped<UserManagementService>();
@@ -256,6 +258,9 @@ app.Use(async (context, next) =>
 
     await next();
 });
+
+// Sağlık kontrolü: oturum gerektirmez, yalnızca "Healthy" / "Unhealthy" döner (ayrıntı vermez).
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.MapControllerRoute(
     name: "default",

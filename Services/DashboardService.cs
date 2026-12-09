@@ -54,7 +54,6 @@ public sealed class DashboardViewModel
     public int? AttendanceDeviations { get; init; }
     public int? ActivePersonnel { get; init; }
     public int? TotalPersonnel { get; init; }
-    public int? PendingPayrolls { get; init; }
     public IReadOnlyList<AuditLogRecord>? RecentLogs { get; init; }
 }
 
@@ -127,7 +126,7 @@ public sealed class DashboardService
             .ToList();
 
         // --- Rol bazlı veriler ---
-        int? pendingLeaves = null, deviations = null, activePersonnel = null, totalPersonnel = null, pendingPayrolls = null;
+        int? pendingLeaves = null, deviations = null, activePersonnel = null, totalPersonnel = null;
         List<AuditLogRecord>? recentLogs = null;
 
         if (isAdmin || isEngineer)
@@ -147,8 +146,6 @@ public sealed class DashboardService
         {
             activePersonnel = await _db.EmployeeRecords.CountAsync(e => e.IsActive);
             totalPersonnel = await _db.EmployeeRecords.CountAsync();
-            var payrolls = await _db.PayrollSummaries.AsNoTracking().Select(p => p.Status).ToListAsync();
-            pendingPayrolls = payrolls.Count(s => Is(s, "bekliyor"));
             recentLogs = await _db.AuditLogs.AsNoTracking().OrderByDescending(a => a.Id).Take(6).ToListAsync();
         }
 
@@ -171,7 +168,6 @@ public sealed class DashboardService
             AttendanceDeviations = deviations,
             ActivePersonnel = activePersonnel,
             TotalPersonnel = totalPersonnel,
-            PendingPayrolls = pendingPayrolls,
             RecentLogs = recentLogs
         };
     }

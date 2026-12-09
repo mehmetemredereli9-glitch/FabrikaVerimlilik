@@ -117,20 +117,19 @@ public class DashboardServiceTests : IDisposable
         var model = await BuildAsync(AppRoles.Worker);
 
         Assert.Null(model.RecentLogs);        // denetim izi
-        Assert.Null(model.PendingPayrolls);   // bordro
         Assert.Null(model.ActivePersonnel);   // personel
         Assert.Null(model.PendingLeaves);     // izin onayları
         Assert.Null(model.AttendanceDeviations);
     }
 
     [Fact]
-    public async Task Engineer_SeesOperationsButNotPayrollOrAudit()
+    public async Task Engineer_SeesOperationsButNotPersonnelOrAudit()
     {
         var model = await BuildAsync(AppRoles.Engineer);
 
         Assert.NotNull(model.PendingLeaves);
         Assert.NotNull(model.AttendanceDeviations);
-        Assert.Null(model.PendingPayrolls);
+        Assert.Null(model.ActivePersonnel);
         Assert.Null(model.RecentLogs);
     }
 
@@ -139,7 +138,6 @@ public class DashboardServiceTests : IDisposable
     {
         var model = await BuildAsync(AppRoles.Admin);
 
-        Assert.NotNull(model.PendingPayrolls);
         Assert.NotNull(model.RecentLogs);
         Assert.NotNull(model.ActivePersonnel);
     }
