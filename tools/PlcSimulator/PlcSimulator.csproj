@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Makine (PLC) simülatörü: gerçek bir OPC UA sunucusu. Fabrikada PLC'nin yapacağını yapar; MES uygulaması
+    buna gerçek bir makineymiş gibi bağlanır. Ayrı bir program; web uygulamasının parçası değildir.
+    Çalıştırma: README dosyasındaki "Makine bağlantısı" bölümüne bakın.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>FabrikaVerimlilik.PlcSimulator</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="1.5.378.196" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="1.5.378.196" />
+  </ItemGroup>
+
+</Project>

@@ -25,9 +25,13 @@ jobs:
         run: |
           dotnet restore FabrikaVerimlilik.csproj
           dotnet restore tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj
+          dotnet restore tools/PlcSimulator/PlcSimulator.csproj
 
       - name: Uygulamayı derle (uyarı = hata)
         run: dotnet build FabrikaVerimlilik.csproj -c Release --no-restore -warnaserror
+
+      - name: Makine simülatörünü derle (uyarı = hata)
+        run: dotnet build tools/PlcSimulator/PlcSimulator.csproj -c Release --no-restore -warnaserror
 
       - name: Derle
         run: dotnet build tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj -c Release --no-restore
@@ -74,6 +78,7 @@ jobs:
         run: |
           dotnet list FabrikaVerimlilik.csproj package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
           dotnet list tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj package --vulnerable --include-transitive 2>&1 | tee -a vulnerable.txt
+          dotnet list tools/PlcSimulator/PlcSimulator.csproj package --vulnerable --include-transitive 2>&1 | tee -a vulnerable.txt
           {
             echo "### NuGet güvenlik açığı taraması"
             echo '```'

@@ -9,14 +9,14 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 > **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
-> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring and 416 automated tests (unit + end-to-end).
+> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring and 431 automated tests (unit + end-to-end).
 
 | | |
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
-| **Ana senaryo** | Operatör duruşu / fireyi anında bildirir → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 416 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
-| **Kapsam dışı (bilerek)** | Makineden otomatik veri (PLC / SCADA), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
+| **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
+| **Kanıt** | 431 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi, SHA-256 zincirli denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
 
@@ -33,6 +33,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 - [OEE nasıl hesaplanıyor?](#oee-nasıl-hesaplanıyor)
 - [Güvenlik](#güvenlik)
 - [REST API](#rest-api)
+- [Makine bağlantısı (OPC UA)](#makine-bağlantısı-opc-ua)
 - [Testler](#testler)
 - [Veritabanı ve geçişler](#veritabanı-ve-geçişler)
 - [Proje yapısı](#proje-yapısı)
@@ -54,6 +55,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 | **Kullanıcı yönetimi** | Hesap açma (tek seferlik geçici şifre), rol değiştirme, kilit açma, şifre sıfırlama; son aktif Admin korunur. |
 | **Denetim izi** | Kritik her işlem (kapanış, onay, silme, rapor indirme, yetki değişikliği...) kim / ne zaman / ne yaptı olarak kaydedilir. Kayıtlar **SHA-256 hash zinciriyle** birbirine bağlıdır: veritabanında elle değiştirilen ya da aradan silinen kayıt ekranda tespit edilir (sınırları için Güvenlik bölümüne bakın). |
 | **REST API + Swagger** | Vardiya kapanışı, OEE özeti ve hatlar için sürümlü JSON API; ekranlarla aynı iş kuralları. |
+| **Makine bağlantısı (OPC UA)** | Uygulama hatların makinelerine OPC UA ile bağlanır: makine durunca **duruş kaydını kendisi açar** (nedeniyle: kalıp sıkışması, malzeme bekleme...), yeniden çalışınca **gerçek süreyi** yazar. Dashboard'daki makine kartında hat durumu ve üretim sayacı canlı akar. Gerçek PLC yerine projedeki **OPC UA simülatörüyle** (`tools/PlcSimulator`) çalışır; ayrıntı: [Makine bağlantısı](#makine-bağlantısı-opc-ua). |
 | **Canlı ekran (SignalR)** | Bir vardiya kapandığında, duruş / fire girildiğinde ya da kilit açıldığında açık olan tüm ekranlara **anında bildirim** düşer; dashboard **sayfa yenilenmeden** güncellenir ve değişen göstergeler kısa süre vurgulanır. Kilit açma gibi yönetim olaylarını yalnızca yönetici ve mühendis görür. Üst çubuktaki nokta bağlantı durumunu gösterir, kopan bağlantı kendiliğinden yeniden kurulur. |
 
 ## Ekran görüntüleri
@@ -145,6 +147,8 @@ flowchart LR
     S --> EF[(EF Core 10<br/>SQLite)]
     EF -.->|kayıt başarılıysa| LIVE[LiveUpdateInterceptor]
     LIVE --> HUB[SignalR hub<br/>/hubs/live]
+    PLC[[PLC / tools/PlcSimulator<br/>OPC UA sunucusu]] -->|OPC UA okuma| MON[MachineMonitorService<br/>arka plan]
+    MON --> S
     HUB -.->|bildirim + canlı dashboard| B
     MIG[Migrations] --> EF
     H[/health/] --> EF
@@ -211,6 +215,50 @@ iki kez cezalandırılmaz (standart OEE tanımı).
 | Dört göz ilkesi | Kimse kendi izin talebini onaylayamaz; personel kartına bağlı olmayan hesap onay veremez; yönetici kendi hesabını başka bir karta bağlayamaz; her karar denetim izine yazılır |
 | Bağımlılıklar | CI her derlemede doğrudan ve dolaylı paketleri bilinen açıklara karşı tarar |
 
+## Makine bağlantısı (OPC UA)
+
+MES'in asıl verisi makineden gelir. Uygulama, hatların makinelerine (PLC) **OPC UA** ile bağlanır; OPC UA,
+endüstride makine verisini okumak için kullanılan açık standarttır (Siemens, Beckhoff, B&R... PLC'leri destekler).
+
+**Ne olur?**
+
+| Makinede | Uygulamada |
+|---|---|
+| Hat duruyor (`HAT-02.Running = false`, `StopReason = 1`) | `MKN-HAT02-163512 · Kalıp sıkışması (makine)` duruş kaydı **kendiliğinden açılır**, tüm ekranlara canlı bildirim gider |
+| Hat yeniden çalışıyor | Kaydın süresi gerçek duruşla yazılır (ör. 4 dk), denetim izine "Makine Duruşu Kapandı" düşer |
+| Sayaç artıyor (`HAT-02.ProducedCount`) | Dashboard'daki makine kartında sayaç canlı akar |
+| Bağlantı koptu | Uygulama çalışmaya devam eder (elle kayıt mümkün), kart "Bağlantı yok" der, `/health` **Degraded** döner, artan aralıkla yeniden bağlanılır |
+
+Vardiya sonunda kapanış formu bu kayıtları da bulup önerir: kayıp artık operatörün hatırladığı değil, makinenin söylediğidir.
+
+**Denemek için** iki pencere açın:
+
+```bash
+# 1) Makine simülatörü (gerçek bir OPC UA sunucusu, opc.tcp://localhost:4840)
+dotnet run --project tools/PlcSimulator -- --fast      # --fast: sık ve kısa duruşlar (demo)
+
+# 2) Uygulama, makine bağlantısı açık
+dotnet run -- --Machines:Enabled=true
+```
+
+Simülatör penceresinde **1 / 2 / 3** tuşu o hattı durdurur / çalıştırır: dashboard'da kart kırmızıya döner, bildirim
+düşer, duruş kaydı açılır.
+
+**Tasarım notları**
+
+- Kurallar `MachineDowntimeRecorder`'da ve birim testli: aynı duruş için iki kayıt açılmaz, uygulama yeniden başlarsa
+  yarım kalan kayıt tamamlanır, kayıt kilitli bir kapanışa bağlandıysa makine de değiştiremez, pasif hat yok sayılır.
+- OPC UA'ya özgü kod tek bir sınıfta (`OpcUaMachineConnector`, `IMachineConnector` arkasında); izleme ve kurallar
+  protokolden bağımsız. MQTT / Modbus gibi başka bir kaynak aynı arayüzle eklenebilir.
+- Okuma periyodik (varsayılan 2 sn, tek istekte tüm hatlar). Çok sayıda sinyal için OPC UA abonelik (subscription)
+  modeline geçilmesi doğal sonraki adımdır.
+- **Güvenlik:** simülatör ve varsayılan istemci şifresiz (`None`) uç nokta ve anonim kullanıcı kullanır; bu yalnızca
+  yerel demo içindir. Gerçek fabrika ağında `Sign & Encrypt` uç noktası, güvenilir sertifika listesi ve kullanıcı
+  kimliği kullanılmalıdır. İlk açılışta oluşan sertifikalar `pki/` klasöründedir ve depoya girmez.
+- Ayarlar (`appsettings.json` → `Machines`): `Enabled` (varsayılan kapalı), `Endpoint`, `PollSeconds`, `Lines`.
+- Simülatörle doğrulandı; **gerçek bir PLC'de denenmedi.** Gerçek PLC'de sinyal adları PLC programındaki etiketlerle
+  eşleştirilir (`MachineSignals`).
+
 ## REST API
 
 Kimlik doğrulama web arayüzüyle aynı oturum çereziyle yapılır. Geliştirme ortamında `/swagger` adresinden denenebilir.
@@ -232,7 +280,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**416 test**, iki katman:
+**431 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
@@ -244,6 +292,9 @@ dotnet test tests/FabrikaVerimlilik.Tests
   değişikliği), API durum kodları, form iş kuralları, güvenlik başlıkları ve sayfalarda gömülü betik kalmadığı.
   Canlı ekran gerçek SignalR istemcisiyle test edilir: oturumsuz bağlantı reddedilir, API'den kapatılan vardiya
   bağlı operatör ekranına düşer, yönetim olayları operatöre gitmez.
+- **Makine bağlantısı:** OPC UA yerine sahte makine ile — durunca kayıt açılması, süre yazılması (yukarı yuvarlama),
+  tekrar eden okumada ve uygulama yeniden başlarken mükerrer kayıt olmaması, kilitli kapanışa bağlı kaydın makine
+  tarafından değiştirilmemesi, bağlantı kopup geri geldiğinde izlemenin devam etmesi, sağlık kontrolü.
 
 **Kod kapsamı** (satır, migration'lar ve üretilen kod hariç): iş kuralları (`Services`) **%84**, veri katmanı **%97**,
 uygulama geneli **%72**. CI bu değerler eşiğin (80 / 90 / 70) altına düşerse kırılır (`tools/coverage_gate.py`).
@@ -288,6 +339,7 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
 ```
 Controllers/        MVC ekranları (Portal/* modülleri) ve Api/* (REST)
 Hubs/               SignalR canlı güncelleme kanalı
+Services/Machines/  Makine bağlantısı: OPC UA istemcisi, izleme servisi, duruş kaydı kuralları
 Services/           İş kuralları: vardiya kapanışı, OEE, rapor, dashboard, çizelge, kullanıcı, denetim izi
 Data/               DbContext, açılış (migrate + örnek veri), eski veritabanı yükseltici
 Migrations/         EF Core geçişleri (şemanın tek kaynağı)
@@ -295,7 +347,7 @@ Models/             Entity'ler
 Views/              Razor görünümleri
 wwwroot/            app.css (tema), js/ (site, theme, dashboard, live...), img/icons.svg, fonts/ (Inter), lib/ (Bootstrap, Chart.js, SignalR istemcisi)
 tests/              xUnit: servis testleri + Integration/ (uçtan uca, güvenlik)
-tools/              CI yardımcıları (kod kapsamı eşiği)
+tools/              PlcSimulator (OPC UA makine simülatörü), CI yardımcıları (kod kapsamı eşiği)
 .github/workflows/  CI
 ```
 
@@ -303,6 +355,9 @@ tools/              CI yardımcıları (kod kapsamı eşiği)
 
 Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı ve sıradaki adımlardır:
 
+- **Makine bağlantısı gerçek PLC'de denenmedi;** simülatörle uçtan uca çalışır. Okuma periyodiktir (abonelik değil)
+  ve yalnızca duruş / sayaç / neden sinyallerini okur; hız, sıcaklık gibi proses verileri ve makine tarafında
+  zaman damgalı duruş geçmişi kapsam dışıdır.
 - **Vardiya takvimi sabittir** (3 × 8 saat, 08 / 16 / 00). Farklı vardiya düzeni (ör. 2 × 12) için `ShiftCalendar`
   yapılandırılabilir hale getirilmelidir.
 - **Duruş kaydının vardiyası, kaydın açıldığı ana göre** bulunur. Vardiya bittikten sonra geriye dönük girilen bir

@@ -1,0 +1,99 @@
+// FabrikaVerimlilik makine (PLC) simülatörü: gerçek bir OPC UA sunucusu.
+//
+// Her hat için üç sinyal yayınlar (MES uygulaması bu adları okur, bkz. Services/Machines/MachineModels.cs):
+//   {HAT}.Running        bool   makine çalışıyor mu
+//   {HAT}.ProducedCount  long   üretim sayacı (çalışırken hattın hızıyla artar)
+//   {HAT}.StopReason     int    duruş nedeni kodu (0 = çalışıyor, 1-5 = kalıp, malzeme, sensör, hidrolik, konveyör)
+//
+// Makineler ara sıra kendiliğinden durur ve bir süre sonra yeniden çalışır. Demo için klavyeden de
+// yönetilebilir: 1 / 2 / 3 tuşu o hattı durdurur ya da yeniden çalıştırır, Q kapatır.
+//
+// Çalıştırma:   dotnet run --project tools/PlcSimulator            (normal: arada bir duruş)
+//               dotnet run --project tools/PlcSimulator -- --fast  (demo: sık ve kısa duruşlar)
+//
+// Uyarı: Yalnızca kendi bilgisayarında / test ağında kullanın. Uç nokta şifresiz ("None") ve anonim
+// bağlantıya açıktır; gerçek bir PLC değildir.
+
+#pragma warning disable CS0618 // OPC UA kütüphanesinin 1.5 hattındaki eski işaretli yardımcıları (bkz. README)
+
+using FabrikaVerimlilik.PlcSimulator;
+using Opc.Ua;
+using Opc.Ua.Configuration;
+
+var fast = args.Contains("--fast");
+var port = args.SkipWhile(a => a != "--port").Skip(1).Select(int.Parse).FirstOrDefault(4840);
+var endpoint = $"opc.tcp://localhost:{port}";
+
+var lines = new[]
+{
+    new LineSimulator("HAT-01", unitsPerMinute: 60),
+    new LineSimulator("HAT-02", unitsPerMinute: 55),
+    new LineSimulator("HAT-03", unitsPerMinute: 45)
+};
+
+var application = new ApplicationInstance
+{
+    ApplicationName = "FabrikaVerimlilik PLC Simulator",
+    ApplicationType = ApplicationType.Server
+};
+
+var pkiRoot = Path.Combine(AppContext.BaseDirectory, "pki");
+await application
+    .Build("urn:FabrikaVerimlilik:PlcSimulator:App", "uri:FabrikaVerimlilik")
+    .AsServer(new[] { endpoint })
+    .AddUnsecurePolicyNone()
+    .AddUserTokenPolicy(UserTokenType.Anonymous)
+    .AddSecurityConfiguration("CN=FabrikaVerimlilik PLC Simulator", pkiRoot)
+    .SetAutoAcceptUntrustedCertificates(true)
+    .Create();
+
+await application.CheckApplicationInstanceCertificates(false);
+
+var server = new SimulatorServer(lines);
+await application.Start(server);
+
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+Console.WriteLine();
+Console.WriteLine($"  PLC simülatörü çalışıyor: {endpoint}");
+Console.WriteLine($"  Ad alanı: {SimulatorNodeManager.NamespaceUri}");
+Console.WriteLine($"  Mod: {(fast ? "demo (sık ve kısa duruşlar)" : "normal")}");
+Console.WriteLine("  Tuşlar: 1 / 2 / 3 = o hattı durdur / çalıştır,  Q = kapat");
+Console.WriteLine();
+
+var random = new Random();
+using var cts = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+
+var tick = TimeSpan.FromSeconds(1);
+while (!cts.IsCancellationRequested)
+{
+    while (!Console.IsInputRedirected && Console.KeyAvailable)
+    {
+        var key = Console.ReadKey(intercept: true).KeyChar;
+        if (key is 'q' or 'Q')
+            cts.Cancel();
+        else if (key is >= '1' and <= '3')
+            Report(lines[key - '1'].Toggle(random));
+    }
+
+    foreach (var line in lines)
+    {
+        if (line.Step(tick, fast, random) is { } change)
+            Report(change);
+    }
+    server.NodeManager?.Publish(lines);
+
+    try { await Task.Delay(tick, cts.Token); }
+    catch (OperationCanceledException) { break; }
+}
+
+Console.WriteLine("  Kapatılıyor...");
+server.Stop();
+
+static void Report(string message)
+{
+    var stopped = message.Contains("DURDU");
+    Console.ForegroundColor = stopped ? ConsoleColor.Red : ConsoleColor.Green;
+    Console.WriteLine($"  {DateTime.Now:HH:mm:ss}  {message}");
+    Console.ResetColor();
+}

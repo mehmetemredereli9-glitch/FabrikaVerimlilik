@@ -26,6 +26,9 @@ appsettings.*.local.json
 *.env
 .env*
 
+## OPC UA sertifikaları (makine bağlantısı ve simülatör ilk açılışta kendi sertifikasını üretir)
+pki/
+
 ## Test çıktıları
 TestResults/
 coverage*/
