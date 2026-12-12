@@ -1,0 +1,65 @@
+@using FabrikaVerimlilik.Services
+@model SecurityEventsViewModel
+@{
+    ViewData["Title"] = "Güvenlik Olayları";
+}
+
+<h3 class="mb-3">Güvenlik Olayları</h3>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label small mb-1" for="type">Olay türü</label>
+                <select id="type" name="type" class="form-select form-select-sm">
+                    <option value="">Tümü</option>
+                    @foreach (var t in SecurityEvents.Types.Keys)
+                    {
+                        <option value="@t" selected="@(t == Model.Type)">@t</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1" for="actor">Kullanıcı</label>
+                <input id="actor" name="actor" value="@Model.Actor" class="form-control form-control-sm" maxlength="100" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="from">Başlangıç</label>
+                <input id="from" type="date" name="from" value="@Model.From?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="to">Bitiş</label>
+                <input id="to" type="date" name="to" value="@Model.To?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
+                <a asp-action="Index" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0 align-middle small">
+            <thead><tr><th>Zaman</th><th>Olay</th><th>Kullanıcı</th><th>Rol</th><th>Ayrıntı</th></tr></thead>
+            <tbody>
+                @foreach (var e in Model.Items)
+                {
+                    <tr>
+                        <td class="text-nowrap">@e.CreatedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm:ss")</td>
+                        <td>@e.Action</td>
+                        <td>@e.UserName</td>
+                        <td>@e.Role</td>
+                        <td>@e.Detail</td>
+                    </tr>
+                }
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-muted">Kayıt yok.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+<partial name="_Pager" model="Model.Page" />

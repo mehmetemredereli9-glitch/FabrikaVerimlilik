@@ -760,6 +760,9 @@ namespace FabrikaVerimlilik.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long>("LastTotpStep")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTimeOffset?>("LockoutEndUtc")
                         .HasColumnType("TEXT");
 
@@ -773,6 +776,9 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("RecoveryCodes")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("RoleCode")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -783,6 +789,9 @@ namespace FabrikaVerimlilik.Migrations
 
                     b.Property<string>("SecurityStamp")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TotpSecret")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("UserName")

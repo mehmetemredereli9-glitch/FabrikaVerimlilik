@@ -41,5 +41,14 @@ public class SystemUser
     /// </summary>
     public string SecurityStamp { get; set; } = NewSecurityStamp();
 
+    /// <summary>İki adımlı doğrulama anahtarı (şifreli). Null: MFA kapalı.</summary>
+    public string? TotpSecret { get; set; }
+
+    /// <summary>Kullanılmamış kurtarma kodlarının SHA-256 özetleri (";" ayraçlı).</summary>
+    public string? RecoveryCodes { get; set; }
+
+    /// <summary>Kabul edilen son TOTP zaman adımı; aynı kod ikinci kez geçmez.</summary>
+    public long LastTotpStep { get; set; }
+
     public static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
 }

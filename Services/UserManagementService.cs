@@ -17,7 +17,10 @@ public sealed record UserListItem(
     bool MustChangePassword,
     int? EmployeeId,
     string? EmployeeCode,
-    string? EmployeeName);
+    string? EmployeeName)
+{
+    public bool MfaEnabled { get; init; }
+}
 
 public sealed record EmployeeOption(int Id, string Code, string FullName);
 
@@ -75,7 +78,7 @@ public sealed partial class UserManagementService
         return users.Select(u => new UserListItem(
                 u.Id, u.UserName, u.FullName, u.RoleCode, u.RoleLabel, u.IsActive,
                 u.LockoutEndUtc is { } end && end > now,
-                u.MustChangePassword, u.EmployeeId, u.Employee?.Code, u.Employee?.FullName))
+                u.MustChangePassword, u.EmployeeId, u.Employee?.Code, u.Employee?.FullName) { MfaEnabled = u.TotpSecret != null })
             .ToList();
     }
 
@@ -248,6 +251,18 @@ public sealed partial class UserManagementService
         _audit.Add(actor, AuditModule, "Şifre Sıfırlandı", $"{user.UserName} | ilk girişte değiştirme zorunlu");
         await _db.SaveChangesAsync();
         return UserCommandResult.Ok($"{user.UserName} şifresi sıfırlandı. Geçici şifreyi kullanıcıya iletin.", temporaryPassword);
+    }
+
+    public async Task<UserCommandResult> ResetMfaAsync(int id, AuditActor actor)
+    {
+        var user = await _db.SystemUsers.FindAsync(id);
+        if (user?.TotpSecret is null)
+            return UserCommandResult.Fail("Bu hesapta iki adımlı doğrulama açık değil.");
+
+        MfaService.Clear(user);
+        _audit.Add(actor, SecurityEvents.Module, SecurityEvents.MfaReset, user.UserName);
+        await _db.SaveChangesAsync();
+        return UserCommandResult.Ok($"{user.UserName} için iki adımlı doğrulama sıfırlandı.");
     }
 
     // ----------------------------------------------------------------------------------

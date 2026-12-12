@@ -801,6 +801,9 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<long>("LastTotpStep")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset?>("LockoutEndUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -814,6 +817,9 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("RecoveryCodes")
+                        .HasColumnType("text");
+
                     b.Property<string>("RoleCode")
                         .IsRequired()
                         .HasColumnType("text");
@@ -824,6 +830,9 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     b.Property<string>("SecurityStamp")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TotpSecret")
                         .HasColumnType("text");
 
                     b.Property<string>("UserName")

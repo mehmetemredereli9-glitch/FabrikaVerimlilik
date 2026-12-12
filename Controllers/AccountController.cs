@@ -15,7 +15,7 @@ namespace FabrikaVerimlilik.Controllers;
 // Dikkat: [AllowAnonymous] sınıfın tamamına değil, sadece giriş yapmamış kişinin
 // görmesi gereken action'lara konur. Sınıf seviyesinde olsaydı [Authorize]'ı ezer ve
 // şifre değiştirme ekranı da herkese açık olurdu.
-public class AccountController : Controller
+public partial class AccountController : Controller
 {
     private readonly AppDbContext _db;
     private readonly UserAuthService _auth;
@@ -65,7 +65,7 @@ public class AccountController : Controller
         {
             var minutesLeft = Math.Max(1, (int)Math.Ceiling((result.LockoutEnd!.Value - this.Clock().GetUtcNow()).TotalMinutes));
 
-            await WriteAuditAsync(Truncate(username, 100), "-", "Kilitli Hesaba Giriş Denemesi / Hesap Kilitlendi",
+            await WriteAuditAsync(Truncate(username, 100), "-", SecurityEvents.Locked,
                 $"{UserAuthService.MaxFailedAttempts} hatalı deneme sınırına ulaşıldı. Kilit bitimine ~{minutesLeft} dk.");
 
             // Kilit ekranda AYRI bir mesajla gösterilmez: aksi halde 5 deneme, kullanıcı adının var olup
@@ -77,15 +77,22 @@ public class AccountController : Controller
         {
             // Kullanıcı yok / şifre yanlış / hesap pasif: hepsine AYNI mesaj.
             // Farklı mesaj verirsek saldırgan hangi kullanıcı adlarının var olduğunu öğrenir.
-            await WriteAuditAsync(Truncate(username, 100), "-", "Hatalı Giriş Denemesi",
+            await WriteAuditAsync(Truncate(username, 100), "-", SecurityEvents.LoginFailed,
                 "Kullanıcı adı veya şifre doğrulanamadı.");
 
             return View(new LoginViewModel(returnUrl, InvalidLoginMessage));
         }
 
         var user = result.User!;
-        await SignInUserAsync(user);
+        if (result.Status == LoginStatus.MfaRequired)
+            return AskForCode(user, returnUrl);
 
+        await SignInUserAsync(user);
+        return AfterSignIn(user, returnUrl);
+    }
+
+    private IActionResult AfterSignIn(AuthenticatedUser user, string? returnUrl)
+    {
         // İlk giriş ya da admin tarafından sıfırlanmış şifre: önce şifre değiştirilmeli.
         if (MustForcePasswordChange(user))
             return RedirectToAction(nameof(ChangePassword));
@@ -124,7 +131,8 @@ public class AccountController : Controller
             return View(nameof(Login), new LoginViewModel(Error: "Demo kullanıcısı veritabanında bulunamadı."));
         }
 
-        await SignInUserAsync(user, method: BlockedInPublicDemoAttribute.IsPublicDemo(_config)
+        // Demo hızlı girişinde MFA hiçbir zaman zorunlu tutulmaz.
+        await SignInUserAsync(user, requireMfa: false, method: BlockedInPublicDemoAttribute.IsPublicDemo(_config)
             ? "herkese açık demo hızlı girişiyle"
             : "geliştirme ortamı hızlı demo girişiyle");
         return RedirectToAction("Index", "Home");
@@ -190,7 +198,8 @@ public class AccountController : Controller
     // Yardımcılar
     // ----------------------------------------------------------------------------------
 
-    private async Task SignInUserAsync(AuthenticatedUser user, bool writeAudit = true, string method = "şifre doğrulamasıyla")
+    private async Task SignInUserAsync(AuthenticatedUser user, bool writeAudit = true, string method = "şifre doğrulamasıyla",
+        bool requireMfa = true)
     {
         // Sicil ve bölüm, hesabın BAĞLI OLDUĞU personel kartından gelir (eskiden ad soyad metniyle
         // eşleştiriliyordu). Bağlı kart yoksa "-" yazılır.
@@ -211,6 +220,11 @@ public class AccountController : Controller
         if (MustForcePasswordChange(user))
             claims.Add(new Claim(AppClaims.MustChangePassword, "true"));
 
+        // Security:RequireAdminMfa: MFA'sı olmayan yönetici, kurulumu bitirmeden başka sayfaya geçemez.
+        if (requireMfa && !user.MfaEnabled && user.RoleCode == AppRoles.Admin
+            && _config.GetValue<bool>("Security:RequireAdminMfa") && !BlockedInPublicDemoAttribute.IsPublicDemo(_config))
+            claims.Add(new Claim(AppClaims.MustSetupMfa, "true"));
+
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
 
         await HttpContext.SignInAsync(
@@ -222,7 +236,7 @@ public class AccountController : Controller
 
         if (writeAudit)
         {
-            await WriteAuditAsync($"{user.FullName} ({sicil})", user.RoleLabel, "Oturum Açıldı",
+            await WriteAuditAsync($"{user.FullName} ({sicil})", user.RoleLabel, SecurityEvents.SignedIn,
                 $"{user.UserName} kullanıcısı {method} giriş yaptı.");
         }
     }
