@@ -1,0 +1,64 @@
+using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Services;
+
+namespace FabrikaVerimlilik.Tests;
+
+/// <summary>MTBF / MTTR, SPC ve fire formülleri için elle çözülmüş örnekler.</summary>
+public class AnalyticsTests
+{
+    private static ShiftClosureRecord Closure(string line, int produced = 100, int scrap = 0) =>
+        new() { LineCode = line, ProducedUnits = produced, ScrapUnits = scrap };
+
+    [Fact]
+    public void Reliability_WorkedExample()
+    {
+        // HAT-01: 3 vardiya = 1440 dk; 3 arıza, 20+30+40 = 90 dk → MTTR 30, MTBF (1440-90)/3 = 450.
+        var closures = new[] { Closure("HAT-01"), Closure("HAT-01"), Closure("HAT-01"), Closure("HAT-02") };
+        var result = Analytics.Reliability(closures, [("HAT-01", 20), ("HAT-01", 30), ("hat-01", 40), ("HAT-03", 15)]);
+
+        var first = result.Single(r => r.LineCode == "HAT-01");
+        Assert.Equal(30, first.Mttr);
+        Assert.Equal(450, first.Mtbf);
+
+        var noFailure = result.Single(r => r.LineCode == "HAT-02");
+        Assert.Null(noFailure.Mtbf);
+        Assert.Null(noFailure.Mttr);
+
+        var noShift = result.Single(r => r.LineCode == "HAT-03"); // kapanışı olmayan hat: MTBF hesaplanamaz
+        Assert.Equal(15, noShift.Mttr);
+        Assert.Null(noShift.Mtbf);
+    }
+
+    [Fact]
+    public void Spc_WorkedExample_UsesMovingRangeSigma()
+    {
+        // Ortalama 11,6; ardışık farklar 2,1,2,1 → MR̄ 1,5; σ = 1,5 / 1,128 = 1,3298.
+        var chart = Analytics.Spc([("1", 10), ("2", 12), ("3", 11), ("4", 13), ("5", 12)])!;
+
+        Assert.Equal(11.6, chart.Mean, 3);
+        Assert.Equal(15.589, chart.Ucl, 3);
+        Assert.Equal(7.611, chart.Lcl, 3);
+        Assert.Equal(0, chart.OutCount);
+    }
+
+    [Fact]
+    public void Spc_MarksPointsOutsideLimits_AndNeedsTwoPoints()
+    {
+        var series = Enumerable.Range(0, 20).Select(i => ($"{i}", i == 10 ? 40.0 : 90.0 + i % 2)).ToList();
+        var chart = Analytics.Spc(series)!;
+
+        Assert.Equal("10", Assert.Single(chart.Points, p => p.OutOfControl).Label);
+        Assert.True(chart.Ucl <= 100);
+        Assert.Null(Analytics.Spc([("tek", 5)]));
+    }
+
+    [Fact]
+    public void Scrap_GroupsAndRatesByKey()
+    {
+        var rows = Analytics.Scrap([Closure("HAT-01", 200, 4), Closure("HAT-01", 300, 6), Closure("HAT-02", 0, 0)], c => c.LineCode);
+
+        Assert.Equal("HAT-01", rows[0].Key);
+        Assert.Equal(2.0, rows[0].Rate);
+        Assert.Equal(0, rows[1].Rate);
+    }
+}
