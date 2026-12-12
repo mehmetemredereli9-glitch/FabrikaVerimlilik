@@ -48,6 +48,8 @@
   <ItemGroup>
     <Compile Remove="tests/**;tools/**" />
     <Content Remove="tests/**;tools/**" />
+    <!-- Yerel yedekler ve durum dosyaları (*.json) yayın çıktısına kopyalanmasın. -->
+    <Content Remove="Backups/**;Yedek/**" />
     <EmbeddedResource Remove="tests/**;tools/**" />
     <None Remove="tests/**;tools/**" />
   </ItemGroup>

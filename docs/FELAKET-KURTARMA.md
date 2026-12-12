@@ -46,20 +46,40 @@ günde bir kez ek yük bindirir.
 ## Geri yükleme: SQLite
 
 1. Olayı ve geri dönülecek zamanı kaydedin. Uygulamayı durdurun (`docker compose stop` ya da servisi kapatın).
-2. Yedek klasöründen (yoksa uzak kopyadan) sorun öncesine ait en yeni yedeği seçin.
+2. Yedek klasöründen (`Storage:BackupDirectory`, ayarlı değilse uygulama klasöründeki `Backups/`; yoksa uzak kopyadan)
+   sorun öncesine ait en yeni yedeği seçin. `.sha256` ve `.rows.json` dosyaları yedeğin yanında olmalı; `.sha256`
+   yoksa yedek açılmaz.
 3. Şifreliyse anahtarı ortam değişkenine verin (PowerShell):
    ```powershell
    $env:Backup__EncryptionKey = Read-Host "Yedek anahtarı"
    ```
-4. Yedeği açın. Komut SHA-256 doğrulamadan dosya üretmez ve var olan dosyanın üstüne yazmaz:
+4. Uygulama klasöründe yedeği açın. Komut SHA-256 doğrulamadan dosya üretmez ve var olan dosyanın üstüne yazmaz:
    ```powershell
    dotnet FabrikaVerimlilik.dll yedek-ac <yedek-dosyası> geri.db
    ```
    Kaynak koddan: `dotnet run --project FabrikaVerimlilik.csproj -- yedek-ac <yedek-dosyası> geri.db`
-5. Bozuk veritabanını **silmeyin**, kenara alın: `FabrikaVerimlilik.db`, `-wal` ve `-shm` dosyalarının üçünü de taşıyın
+5. Bozuk veritabanı hâlâ duruyorsa **silmeyin**, kenara alın: `FabrikaVerimlilik.db`, `-wal` ve `-shm` dosyalarının üçünü de taşıyın
    (eski `-wal` yeni dosyaya uygulanırsa veri bozulur).
 6. `geri.db` dosyasını `FabrikaVerimlilik.db` adıyla (ya da `ConnectionStrings:DefaultConnection` yoluna) koyun.
-7. Uygulamayı başlatın; `GET /health`, giriş, son vardiya kapanışları ve denetim zinciri ekranını kontrol edin.
+7. Uygulamayı **aynı** `Backup__EncryptionKey` ayarıyla başlatın (anahtarsız başlarsa yeni yedekler şifresiz alınır ve
+   günlük test eski şifreli yedeği açamaz); `GET /health`, giriş, son vardiya kapanışları ve denetim zinciri ekranını kontrol edin.
+
+### Docker ile (denenmedi)
+
+Veritabanı ve yedekler `/app/data` volume'ündedir. Anahtar PowerShell ortamında ayarlıyken (adım 3):
+
+```powershell
+docker compose stop web
+```
+```powershell
+docker compose run --rm -e Backup__EncryptionKey web yedek-ac /app/data/backups/<yedek-dosyası> /app/data/geri.db
+```
+```powershell
+docker compose run --rm --entrypoint sh web -c "cd /app/data && mkdir -p bozuk && (mv FabrikaVerimlilik.db* bozuk/ 2>/dev/null; mv geri.db FabrikaVerimlilik.db)"
+```
+```powershell
+docker compose start web
+```
 
 ## Geri yükleme: PostgreSQL
 
@@ -84,6 +104,20 @@ hem ekranda yazar.
 | Tarih | Kapsam | Süre | Sonuç |
 |---|---|---|---|
 | 12.12.2026 | SQLite, geliştirici makinesi, demo verisi (0,3 MB): `yedek-ac` → dosya değişimi → `/health` Healthy | 1,4 sn | Başarılı. İnsan adımları, sunucu hazırlama ve gerçek veri boyutu dahil değil. |
+
+### 12.12.2026 — SQLite, veritabanı silinmiş
+
+Ortam: geliştirici makinesi, yayınlanmış (Release) uygulama, geçici klasör, Production ayarları, demo verisi (272 KB),
+şifreli otomatik yedek. Adımlar betikle uygulandı.
+
+1. Uygulama durduruldu, `FabrikaVerimlilik.db*` silindi.
+2. `yedek-ac` ile şifreli yedek açıldı (SHA-256 doğrulandı), dosya `FabrikaVerimlilik.db` adıyla yerine kondu.
+3. 22 tablo / 385 satır yedektekiyle aynı (başlatmadan önce ve sonra).
+4. Uygulama başlatıldı: `/health` Healthy, giriş yapıldı, denetim zinciri sağlam.
+
+**Süre (çökmeden `/health` Healthy'ye): 1,8 sn.** İnsan adımları (arızayı fark etme, yedeği seçme, anahtarı bulma,
+sunucu hazırlama) ve gerçek veri boyutu dahil değildir; 1 saat hedefi için insanla yapılan tatbikat ayrıca gerekir.
+"Kaynak koddan" `dotnet run ... -- yedek-ac` komutu da denendi.
 
 ## Sorumlular
 
