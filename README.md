@@ -18,7 +18,7 @@ A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 
 dotnet run    # requires the .NET 10 SDK, then open http://localhost:5277
 ```
 
-**597 automated tests** (5 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
+**600 automated tests** (5 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
 scans packages for vulnerabilities and verifies the Docker image on every push to `main` and every pull request.
 
 The rest of this README is in Turkish. See [design decisions](#tasarım-kararları--design-decisions).
@@ -34,7 +34,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → üretim, ERP'den gelen **iş emrine** sayılır ve teyit ERP'ye **kayıpsız** gider → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 597 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 600 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: makine durunca duruş kaydının kendiliğinden açılması ve canlı bildirim, ERP'den gelen iş emirleri, vardiya kapanışı ve OEE kilidi, üretim teyidinin ERP'ye gitmesi, ERP kapalıyken kuyrukta bekleyip kendiliğinden gönderilmesi, denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
@@ -70,6 +70,8 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 |---|---|
 | **Vardiya kapanışı & OEE kilidi** | Mühendis gün + vardiyayı seçer (1: 08-16, 2: 16-24, 3: 00-08); form, o hat ve vardiya saatlerinde açılmış **duruş / fire kayıtlarını bulup toplamları önerir**. Kapanışta bu kayıtlar kapanışa **bağlanır**: bir kayıp iki vardiyada sayılamaz, kilitli kapanışa bağlı kayıt değiştirilemez / silinemez, mühendis öneriden farklı değer girerse fark denetim izine yazılır. OEE hesaplanır ve kayıt **kilitlenir**. Kilidi açmak **gerekçe** ister (kim / ne zaman / neden denetim izinde); yeniden kapatma revizyon olarak kilitlenir ve **önceki → yeni** değerler denetim izine yazılır (vardiyanın günü korunur, bağlar yenilenir). Aynı hat + vardiya iki kez kapatılamaz; iki mühendis aynı anda kapatırsa veritabanı yarışı çözer, kaybeden anlaşılır bir çakışma mesajı alır (testli). |
 | **Dashboard (MES)** | Üstte fabrika durumu (çalışan / duran makine, aktif vardiya, PLC bağlantısı) ve hızlı işlemler; ortada OEE ve bileşenleri; **alarm merkezi**; altta canlı makineler, trend, hat performansı, Pareto ve öncelikli aksiyonlar. Operatör **kendi hattını**, mühendis önce problemleri, yönetici önce performansı görür. "Duruşu azaltırsak OEE ne olur?" simülatörü. |
+| **Operatör ekranı** | Tablet için büyük dokunma hedefli duruş ve fire girişi (`/Portal/Operator`). |
+| **Ortak arayüz standardı** | Tarih / vardiya / hat filtresi, tablolarda cihazda hatırlanan kolon seçimi; kurallar: [docs/TASARIM.md](docs/TASARIM.md). |
 | **Üretim & OEE raporu** | Tarih / hat / vardiya filtreli rapor, hat ve vardiya kırılımı, Excel uyumlu CSV dışa aktarma. |
 | **Üretim hatları (tek kaynak)** | Hatlar tek bir tablodan yönetilir; pasife alınan hatta yeni kapanış ve duruş/fire kaydı açılamaz. |
 | **PDKS & izin** | Günlük giriş-çıkış kaydı, geç kalma / erken çıkış listesi; izin talebi, **çakışan izin engeli**, **dört göz ilkesi** (kimse kendi iznini onaylayamaz). |
@@ -93,9 +95,9 @@ Sol menü beş açılır kapanır gruptur (Genel, Üretim Yönetimi, Analiz ve R
 |---|---|
 | ![Rapor](docs/screenshots/report.png) | ![Swagger](docs/screenshots/swagger.png) |
 
-| Koyu tema | Telefon (375 px) |
+| Koyu tema | Operatör ekranı (tablet / telefon) |
 |---|---|
-| ![Koyu tema](docs/screenshots/dashboard-dark.png) | <img src="docs/screenshots/mobile.png" alt="Telefonda dashboard" width="260"> |
+| ![Koyu tema](docs/screenshots/dashboard-dark.png) | <img src="docs/screenshots/mobile.png" alt="Telefonda operatör ekranı" width="260"> |
 
 ## Hızlı başlangıç
 
@@ -450,7 +452,7 @@ Yük testi sonuçları ve sınırları: [docs/PERFORMANS.md](docs/PERFORMANS.md)
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**597 test** (5'i PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
+**600 test** (5'i PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /

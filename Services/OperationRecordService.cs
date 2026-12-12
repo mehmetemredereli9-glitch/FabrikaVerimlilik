@@ -23,7 +23,8 @@ public sealed record OperationRecordFilter(
     string? Line = null,
     string? Status = null,
     DateOnly? From = null,
-    DateOnly? To = null);
+    DateOnly? To = null,
+    int? Shift = null);
 
 public sealed record OperationResult(bool Success, string Message, int? RecordId = null);
 
@@ -86,6 +87,16 @@ public sealed class OperationRecordService
         {
             var endUtc = FactoryTime.DayStartUtc(to.AddDays(1));
             query = query.Where(r => r.CreatedAt < endUtc);
+        }
+
+        if (filter.Shift is { } shift && ShiftCalendar.IsValid(shift))
+        {
+            // shortcut: fabrika saati farkı bugünkü değeriyle alınır; yaz saati uygulayan bir dilimde geçiş
+            // dönemindeki eski kayıtlar bir saat kayabilir (Türkiye'de uygulanmıyor).
+            var offset = (FactoryTime.ToLocal(_clock.UtcNowDateTime()) - _clock.UtcNowDateTime()).TotalHours;
+            var first = ShiftCalendar.StartHour(shift);
+            query = query.Where(r => r.CreatedAt.AddHours(offset).Hour >= first
+                                     && r.CreatedAt.AddHours(offset).Hour < first + ShiftCalendar.ShiftHours);
         }
 
         var categories = filter.Categories.Select(ListFilter.Normalize).ToArray();

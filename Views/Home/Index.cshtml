@@ -99,7 +99,7 @@
             {
                 <a class="btn btn-primary btn-sm" asp-controller="ShiftClosures" asp-action="ShiftClosures"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-lock"></use></svg> Vardiya kapat</a>
             }
-            <a class="btn btn-outline-primary btn-sm" asp-controller="Operations" asp-action="DowntimeAnalysis"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-alarm"></use></svg> Duruş gir</a>
+            <a class="btn btn-outline-primary btn-sm" asp-controller="Operations" asp-action="@(isWorker ? "Operator" : "DowntimeAnalysis")"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-alarm"></use></svg> Duruş gir</a>
             <a class="btn btn-outline-primary btn-sm" asp-controller="Operations" asp-action="Tasks"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-tasks"></use></svg> Görev oluştur</a>
         </div>
     </div>

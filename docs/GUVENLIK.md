@@ -69,6 +69,7 @@ satırın gerçek istekle beklendiği gibi davrandığını denetler. Bazı işl
 | `POST /Portal/AddDowntimeRecord` | ✓ | ✓ | ✓ | – |
 | `POST /Portal/AddLeaveRequest` | ✓ | ✓ | ✓ | – |
 | `POST /Portal/AddMasterCode` | ✓ | – | – | – |
+| `POST /Portal/AddOperatorRecord` | ✓ | ✓ | ✓ | – |
 | `POST /Portal/AddOvertimeRule` | ✓ | – | – | – |
 | `POST /Portal/AddPersonnel` | ✓ | – | – | – |
 | `POST /Portal/AddSchedule` | ✓ | – | – | – |
@@ -94,6 +95,7 @@ satırın gerçek istekle beklendiği gibi davrandığını denetler. Bazı işl
 | `GET /Portal/LeaveRequests` | ✓ | ✓ | ✓ | – |
 | `GET /Portal/Locations` | ✓ | – | – | – |
 | `GET /Portal/MasterCodes` | ✓ | ✓ | ✓ | – |
+| `GET /Portal/Operator` | ✓ | ✓ | ✓ | – |
 | `GET /Portal/OvertimeRules` | ✓ | – | – | – |
 | `GET /Portal/Personnel` | ✓ | – | – | – |
 | `POST /Portal/RetryErpMessage` | ✓ | – | – | – |

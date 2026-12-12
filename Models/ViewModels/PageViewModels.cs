@@ -22,3 +22,5 @@ public sealed record MfaSetupViewModel(bool Enabled, string? Secret, string? QrD
 
 public sealed record SecurityEventsViewModel(IReadOnlyList<Entities.AuditLogRecord> Items, string? Type, string? Actor,
     DateOnly? From, DateOnly? To, Services.PageInfo Page);
+
+public sealed record OperatorViewModel(IReadOnlyList<string> Lines, string? SelectedLine, IReadOnlyList<Entities.OperationTaskRecord> Recent);

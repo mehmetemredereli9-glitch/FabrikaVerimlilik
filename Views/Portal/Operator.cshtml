@@ -1,0 +1,75 @@
+@using FabrikaVerimlilik.Services
+@model OperatorViewModel
+@{
+    ViewData["Title"] = "Operatör Ekranı";
+    var line = Model.Lines.Contains(Model.SelectedLine ?? "") ? Model.SelectedLine : Model.Lines.FirstOrDefault();
+    var forms = new[]
+    {
+        (Category: "Duruş", Heading: "Duruş gir", Unit: "Süre (dakika)", Value: 5, Reasons: new[] { "Kalıp sıkışması", "Malzeme bekleme", "Sensör arızası", "Hidrolik basınç düşük", "Konveyör arızası", "Diğer duruş" }),
+        (Category: "Fire", Heading: "Fire gir", Unit: "Adet", Value: 1, Reasons: new[] { "Ölçü hatası", "Yüzey çiziği", "Kaynak hatası", "Montaj hatası", "Malzeme kusuru", "Diğer fire" })
+    };
+}
+
+<div class="fv-touch">
+    <div class="row g-3">
+        @foreach (var f in forms)
+        {
+            <div class="col-12 col-lg-6">
+                <form method="post" asp-action="AddOperatorRecord" class="card h-100">
+                    <div class="card-header">@f.Heading</div>
+                    <div class="card-body d-flex flex-column gap-3">
+                        <input type="hidden" name="category" value="@f.Category" />
+                        <fieldset>
+                            <legend class="fv-stat-label">Hat</legend>
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var l in Model.Lines)
+                                {
+                                    <input type="radio" class="btn-check" name="lineCode" id="@(f.Category)-@l" value="@l" checked="@(l == line)" required />
+                                    <label class="btn btn-outline-primary" for="@(f.Category)-@l">@l</label>
+                                }
+                            </div>
+                        </fieldset>
+                        <fieldset>
+                            <legend class="fv-stat-label">Neden</legend>
+                            <div class="row g-2">
+                                @for (var i = 0; i < f.Reasons.Length; i++)
+                                {
+                                    <div class="col-6">
+                                        <input type="radio" class="btn-check" name="title" id="@(f.Category)-r@(i)" value="@f.Reasons[i]" required />
+                                        <label class="btn btn-outline-secondary w-100 h-100 d-flex align-items-center justify-content-center" for="@(f.Category)-r@(i)">@f.Reasons[i]</label>
+                                    </div>
+                                }
+                            </div>
+                        </fieldset>
+                        <div>
+                            <label class="fv-stat-label" for="@(f.Category)-n">@f.Unit</label>
+                            <div class="input-group">
+                                <button type="button" class="btn btn-outline-secondary" data-step="-1" data-target="@(f.Category)-n" aria-label="Azalt">−</button>
+                                <input id="@(f.Category)-n" type="number" name="impactMinutesOrQty" class="form-control text-center" value="@f.Value" min="1" max="100000" inputmode="numeric" required />
+                                <button type="button" class="btn btn-outline-secondary" data-step="1" data-target="@(f.Category)-n" aria-label="Artır">+</button>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary mt-auto">Kaydet</button>
+                    </div>
+                </form>
+            </div>
+        }
+    </div>
+
+    <div class="card mt-3">
+        <div class="card-header">Son kayıtlar (dün ve bugün)</div>
+        <ul class="list-group list-group-flush">
+            @foreach (var r in Model.Recent)
+            {
+                <li class="list-group-item d-flex justify-content-between gap-2">
+                    <span>@r.CreatedAt.ToFactoryLocal().ToString("HH:mm") · @r.LineCode · @r.Title</span>
+                    <span class="fw-semibold text-nowrap">@r.ImpactMinutesOrQty @(r.Category == "Fire" ? "adet" : "dk")</span>
+                </li>
+            }
+            @if (Model.Recent.Count == 0)
+            {
+                <li class="list-group-item text-body-secondary">Kayıt yok.</li>
+            }
+        </ul>
+    </div>
+</div>

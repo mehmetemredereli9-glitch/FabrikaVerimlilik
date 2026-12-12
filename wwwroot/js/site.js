@@ -155,3 +155,71 @@
         });
     });
 })();
+
+// Operatör ekranındaki +/- düğmeleri.
+document.addEventListener('click', function (e) {
+    var button = e.target instanceof Element ? e.target.closest('[data-step]') : null;
+    if (!button) return;
+    var input = document.getElementById(button.getAttribute('data-target'));
+    input.value = Math.max(Number(input.min) || 0, (Number(input.value) || 0) + Number(button.getAttribute('data-step')));
+});
+
+// Tablolarda kolon seçimi: 5 ve daha çok sütunlu tablolara "Sütunlar" menüsü eklenir; gizlenen sütunlar
+// sayfa ve tablo bazında localStorage'da tutulur.
+(function () {
+    'use strict';
+
+    function init() {
+        document.querySelectorAll('#fvContent table.table').forEach(function (table, index) {
+            var head = table.tHead && table.tHead.rows.length === 1 ? Array.from(table.tHead.rows[0].cells) : [];
+            if (head.length < 5 || table.dataset.fvColumns) return;
+            table.dataset.fvColumns = '1';
+
+            var key = 'fv-cols:' + location.pathname + ':' + index;
+            var hidden = [];
+            try { hidden = JSON.parse(localStorage.getItem(key)) || []; } catch (e) { /* varsayılan: hepsi görünür */ }
+
+            function apply() {
+                Array.from(table.rows).forEach(function (row) {
+                    if (row.cells.length !== head.length) return; // "kayıt yok" gibi birleşik satırlar
+                    Array.from(row.cells).forEach(function (cell, i) {
+                        cell.classList.toggle('d-none', hidden.indexOf(head[i].textContent.trim()) !== -1);
+                    });
+                });
+            }
+
+            var menu = document.createElement('details');
+            menu.className = 'fv-columns d-print-none';
+            var summary = document.createElement('summary');
+            summary.textContent = 'Sütunlar';
+            menu.appendChild(summary);
+            var list = document.createElement('div');
+            list.className = 'd-flex flex-wrap gap-3';
+            head.forEach(function (th) {
+                var name = th.textContent.trim();
+                if (!name) return;
+                var label = document.createElement('label');
+                var box = document.createElement('input');
+                box.type = 'checkbox';
+                box.className = 'form-check-input me-1';
+                box.checked = hidden.indexOf(name) === -1;
+                box.addEventListener('change', function () {
+                    hidden = hidden.filter(function (h) { return h !== name; });
+                    if (!box.checked) hidden.push(name);
+                    try { localStorage.setItem(key, JSON.stringify(hidden)); } catch (e) { /* yoksay */ }
+                    apply();
+                });
+                label.appendChild(box);
+                label.appendChild(document.createTextNode(name));
+                list.appendChild(label);
+            });
+            menu.appendChild(list);
+            var anchor = table.closest('.table-responsive') || table;
+            anchor.parentNode.insertBefore(menu, anchor);
+            apply();
+        });
+    }
+
+    window.fvInitColumns = init;
+    init();
+})();

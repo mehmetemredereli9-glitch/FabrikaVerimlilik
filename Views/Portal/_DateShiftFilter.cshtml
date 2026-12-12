@@ -1,0 +1,18 @@
+@using FabrikaVerimlilik.Services
+@* Ortak gelişmiş filtre alanları (tarih aralığı + vardiya). Değerler adres satırından okunur. *@
+@{
+    var q = Context.Request.Query;
+}
+<div class="col-sm-6 col-md-auto d-flex gap-1">
+    <input type="date" name="from" value="@q["from"]" class="form-control form-control-sm" aria-label="Başlangıç tarihi" title="Başlangıç tarihi" />
+    <input type="date" name="to" value="@q["to"]" class="form-control form-control-sm" aria-label="Bitiş tarihi" title="Bitiş tarihi" />
+</div>
+<div class="col-sm-6 col-md-auto">
+    <select name="shift" class="form-select form-select-sm" aria-label="Vardiya">
+        <option value="">Tüm vardiyalar</option>
+        @foreach (var no in ShiftCalendar.ShiftNumbers)
+        {
+            <option value="@no" selected="@(q["shift"] == no.ToString())">@ShiftCalendar.NameOf(no)</option>
+        }
+    </select>
+</div>

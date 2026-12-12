@@ -27,7 +27,8 @@ public sealed class ShiftClosuresController : PortalControllerBase
     /// Ekranın ve CSV'nin ortak sorgusu. Sıra: vardiyanın günü ve gün içindeki sırası (gece, gündüz, akşam),
     /// en yeni üstte. Sıra ifadesi ShiftReportService.ShiftOrder'ın SQL'e çevrilebilen hâlidir.
     /// </summary>
-    private IQueryable<ShiftClosureRecord> FilteredClosures(string? search, string? line, string? lockState)
+    private IQueryable<ShiftClosureRecord> FilteredClosures(string? search, string? line, string? lockState,
+        DateOnly? from = null, DateOnly? to = null, int? shift = null)
     {
         var query = _db.ShiftClosures.AsNoTracking()
             .Search(search, x => x.ShiftCode, x => x.ShiftName, x => x.ClosedBy, x => x.Notes)
@@ -39,17 +40,22 @@ public sealed class ShiftClosuresController : PortalControllerBase
             else if (ls == "açık" || ls == "acik") query = query.Where(x => !x.IsLocked);
         }
 
+        if (from is { } first) query = query.Where(x => x.ShiftDate >= first);
+        if (to is { } last) query = query.Where(x => x.ShiftDate <= last);
+        if (shift is { } no && ShiftCalendar.IsValid(no)) query = query.Where(x => x.ShiftNo == no);
+
         return query.OrderByDescending(x => x.ShiftDate)
             .ThenByDescending(x => x.ShiftNo == 3 ? 0 : x.ShiftNo == 1 ? 1 : x.ShiftNo == 2 ? 2 : -1)
             .ThenByDescending(x => x.Id);
     }
 
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
-    public async Task<IActionResult> ShiftClosures(string? search, string? line, string? lockState, int page = 1)
+    public async Task<IActionResult> ShiftClosures(string? search, string? line, string? lockState,
+        DateOnly? from, DateOnly? to, int? shift, int page = 1)
     {
         var lines = ActiveLineCodes()
             .Concat(_db.ShiftClosures.Select(x => x.LineCode).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
-        var (items, pager) = FilteredClosures(search, line, lockState).ToPage(page);
+        var (items, pager) = FilteredClosures(search, line, lockState, from, to, shift).ToPage(page);
 
         var duplicateCount = User.IsInRole(AppRoles.Admin)
             ? DatabaseMaintenance.CountDuplicateShiftClosures(_db)
@@ -224,9 +230,9 @@ public sealed class ShiftClosuresController : PortalControllerBase
 
     [HttpGet]
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
-    public IActionResult ExportShiftClosuresCsv(string? search, string? line, string? lockState)
+    public IActionResult ExportShiftClosuresCsv(string? search, string? line, string? lockState, DateOnly? from, DateOnly? to, int? shift)
     {
-        var query = FilteredClosures(search, line, lockState).ToList();
+        var query = FilteredClosures(search, line, lockState, from, to, shift).ToList();
 
         string Esc(string? s) => CsvText.Cell(s);
         var sb = new System.Text.StringBuilder();

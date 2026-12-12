@@ -48,6 +48,7 @@ public abstract class PortalControllerBase : Controller
         ["OvertimeRules"] = "WorkSchedules",
         ["Tasks"] = "Operations",
         ["DowntimeAnalysis"] = "Operations",
+        ["Operator"] = "Operations",
         ["LeaveRequests"] = "Leave",
         ["ShiftClosures"] = "ShiftClosures",
         ["MasterCodes"] = "Administration",

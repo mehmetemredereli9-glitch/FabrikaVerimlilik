@@ -114,6 +114,7 @@
                     .filter(function (el) { return !el.classList.contains('alert'); })
                     .forEach(function (el) { content.append(document.adoptNode(el)); });
                 if (window.fvInitDashboard) window.fvInitDashboard();
+                if (window.fvInitColumns) window.fvInitColumns();
 
                 // Değeri değişen göstergeleri kısa süre vurgula.
                 content.querySelectorAll('[data-live-key]').forEach(function (el) {

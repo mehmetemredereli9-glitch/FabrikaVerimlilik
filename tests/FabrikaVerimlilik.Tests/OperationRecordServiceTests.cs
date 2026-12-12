@@ -39,6 +39,30 @@ public class OperationRecordServiceTests : IDisposable
         return await action(new OperationRecordService(db, new AuditTrail(db)));
     }
 
+    [Theory]
+    [InlineData(1, "DUR-V1")]
+    [InlineData(2, "DUR-V2")]
+    [InlineData(3, "DUR-V3")]
+    public async Task Query_FiltersByShift_InFactoryTime(int shift, string expected)
+    {
+        await using (var seed = _database.CreateContext())
+        {
+            foreach (var (code, hour) in new[] { ("DUR-V1", 8), ("DUR-V2", 23), ("DUR-V3", 0) })
+            {
+                seed.OperationTaskRecords.Add(new OperationTaskRecord
+                {
+                    Code = code, Category = "Duruş", Title = "Rulman", LineCode = "HAT-01", Status = "Açık", Owner = "A",
+                    CreatedAt = FactoryTime.ToUtc(new DateTime(2026, 12, 10, hour, 30, 0))
+                });
+            }
+            await seed.SaveChangesAsync();
+        }
+
+        var list = await RunAsync(s => s.QueryAsync(new OperationRecordFilter(Loss, Shift: shift)));
+
+        Assert.Equal(expected, Assert.Single(list).Code);
+    }
+
     [Fact]
     public async Task Add_SavesRecordWithTimestamp_AndAudits()
     {
