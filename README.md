@@ -1,5 +1,24 @@
 # FabrikaVerimlilik MES
 
+## English summary
+
+A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 10 and SQLite.
+
+- **Shift closing and OEE lock:** a locked record is final; correcting it goes through a revision flow (unlock with a reason, edit, lock again).
+- **Tamper-evident audit trail:** every entry is chained to the previous one with SHA-256.
+- **REST API** with OpenAPI, and a **SignalR** live dashboard.
+- **OPC UA machine connection:** downtime records open automatically; a PLC simulator is included.
+- **ERP integration:** work order API, transactional outbox, ordered retries, and a fake ERP to try it against.
+
+```bash
+dotnet run    # requires the .NET 10 SDK, then open http://localhost:5277
+```
+
+**491 automated tests** (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
+scans packages for vulnerabilities and verifies the Docker image on every push to `main` and every pull request.
+
+The rest of this README is in Turkish. See [design decisions](#tasarım-kararları--design-decisions).
+
 [![CI](https://github.com/mehmetemredereli9-glitch/FabrikaVerimlilik/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetemredereli9-glitch/FabrikaVerimlilik/actions/workflows/ci.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)
 ![SQLite](https://img.shields.io/badge/veritaban%C4%B1-SQLite-003B57)
@@ -38,6 +57,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 - [Testler](#testler)
 - [Veritabanı ve geçişler](#veritabanı-ve-geçişler)
 - [Proje yapısı](#proje-yapısı)
+- [Tasarım kararları](#tasarım-kararları--design-decisions)
 - [Bilinen sınırlar](#bilinen-sınırlar)
 - [Bakım: güvenlik ve paket güncelleme](#bakım-güvenlik-ve-paket-güncelleme)
 
@@ -439,6 +459,21 @@ tests/              xUnit: servis testleri + Integration/ (uçtan uca, güvenlik
 tools/              PlcSimulator (OPC UA makine simülatörü), ErpSimulator (sahte ERP), CI yardımcıları (kod kapsamı eşiği)
 .github/workflows/  CI
 ```
+
+## Tasarım kararları / Design decisions
+
+Her kararın bir getirisi ve bir bedeli var. Kapsam dışı bırakılanlar ayrıca [Bilinen sınırlar](#bilinen-sınırlar) bölümünde.
+
+| Karar | Neden | Bedeli |
+|---|---|---|
+| **Veritabanı SQLite** | Ayrı sunucu gerektirmez: `dotnet run` ile kurulur, testler gerçek motorla bellekte çalışır. | Tek uygulama örneği için uygundur; çok sunuculu kurulumda PostgreSQL / SQL Server'a geçmek gerekir. |
+| **Outbox, kapanışla aynı `SaveChanges` içinde yazılır** (`ErpOutboxInterceptor`) | Ya kapanış ve mesaj birlikte kaydolur ya hiçbiri. Ekran, API ve toplu işlemler ayrıca kod yazmadan aynı kurala uyar. | Teyit anında gitmez, arka plan servisini bekler. EF değişiklik izleyicisini atlayan yazmalar (`ExecuteUpdate` / `ExecuteDelete`) mesaj üretmez. |
+| **Aynı vardiyanın mesajları sırayla gider** | Düzeltme ya da iptal, asıl teyidin önüne geçemez. | Başarısız bir mesaj, yönetici **Yeniden dene** ya da **Vazgeç** diyene kadar o vardiyanın sonraki mesajlarını bekletir. |
+| **`409` yalnızca aynı `Idempotency-Key` yanıtta varsa başarıdır** | Başka bir `409` (ör. iş emri ERP'de kapalı) başarı sayılsaydı teyit sessizce kaybolurdu. | ERP'nin yanıtta anahtarı geri yazması gerekir; yazmazsa gerçek bir tekrar da **Başarısız** görünür. |
+| **İş emrinde iyimser eşzamanlılık** (`WorkOrder.Revision`) | Kayıt kilitlemeden, eski ya da aynı anda gelen bir yazmanın yenisini ezmesi engellenir. | ERP sürüm numarasını doğru yönetmeli ve `409` alınca isteği yeniden değerlendirmelidir. |
+| **Kurulum verisi ERP'ye gönderilmez** (`SuppressIntegrationEvents`) | Geçmiş / örnek kapanışlar "yeni olay" değildir; ERP eski vardiyalarla dolmaz, canlı bildirim de gitmez. | Kurulumda yazılan geçmiş ERP'de hiç görünmez; gerekirse ayrı bir aktarım gerekir. |
+| **Kapanış OEE ile birlikte kilitlenir** | Raporlar yalnızca onaylanmış veriyi sayar; her düzeltme gerekçeli ve izlenebilir olur. | Küçük bir hata için bile kilit açıp yeniden kapatmak gerekir; kilidi açık kayıt o sırada raporlarda görünmez. |
+| **Denetim izi SHA-256 ile zincirlenir** | Geçmiş bir kaydın sonradan değiştirilmesi fark edilir. | Denetim yazmaları sıraya girer (süreç içi kilit). Zincir anahtarsız olduğu için baştan yazmayı yakalamak dışarıda saklanan çapaya bağlıdır. |
 
 ## Bilinen sınırlar
 
