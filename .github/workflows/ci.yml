@@ -156,6 +156,13 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/Portal/AuditLogs)" = "302"
           echo "### Temiz kurulum: /health Healthy, giriş sayfası 200, korumalı sayfa 302 (girişe yönlendirme)" >> "$GITHUB_STEP_SUMMARY"
 
+      # Kapasite ölçümü değil, bariz bozulma kontrolü (bkz. docs/PERFORMANS.md).
+      - name: Yük duman testi (10 kullanıcı, 30 sn)
+        run: |
+          docker run --rm --network host -v "$PWD/loadtest:/loadtest:ro" grafana/k6:2.4.0 run \
+            -e BASE=http://localhost:8080 -e VUS=10 -e DURATION=30s -e P95=1000 \
+            -e USERS=admin -e PASSWORD=CiKurulum2026x /loadtest/yuk.js
+
       - name: İmajda PostgreSQL yedek araçları var mı?
         run: |
           docker run --rm --entrypoint pg_dump fabrikaverimlilik-mes:ci --version

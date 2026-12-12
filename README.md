@@ -431,6 +431,8 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 
 ## Testler
 
+Yük testi sonuçları ve sınırları: [docs/PERFORMANS.md](docs/PERFORMANS.md).
+
 ```bash
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
