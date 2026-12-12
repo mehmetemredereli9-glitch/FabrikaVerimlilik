@@ -20,4 +20,8 @@ public static class DbErrors
             SqliteErrorCode: SqliteConstraint,
             SqliteExtendedErrorCode: SqliteConstraintUnique or SqliteConstraintPrimaryKey
         };
+
+    /// <summary>Benzersizlik ihlali verilen tabloda mı (SQLite mesajı: "UNIQUE constraint failed: Tablo.Kolon").</summary>
+    public static bool IsUniqueViolationOn(DbUpdateException ex, string table) =>
+        IsUniqueViolation(ex) && ex.InnerException!.Message.Contains($" {table}.", StringComparison.Ordinal);
 }

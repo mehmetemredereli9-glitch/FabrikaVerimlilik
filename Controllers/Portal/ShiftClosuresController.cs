@@ -88,6 +88,8 @@ public sealed class ShiftClosuresController : PortalControllerBase
             .Select(c => new { c.ShiftCode, c.IsLocked, c.Id })
             .FirstOrDefaultAsync();
         var s = await _shiftClosures.SuggestAsync(lineCode, window, closedAs?.Id);
+        // Yeni kapanış hattın sıradaki açık iş emrine sayılır (ERP); formda bilgi olarak gösterilir.
+        var workOrder = closedAs is null ? await WorkOrderService.ActiveForLineAsync(_db, lineCode) : null;
 
         return Json(new
         {
@@ -100,6 +102,15 @@ public sealed class ShiftClosuresController : PortalControllerBase
             closedLocked = closedAs?.IsLocked ?? false,
             downtimeMinutes = s.DowntimeMinutes,
             scrapUnits = s.ScrapUnits,
+            workOrder = workOrder is null ? null : new
+            {
+                no = workOrder.Order.OrderNo,
+                product = $"{workOrder.Order.ProductCode} {workOrder.Order.ProductName}".Trim(),
+                quantity = workOrder.Order.Quantity,
+                good = workOrder.GoodQuantity,
+                remaining = workOrder.Remaining,
+                due = workOrder.Order.DueDate.ToString("dd.MM.yyyy")
+            },
             records = s.Records.Select(r => new
             {
                 code = r.Code,

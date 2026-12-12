@@ -14,12 +14,27 @@
     var downtimeInput = document.getElementById('fvDowntime');
     var scrapInput = document.getElementById('fvScrap');
     var hint = document.getElementById('fvLossHint');
+    var orderHint = document.getElementById('fvWorkOrderHint');
     var submit = form.querySelector('button[type="submit"]');
     var requestNo = 0;
 
     function setHint(text, css) {
         hint.textContent = text;
         hint.className = 'small mt-2 ' + (css || 'text-muted');
+    }
+
+    // ERP iş emri: kapanış hattın sıradaki açık iş emrine sayılır.
+    function setOrder(o) {
+        if (!orderHint) return;
+        if (!o) {
+            orderHint.className = 'small mt-2 d-none';
+            orderHint.textContent = '';
+            return;
+        }
+        var nf = new Intl.NumberFormat('tr-TR');
+        orderHint.className = 'small mt-2 text-body-secondary';
+        orderHint.textContent = 'İş emri: ' + o.no + ' · ' + o.product + ' · ' + nf.format(o.good) + ' / ' + nf.format(o.quantity) +
+            ' adet üretildi, kalan ' + nf.format(o.remaining) + ' · teslim ' + o.due + '. Bu kapanışın iyi adedi bu iş emrine sayılır ve ERP\'ye bildirilir.';
     }
 
     function refresh() {
@@ -34,6 +49,7 @@
             .then(function (s) {
                 if (current !== requestNo) return; // daha yeni bir seçim yapıldı
                 submit.disabled = false;
+                setOrder(s.workOrder);
 
                 if (s.notStarted) {
                     submit.disabled = true;

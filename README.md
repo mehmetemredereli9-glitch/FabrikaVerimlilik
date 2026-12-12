@@ -9,18 +9,18 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 > **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
-> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring and 431 automated tests (unit + end-to-end).
+> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring, two-way ERP integration (transactional outbox, idempotent retries) and 491 automated tests (unit + end-to-end).
 
 | | |
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
-| **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 431 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → üretim, ERP'den gelen **iş emrine** sayılır ve teyit ERP'ye **kayıpsız** gider → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
+| **Kanıt** | 491 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
-![Demo: rol bazlı giriş, OEE dashboard, kayıtlardan önerilen duruşla vardiya kapanışı, kilitli kayda müdahalenin reddi, SHA-256 zincirli denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
+![Demo: makine durunca duruş kaydının kendiliğinden açılması ve canlı bildirim, ERP'den gelen iş emirleri, vardiya kapanışı ve OEE kilidi, üretim teyidinin ERP'ye gitmesi, ERP kapalıyken kuyrukta bekleyip kendiliğinden gönderilmesi, denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
 
-<sub>30 saniyelik tur: giriş → OEE dashboard → vardiya seçilince duruş / fire kayıtlardan otomatik gelir → kapanış kilitlenir → kilitli vardiyanın kaydı değiştirilemez → denetim izi. Görüntüler uygulamanın gerçek ekranlarıdır (demo verisi).</sub>
+<sub>45 saniyelik tur: OPC UA ile makine durur → duruş kaydı açılır, ekrana canlı düşer → ERP'den iş emri gelir → kapanış formu iş emrini ve makine duruşlarını hazır getirir → OEE hesaplanıp kilitlenir → üretim teyidi ERP'ye gider → ERP kapalıyken teyit kuyrukta bekler, ERP açılınca kendiliğinden gider → denetim izi. Görüntüler uygulamanın ve sahte ERP'nin gerçek ekranlarıdır (demo verisi). Yüksek çözünürlüklü video: [docs/demo.mp4](docs/demo.mp4).</sub>
 
 ---
 
@@ -34,6 +34,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 - [Güvenlik](#güvenlik)
 - [REST API](#rest-api)
 - [Makine bağlantısı (OPC UA)](#makine-bağlantısı-opc-ua)
+- [ERP entegrasyonu](#erp-entegrasyonu)
 - [Testler](#testler)
 - [Veritabanı ve geçişler](#veritabanı-ve-geçişler)
 - [Proje yapısı](#proje-yapısı)
@@ -56,6 +57,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 | **Denetim izi** | Kritik her işlem (kapanış, onay, silme, rapor indirme, yetki değişikliği...) kim / ne zaman / ne yaptı olarak kaydedilir. Kayıtlar **SHA-256 hash zinciriyle** birbirine bağlıdır: veritabanında elle değiştirilen ya da aradan silinen kayıt ekranda tespit edilir (sınırları için Güvenlik bölümüne bakın). |
 | **REST API + Swagger** | Vardiya kapanışı, OEE özeti ve hatlar için sürümlü JSON API; ekranlarla aynı iş kuralları. |
 | **Makine bağlantısı (OPC UA)** | Uygulama hatların makinelerine OPC UA ile bağlanır: makine durunca **duruş kaydını kendisi açar** (nedeniyle: kalıp sıkışması, malzeme bekleme...), yeniden çalışınca **gerçek süreyi** yazar. Dashboard'daki makine kartında hat durumu ve üretim sayacı canlı akar. Gerçek PLC yerine projedeki **OPC UA simülatörüyle** (`tools/PlcSimulator`) çalışır; ayrıntı: [Makine bağlantısı](#makine-bağlantısı-opc-ua). |
+| **ERP entegrasyonu** | ERP iş emirlerini API'ye gönderir; vardiya kapanınca üretim iş emrine sayılır ve **üretim teyidi** ERP'ye gider. Teyit kapanışla **aynı işlemde** kuyruğa yazılır (transactional outbox): ERP kapalıysa artan aralıkla yeniden denenir, iki kez gitse ERP tekrarı tanır (idempotency), reddedilirse yönetici görür ve yeniden dener. Sahte ERP'yle (`tools/ErpSimulator`) uçtan uca çalışır; ayrıntı: [ERP entegrasyonu](#erp-entegrasyonu). |
 | **Canlı ekran (SignalR)** | Bir vardiya kapandığında, duruş / fire girildiğinde ya da kilit açıldığında açık olan tüm ekranlara **anında bildirim** düşer; dashboard **sayfa yenilenmeden** güncellenir ve değişen göstergeler kısa süre vurgulanır. Kilit açma gibi yönetim olaylarını yalnızca yönetici ve mühendis görür. Üst çubuktaki nokta bağlantı durumunu gösterir, kopan bağlantı kendiliğinden yeniden kurulur. |
 
 ## Ekran görüntüleri
@@ -259,6 +261,86 @@ düşer, duruş kaydı açılır.
 - Simülatörle doğrulandı; **gerçek bir PLC'de denenmedi.** Gerçek PLC'de sinyal adları PLC programındaki etiketlerle
   eşleştirilir (`MachineSignals`).
 
+## ERP entegrasyonu
+
+MES'te üretim yapılır, ERP'de (SAP, Logo, Netsis...) ise planlanır ve stoğa / maliyete yansır. İki sistem arasında
+iki yönlü bir sözleşme var:
+
+| Yön | Ne gider? | Nasıl? |
+|---|---|---|
+| **ERP → MES** | İş emri: ürün, hat, adet, teslim günü | ERP, `PUT /api/v1/erp/work-orders/{no}` çağırır (makine kimliği: `X-Api-Key`) |
+| **MES → ERP** | Üretim teyidi: iş emrine sayılan iyi adet, fire, duruş, OEE | Vardiya kilitlenince **outbox** kuyruğuna yazılır, arka plan servisi ERP'ye gönderir |
+
+Vardiya kapanınca kapanış, hattın **teslimi en yakın açık iş emrine** bağlanır; iş emrinin ilerlemesi (iyi adet, kalan,
+yüzde, durum: Serbest → Üretimde → Tamamlandı) kilitli kapanışlardan hesaplanır, ayrıca saklanmaz. Kapanış formu
+mühendise hangi iş emrine sayılacağını ve kalan adedi önceden gösterir.
+
+```mermaid
+sequenceDiagram
+    participant ERP
+    participant API as MES API
+    participant DB as Veritabanı
+    participant D as ERP gönderici
+    ERP->>API: PUT /work-orders/WO-1001 (rev 1)
+    API->>DB: iş emri (sürüm kontrolü)
+    API-->>ERP: 201 Created
+    Note over DB: Mühendis vardiyayı kapatır
+    DB->>DB: kapanış + outbox mesajı (aynı işlem)
+    loop her 5 sn
+        D->>DB: zamanı gelen mesajlar
+        D->>ERP: POST /production-confirmations (Idempotency-Key)
+        alt 2xx / 409
+            D->>DB: Gönderildi
+        else 5xx / zaman aşımı
+            D->>DB: 10 sn, 20 sn, 40 sn... sonra yeniden
+        else 400 / 422
+            D->>DB: Başarısız (yönetici ekranda görür)
+        end
+    end
+```
+
+**Güvenilirlik garantileri** (her biri testli):
+
+| Sorun | Çözüm |
+|---|---|
+| Kapanış kaydedildi ama ERP'ye haber gitmedi (uygulama tam o an çöktü) | **Transactional outbox:** mesaj kapanışla **aynı veritabanı işleminde** yazılır (`ErpOutboxInterceptor`). Ya ikisi birden kaydolur ya hiçbiri. |
+| ERP kapalı / yavaş | Mesaj kuyrukta bekler; üstel artan aralıkla (10 sn → en çok 1 saat) 12 kez denenir. Kapanış hiç beklemez. |
+| Aynı teyit iki kez gitti (ağ tekrarı) | Her mesajın sabit bir `Idempotency-Key`'i var (`HAT-02/VRD-20261208-1:1`); ERP ikinciyi `409` ile geri çevirir ve yanıtta aynı anahtar varsa MES bunu başarı sayar. Anahtarsız bir `409` (ör. iş emri ERP'de kapalı) iş kuralı çatışmasıdır: başarı sayılmaz, mesaj Başarısız olur. |
+| Düzeltme, asıl teyitten önce gitti | Aynı vardiyanın mesajları **sırayla** gider: önceki gitmeden (ya da yönetici vazgeçmeden) sonraki gönderilmez; ERP kararsızken bile 3. mesaj 2.'yi geçemez. Sırası gelmeyenler sorguda elenir, kuyruğu tıkamaz: diğer vardiyalar etkilenmez. |
+| ERP mesajı reddetti (`422`: malzeme yok, iş emri kapalı...) | Tekrar denemek anlamsız: mesaj **Başarısız** olur, denetim izine ve yöneticilerin ekranına canlı bildirim düşer. Admin sorun giderilince **Yeniden dene**, teyit ERP'ye elle girildiyse gerekçe yazıp **Vazgeç** der (mesaj silinmez, vardiyanın sıradaki mesajları gider). |
+| Aynı vardiya / iş emri aynı anda iki kez yazıldı | Teyidin sıra numarası benzersiz anahtarla korunur, iş emri sürümü iyimser eşzamanlılık belirteciyle: ikinci yazma kaydedilmez, anlaşılır bir `409` / çakışma mesajı alır (testli). |
+| Demo verisi / geçmiş kayıtlar | Kurulumda yazılan geçmiş kapanışlar ERP'ye gönderilmez; yalnızca uygulama çalışırken kilitlenen kapanışlar teyit üretir. |
+| Kapanış düzeltildi / silindi | Kilit açılıp yeniden kapatma **düzeltme teyidi** (`isCorrection`), ERP'ye gitmiş kapanışın silinmesi **iptal mesajı** gönderir. |
+| ERP aynı iş emrini tekrar / eski sürümle gönderdi | `PUT` tekrar güvenlidir: aynı sürüm + aynı içerik değişiklik yapmaz (`200`), eski sürüm `409`, aynı sürüm farklı içerik `409`. |
+| Üretimi başlamış iş emri ERP'de iptal edildi / hattı değişti | `409`: MES'teki üretim kaydı sessizce yetim kalmaz; planlama ile konuşulması gerekir. |
+
+**Güvenlik:** ERP ucu kullanıcı oturumunu kabul etmez (bir Admin'in tarayıcısı bile iş emri yazamaz); yalnızca
+`X-Api-Key` ile gelen ERP sistemi girer. Anahtar sabit zamanlı karşılaştırılır, tanımlı değilse uç kapalıdır, istek
+sayısı sınırlıdır (dakikada 120). Giden çağrılar ERP'nin anahtarıyla (`Bearer`) imzalanır. Anahtarlar
+`appsettings.json`'da boştur; canlıda ortam değişkeniyle verilir (`Erp__InboundApiKey`, `Erp__OutboundApiKey`).
+
+**İzleme:** *ERP: İş Emirleri & Teyitler* ekranı (Admin, Mühendis) iş emirlerini ilerleme çubuklarıyla, kuyruğu
+durum filtresiyle gösterir; `/health` başarısız mesaj ya da 15 dakikadan eski bekleyen mesaj varsa **Degraded** döner;
+`fv.erp_messages` ölçümü OpenTelemetry'ye gider.
+
+**Denemek için** Windows'ta proje klasöründeki `erp-demo.cmd`'ye çift tıklayın ya da iki pencere açın (gerçek ERP yerine projedeki sahte ERP, `tools/ErpSimulator`):
+
+```bash
+# 1) Sahte ERP (http://localhost:5300): açılışta 3 iş emri gönderir, gelen teyitleri listeler
+dotnet run --project tools/ErpSimulator
+
+# 2) Uygulama, ERP gönderimi açık
+dotnet run -- --Erp:Enabled=true
+```
+
+Vardiya kapatın: teyit birkaç saniye içinde sahte ERP'nin sayfasına (http://localhost:5300) düşer. Sayfadaki düğmeler ya da konsoldaki tuşlarla: **D** ERP'yi "kapatır"
+(mesajlar kuyrukta bekler, ekranda deneme sayısı ve sonraki deneme saati görünür; **D** ile açınca hepsi sırayla gider),
+**R** sonraki mesajı reddeder (Başarısız → Yeniden dene), **W / U / C** yeni iş emri gönderir / günceller / iptal eder.
+
+Gerçek bir SAP / Logo sistemine **bağlanmadı**; sözleşme (uçlar, başlıklar, durum kodları) bu tür entegrasyonlarda
+kullanılan kalıplarla tasarlandı ve sahte ERP'ye karşı uçtan uca çalışır. Gerçek ERP'de alan eşlemesi
+(malzeme kodu, iş merkezi) ve çoğu zaman araya bir entegrasyon katmanı (SAP PI/CPI, ara tablo) gerekir.
+
 ## REST API
 
 Kimlik doğrulama web arayüzüyle aynı oturum çereziyle yapılır. Geliştirme ortamında `/swagger` adresinden denenebilir.
@@ -271,6 +353,8 @@ Kimlik doğrulama web arayüzüyle aynı oturum çereziyle yapılır. Geliştirm
 | GET | `/api/v1/shift-closures?from&to&line&page&pageSize` | Admin, Engineer | Kapanışlar (sayfalı, `X-Total-Count`) |
 | GET | `/api/v1/shift-closures/{id}` | Admin, Engineer | Tek kapanış |
 | POST | `/api/v1/shift-closures` | Admin, Engineer | Vardiya kapatır → `201` / kilitliyse `409` / geçersizse `400` |
+| PUT | `/api/v1/erp/work-orders/{no}` | ERP sistemi (`X-Api-Key`) | İş emri oluşturur / günceller → `201` / `200` / eski sürüm `409` / geçersizse `400` |
+| GET | `/api/v1/erp/work-orders/{no}` | ERP sistemi (`X-Api-Key`) | İş emri ve ilerlemesi (iyi adet, kalan, durum) |
 
 Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `application/problem+json` döner.
 
@@ -280,7 +364,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**431 test**, iki katman:
+**491 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
@@ -295,6 +379,10 @@ dotnet test tests/FabrikaVerimlilik.Tests
 - **Makine bağlantısı:** OPC UA yerine sahte makine ile — durunca kayıt açılması, süre yazılması (yukarı yuvarlama),
   tekrar eden okumada ve uygulama yeniden başlarken mükerrer kayıt olmaması, kilitli kapanışa bağlı kaydın makine
   tarafından değiştirilmemesi, bağlantı kopup geri geldiğinde izlemenin devam etmesi, sağlık kontrolü.
+- **ERP entegrasyonu:** sahte ERP istemcisiyle — teyidin kapanışla aynı işlemde kuyruğa yazılması, düzeltme ve iptal
+  mesajları, iş emrine bağlama ve ilerleme, iş emri sürüm kuralları, artan aralıkla yeniden deneme, aynı vardiyanın
+  mesajlarının sırası, reddedilen mesaj ve yeniden deneme, HTTP sözleşmesi (başlıklar, durum kodu eşlemesi), sağlık
+  kontrolü; uçtan uca: API anahtarı (oturum açmış kullanıcı bile giremez), tekrar güvenli `PUT`, `201/200/400/404/409`.
 
 **Kod kapsamı** (satır, migration'lar ve üretilen kod hariç): iş kuralları (`Services`) **%84**, veri katmanı **%97**,
 uygulama geneli **%72**. CI bu değerler eşiğin (80 / 90 / 70) altına düşerse kırılır (`tools/coverage_gate.py`).
@@ -340,6 +428,7 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
 Controllers/        MVC ekranları (Portal/* modülleri) ve Api/* (REST)
 Hubs/               SignalR canlı güncelleme kanalı
 Services/Machines/  Makine bağlantısı: OPC UA istemcisi, izleme servisi, duruş kaydı kuralları
+Services/Erp/       ERP entegrasyonu: iş emirleri, outbox gönderici, HTTP istemcisi, API anahtarı doğrulama
 Services/           İş kuralları: vardiya kapanışı, OEE, rapor, dashboard, çizelge, kullanıcı, denetim izi
 Data/               DbContext, açılış (migrate + örnek veri), eski veritabanı yükseltici
 Migrations/         EF Core geçişleri (şemanın tek kaynağı)
@@ -347,7 +436,7 @@ Models/             Entity'ler
 Views/              Razor görünümleri
 wwwroot/            app.css (tema), js/ (site, theme, dashboard, live...), img/icons.svg, fonts/ (Inter), lib/ (Bootstrap, Chart.js, SignalR istemcisi)
 tests/              xUnit: servis testleri + Integration/ (uçtan uca, güvenlik)
-tools/              PlcSimulator (OPC UA makine simülatörü), CI yardımcıları (kod kapsamı eşiği)
+tools/              PlcSimulator (OPC UA makine simülatörü), ErpSimulator (sahte ERP), CI yardımcıları (kod kapsamı eşiği)
 .github/workflows/  CI
 ```
 
@@ -358,6 +447,11 @@ Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı 
 - **Makine bağlantısı gerçek PLC'de denenmedi;** simülatörle uçtan uca çalışır. Okuma periyodiktir (abonelik değil)
   ve yalnızca duruş / sayaç / neden sinyallerini okur; hız, sıcaklık gibi proses verileri ve makine tarafında
   zaman damgalı duruş geçmişi kapsam dışıdır.
+- **ERP entegrasyonu gerçek bir ERP'ye bağlanmadı;** sahte ERP'yle uçtan uca çalışır. Bir vardiyada hat tek iş
+  emri üretir varsayılır (vardiya içinde iş emri değişimi / parçalı teyit yok); malzeme tüketimi (backflush) ve
+  stok hareketi gönderilmez. ERP gönderici **tek uygulama örneği** içindir: birden çok örnekte mesajların
+  sahiplenilmesi (ör. `LockedUntil` kiralama sütunu ya da `FOR UPDATE SKIP LOCKED`) gerekir; Idempotency-Key ERP
+  tarafında çift işlemeyi yine önler. `Erp:Enabled=false` iken kilitlenen kapanışlar sonradan kuyruğa alınmaz.
 - **Vardiya takvimi sabittir** (3 × 8 saat, 08 / 16 / 00). Farklı vardiya düzeni (ör. 2 × 12) için `ShiftCalendar`
   yapılandırılabilir hale getirilmelidir.
 - **Duruş kaydının vardiyası, kaydın açıldığı ana göre** bulunur. Vardiya bittikten sonra geriye dönük girilen bir

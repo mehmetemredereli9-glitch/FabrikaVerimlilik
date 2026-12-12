@@ -23,4 +23,10 @@ public class ShiftClosureRecord
     public double OeeScore { get; set; }
     public bool IsLocked { get; set; } = true;
     public string Notes { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Bu vardiyada üretilen iş emri (ERP). Kapanışta hattın sıradaki açık iş emrine bağlanır; iyi adet ve fire
+    /// iş emrinin ilerlemesine sayılır ve ERP'ye üretim teyidi olarak bildirilir. İş emri yoksa boş.
+    /// </summary>
+    public string? WorkOrderNo { get; set; }
 }

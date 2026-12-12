@@ -1,0 +1,207 @@
+@model ErpOverview
+@using System.Globalization
+@using FabrikaVerimlilik.Models.Entities
+@{
+    ViewData["Title"] = "ERP Entegrasyonu";
+    var tr = new CultureInfo("tr-TR");
+    var status = ViewBag.Status as string ?? "Tümü";
+    var today = Clock.FactoryToday();
+    var isAdmin = User.IsInRole(AppRoles.Admin);
+    string Local(DateTime? utc) => utc is { } v ? v.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm:ss", tr) : "—";
+    string OrderBadge(string s) => s switch
+    {
+        WorkOrderStatus.Completed => "text-bg-success",
+        WorkOrderStatus.InProgress => "text-bg-primary",
+        WorkOrderStatus.Cancelled => "text-bg-secondary",
+        _ => "text-bg-light border"
+    };
+    string MessageBadge(string s) => s switch
+    {
+        ErpOutboxStatus.Sent => "text-bg-success",
+        ErpOutboxStatus.Failed => "text-bg-danger",
+        ErpOutboxStatus.Discarded => "text-bg-secondary",
+        _ => "text-bg-warning"
+    };
+    string MessageKind(ErpOutboxMessage m) => m.Type == ErpMessageTypes.ProductionConfirmationCancelled ? "İptal"
+        : m.Sequence > 1 ? $"Düzeltme ({m.Sequence})" : "Üretim teyidi";
+    var filters = new[] { "Tümü", ErpOutboxStatus.Pending, ErpOutboxStatus.Sent, ErpOutboxStatus.Failed, ErpOutboxStatus.Discarded };
+}
+
+<div class="container-fluid py-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h4 class="mb-0 fw-bold">ERP Entegrasyonu</h4>
+            <small class="text-muted">ERP'den gelen iş emirleri, ilerlemeleri ve ERP'ye giden üretim teyitleri (outbox kuyruğu)</small>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <span class="badge @(Model.InboundEnabled ? "text-bg-success" : "text-bg-secondary")">Gelen (iş emri API): @(Model.InboundEnabled ? "Açık" : "Kapalı")</span>
+            <span class="badge @(Model.OutboundEnabled ? "text-bg-success" : "text-bg-secondary")">Giden (üretim teyidi): @(Model.OutboundEnabled ? "Açık" : "Kapalı")</span>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Bekleyen</div>
+                <div class="fs-3 fw-bold @(Model.Pending > 0 ? "text-warning" : "")">@Model.Pending</div>
+                <div class="small text-muted">En eski: @Local(Model.OldestPendingAt)</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Başarısız</div>
+                <div class="fs-3 fw-bold @(Model.Failed > 0 ? "text-danger" : "text-success")">@Model.Failed</div>
+                <div class="small text-muted">@(Model.Failed > 0 ? "Yönetici incelemeli; sonraki teyitler sırada bekler" : "Sorun yok")</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">Son 24 saatte gönderilen</div>
+                <div class="fs-3 fw-bold">@Model.SentLast24h</div>
+                <div class="small text-muted">Son gönderim: @Local(Model.LastSentAt)</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="card h-100"><div class="card-body">
+                <div class="text-muted small fw-semibold text-uppercase">ERP adresi</div>
+                <div class="fw-semibold text-break mt-1"><code>@Model.BaseUrl</code></div>
+                <div class="small text-muted">Hata olursa 10 sn → 1 saat arası artan aralıklarla 12 kez denenir</div>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header bg-white d-flex align-items-center gap-2">
+            <span class="fw-semibold">İş emirleri</span>
+            <span class="text-muted small d-none d-md-inline">ERP'den gelir; ilerleme kilitli vardiya kapanışlarından hesaplanır</span>
+            <span class="ms-auto badge text-bg-light border">@Model.Orders.Count</span>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th>İş emri</th><th class="d-none d-md-table-cell">Ürün</th><th>Hat</th><th style="min-width:130px">İlerleme</th><th class="text-end d-none d-sm-table-cell">Kalan</th><th class="d-none d-lg-table-cell">Teslim</th><th class="d-none d-md-table-cell">Durum</th></tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Orders.Count == 0)
+                        {
+                            <tr><td colspan="7" class="text-center text-muted py-4">Henüz iş emri yok. ERP iş emirlerini <code>PUT /api/v1/erp/work-orders/{no}</code> ile gönderir (README → ERP entegrasyonu).</td></tr>
+                        }
+                        @foreach (var p in Model.Orders)
+                        {
+                            var late = p.IsOpen && p.Order.DueDate < today;
+                            <tr>
+                                <td>
+                                    <div class="fw-semibold text-nowrap">@p.Order.OrderNo <span class="text-muted small fw-normal d-none d-md-inline">sürüm @p.Order.Revision</span></div>
+                                    @* Telefonda gizlenen sütunların özeti *@
+                                    <div class="small text-muted d-lg-none">
+                                        <span class="d-md-none">@p.Order.ProductCode · s@(p.Order.Revision) ·</span>
+                                        <span class="@(late ? "text-danger fw-semibold" : "")">teslim @p.Order.DueDate.ToString("dd.MM", tr)@(late ? " (gecikti)" : "")</span>
+                                        <span class="badge @OrderBadge(p.Status) d-md-none">@p.Status</span>
+                                    </div>
+                                </td>
+                                <td class="d-none d-md-table-cell"><div class="fw-semibold">@p.Order.ProductCode</div><div class="small text-muted">@p.Order.ProductName</div></td>
+                                <td><span class="badge bg-light text-dark border">@p.Order.LineCode</span></td>
+                                <td>
+                                    <div class="progress" style="height:8px" role="progressbar" aria-label="@p.Order.OrderNo ilerleme" aria-valuenow="@p.Percent.ToString(CultureInfo.InvariantCulture)" aria-valuemin="0" aria-valuemax="100">
+                                        <div class="progress-bar @(p.Status == WorkOrderStatus.Completed ? "bg-success" : "")" style="width:@p.Percent.ToString(CultureInfo.InvariantCulture)%"></div>
+                                    </div>
+                                    <div class="small text-muted mt-1 text-nowrap">@p.GoodQuantity.ToString("N0", tr) / @p.Order.Quantity.ToString("N0", tr)<span class="d-none d-sm-inline"> iyi adet</span> · %@p.Percent.ToString("0.#", tr)<span class="d-none d-sm-inline"> · @p.Closures vardiya @(p.ScrapQuantity > 0 ? $"· {p.ScrapQuantity:N0} fire" : "")</span></div>
+                                </td>
+                                <td class="text-end fw-semibold d-none d-sm-table-cell">@p.Remaining.ToString("N0", tr)</td>
+                                <td class="text-nowrap d-none d-lg-table-cell @(late ? "text-danger fw-semibold" : "")">@p.Order.DueDate.ToString("dd.MM.yyyy", tr)@(late ? " (gecikti)" : "")</td>
+                                <td class="d-none d-md-table-cell"><span class="badge @OrderBadge(p.Status)">@p.Status</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold">ERP'ye giden mesajlar</span>
+            <span class="text-muted small d-none d-md-inline">Kapanışla aynı işlemde kuyruğa yazılır; aynı vardiyanın mesajları sırayla gider</span>
+            <div class="ms-md-auto btn-group btn-group-sm flex-wrap" role="group" aria-label="Duruma göre süz">
+                @foreach (var f in filters)
+                {
+                    var href = f == "Tümü" ? "/Portal/Erp" : "/Portal/Erp?status=" + Uri.EscapeDataString(f);
+                    <a class="btn @(string.Equals(status, f, StringComparison.OrdinalIgnoreCase) ? "btn-dark" : "btn-outline-secondary")" href="@href">@f</a>
+                }
+            </div>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th class="d-none d-md-table-cell">#</th><th>Anahtar (Idempotency-Key)</th><th class="d-none d-md-table-cell">Tür</th><th>Durum</th><th class="text-end">Deneme</th><th>Zaman</th><th>Son hata</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Messages.Count == 0)
+                        {
+                            <tr><td colspan="8" class="text-center text-muted py-4">@(Model.OutboundEnabled ? "Bu durumda mesaj yok." : "Giden bildirim kapalı (Erp:Enabled=false); vardiya kapanışları kuyruğa yazılmıyor.")</td></tr>
+                        }
+                        @foreach (var m in Model.Messages)
+                        {
+                            <tr>
+                                <td class="text-muted d-none d-md-table-cell">@m.Id</td>
+                                <td class="text-nowrap"><code>@m.IdempotencyKey</code><div class="small text-muted d-md-none">@MessageKind(m)</div></td>
+                                <td class="text-nowrap d-none d-md-table-cell">@MessageKind(m)</td>
+                                <td><span class="badge @MessageBadge(m.Status)">@m.Status</span></td>
+                                <td class="text-end">@m.Attempts</td>
+                                <td class="small text-nowrap">
+                                    @if (m.Status == ErpOutboxStatus.Sent)
+                                    {
+                                        <span>Gönderildi: @Local(m.SentAt)</span>
+                                    }
+                                    else if (m.Status == ErpOutboxStatus.Pending)
+                                    {
+                                        <span>Sıradaki deneme: @Local(m.NextAttemptAt)</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Son deneme: @Local(m.LastAttemptAt)</span>
+                                    }
+                                </td>
+                                <td class="small text-danger text-break" style="min-width:220px;max-width:360px">@m.LastError</td>
+                                <td class="text-end">
+                                    @if (isAdmin && m.Status == ErpOutboxStatus.Failed)
+                                    {
+                                        <form method="post" action="/Portal/RetryErpMessage" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@m.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-primary">Yeniden dene</button>
+                                        </form>
+                                        <details class="mt-1 text-start">
+                                            <summary class="small text-muted">Vazgeç…</summary>
+                                            <form method="post" action="/Portal/DiscardErpMessage" class="mt-1" style="min-width:200px">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@m.Id" />
+                                                <input type="text" name="reason" class="form-control form-control-sm mb-1" required minlength="10" maxlength="300"
+                                                       placeholder="Gerekçe (ör. ERP'ye elle girildi)" />
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary w-100">Gönderme, sıradakine geç</button>
+                                            </form>
+                                        </details>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <details class="card">
+        <summary class="card-header bg-white fw-semibold">Nasıl çalışır?</summary>
+        <div class="card-body small">
+            <ol class="mb-0">
+                <li><strong>ERP → MES:</strong> ERP iş emrini <code>PUT /api/v1/erp/work-orders/{no}</code> ile gönderir (<code>X-Api-Key</code>). Aynı istek tekrar gelirse hiçbir şey değişmez; eski sürüm yenisinin üzerine yazamaz.</li>
+                <li><strong>Üretim:</strong> Vardiya kapanınca kapanış, hattın sıradaki açık iş emrine (teslim günü en yakın) bağlanır; iyi adet (üretim − fire) iş emrinin ilerlemesine sayılır.</li>
+                <li><strong>MES → ERP:</strong> Kilitlenen kapanış, aynı veritabanı işleminde kuyruğa yazılır (transactional outbox) ve arka plan servisi ERP'ye gönderir. Revizyon düzeltme mesajı, silme iptal mesajı üretir.</li>
+                <li><strong>Hata:</strong> ERP'ye ulaşılamazsa artan aralıklarla yeniden denenir; ERP reddederse ya da 12 deneme dolarsa mesaj "Başarısız" olur, sonraki mesajlar sırayı bozmamak için bekler. Yönetici sorunu giderip "Yeniden dene" der; teyit ERP'ye elle girildiyse gerekçe yazıp "Vazgeç" der (denetim izine yazılır), sıradaki mesajlar gider. <code>Idempotency-Key</code> sayesinde ERP aynı teyidi iki kez işlemez.</li>
+            </ol>
+        </div>
+    </details>
+</div>
