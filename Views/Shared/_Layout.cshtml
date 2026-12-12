@@ -58,54 +58,77 @@
             </div>
 
             <nav class="fv-nav">
-                <div class="fv-nav-group">Genel &amp; OEE</div>
-                @NavLink("/", "dashboard", "Dashboard / Canlı OEE")
+                @* Beş grup; düğmeler site.js ile açılıp kapanır. JS yoksa hepsi açık kalır. *@
+                <div class="fv-nav-section">
+                    <button type="button" class="fv-nav-group" data-nav-toggle="genel" aria-expanded="true" aria-controls="nav-genel">Genel</button>
+                    <div id="nav-genel">
+                        @NavLink("/", "dashboard", "Dashboard / Canlı OEE")
+                    </div>
+                </div>
 
-                @if (isAdminRole || isEngineerRole)
-                {
-                    <div class="fv-nav-group">Vardiya &amp; Kapanış</div>
-                    @NavLink("/Portal/ShiftClosures", "lock", "Vardiya Kapanış & Kilit")
-                    @NavLink("/Portal/Erp", "sync", "ERP: İş Emirleri & Teyitler")
-                }
+                <div class="fv-nav-section">
+                    <button type="button" class="fv-nav-group" data-nav-toggle="uretim" aria-expanded="true" aria-controls="nav-uretim">Üretim Yönetimi</button>
+                    <div id="nav-uretim">
+                        @if (!isWorkerRole)
+                        {
+                            @NavLink("/Portal/ShiftClosures", "lock", "Vardiya Kapanış & Kilit")
+                            @NavLink("/Portal/Erp", "sync", "ERP: İş Emirleri & Teyitler")
+                        }
+                        @NavLink("/Portal/Tasks", "tasks", "Vardiya Görevleri & Aksiyonlar")
+                        @if (isAdminRole)
+                        {
+                            @NavLink("/Portal/Stations", "line", "Üretim Hatları")
+                            @NavLink("/Portal/WorkSchedules", "calendar", "Standart Çalışma Planları")
+                        }
+                    </div>
+                </div>
 
-                <div class="fv-nav-group">Görevler &amp; Duruş / Fire</div>
-                @NavLink("/Portal/Tasks", "tasks", "Vardiya Görevleri & Aksiyonlar")
-                @NavLink("/Portal/DowntimeAnalysis", "pareto", "Duruş & Fire / Pareto Analizi")
+                <div class="fv-nav-section">
+                    <button type="button" class="fv-nav-group" data-nav-toggle="analiz" aria-expanded="true" aria-controls="nav-analiz">Analiz ve Raporlama</button>
+                    <div id="nav-analiz">
+                        @if (!isWorkerRole)
+                        {
+                            @NavLink("/Reports", "report", "Üretim & OEE Raporu")
+                        }
+                        @NavLink("/Portal/DowntimeAnalysis", "pareto", "Duruş & Fire / Pareto Analizi")
+                    </div>
+                </div>
 
-                @if (!isWorkerRole)
-                {
-                    <div class="fv-nav-group">Raporlar &amp; Denetim</div>
-                    @NavLink("/Reports", "report", "Üretim & OEE Raporu")
-                }
+                <div class="fv-nav-section">
+                    <button type="button" class="fv-nav-group" data-nav-toggle="kurumsal" aria-expanded="true" aria-controls="nav-kurumsal">Kurumsal Yönetim</button>
+                    <div id="nav-kurumsal">
+                        @if (isAdminRole)
+                        {
+                            @NavLink("/Enterprise", "enterprise", "Kurumsal Kontrol Merkezi")
+                            @NavLink("/Portal/Branches", "building", "Şube / Fabrika Tesisleri")
+                            @NavLink("/Portal/Personnel", "people", "Personel Listesi")
+                            @NavLink("/Portal/Teams", "team", "Operatör & Mühendis Ekipleri")
+                        }
+                        @NavLink("/Portal/Attendance", "clock", "Vardiya Giriş / Çıkış")
+                        @NavLink("/Portal/LateArrivals", "alarm", "Geç Kalan / Erken Çıkan")
+                        @NavLink("/Portal/LeaveRequests", "leave", "İzin Talepleri")
+                        @if (isAdminRole)
+                        {
+                            @NavLink("/Portal/OvertimeRules", "overtime", "Fazla Mesai & Mola Kuralları")
+                        }
+                    </div>
+                </div>
+
                 @if (isAdminRole)
                 {
-                    @NavLink("/Portal/AuditLogs", "audit", "Denetim İzi")
-                    @NavLink("/Enterprise", "enterprise", "Kurumsal Kontrol Merkezi")
+                    <div class="fv-nav-section">
+                        <button type="button" class="fv-nav-group" data-nav-toggle="sistem" aria-expanded="true" aria-controls="nav-sistem">Sistem</button>
+                        <div id="nav-sistem">
+                            @NavLink("/Users", "users", "Kullanıcı Yönetimi")
+                            @NavLink("/Security", "audit", "Güvenlik Olayları")
+                            @NavLink("/Portal/AuditLogs", "audit", "Denetim İzi")
+                        </div>
+                    </div>
                 }
 
-                <div class="fv-nav-group">Giriş - Çıkış (PDKS)</div>
-                @NavLink("/Portal/Attendance", "clock", "Vardiya Giriş / Çıkış")
-                @NavLink("/Portal/LateArrivals", "alarm", "Geç Kalan / Erken Çıkan")
-
-                <div class="fv-nav-group">İzin Yönetimi</div>
-                @NavLink("/Portal/LeaveRequests", "leave", "İzin Talepleri")
-
-                @if (isAdminRole)
-                {
-                    <div class="fv-nav-group">Tesis &amp; Personel</div>
-                    @NavLink("/Portal/Branches", "building", "Şube / Fabrika Tesisleri")
-                    @NavLink("/Portal/Stations", "line", "Üretim Hatları")
-                    @NavLink("/Portal/Personnel", "people", "Personel Listesi")
-                    @NavLink("/Portal/Teams", "team", "Operatör & Mühendis Ekipleri")
-
-                    <div class="fv-nav-group">Çalışma Saatleri</div>
-                    @NavLink("/Portal/WorkSchedules", "calendar", "Standart Çalışma Planları")
-                    @NavLink("/Portal/OvertimeRules", "overtime", "Fazla Mesai & Mola Kuralları")
-
-                    <div class="fv-nav-group">Yönetim</div>
-                    @NavLink("/Users", "users", "Kullanıcı Yönetimi")
-                    @NavLink("/Security", "audit", "Güvenlik Olayları")
-                }
+                <div class="fv-nav-guide">
+                    @NavLink("/Portal/UserGuide", "tasks", "Kullanım Rehberi")
+                </div>
             </nav>
         </aside>
 

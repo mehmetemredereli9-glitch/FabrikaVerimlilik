@@ -129,8 +129,22 @@ body {
     letter-spacing: .08em;
     text-transform: uppercase;
     color: var(--fv-sidebar-muted);
-    padding: 1rem .6rem .35rem;
+    padding: .85rem .6rem .35rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    background: none;
+    border: 0;
+    text-align: left;
+    cursor: pointer;
 }
+.fv-nav-group::after { content: "▸"; font-size: .8rem; }
+.fv-nav-group[aria-expanded="true"]::after { content: "▾"; }
+.fv-nav-group:hover { color: #fff; }
+.fv-nav-group:focus-visible { outline: 2px solid var(--fv-accent); outline-offset: -2px; }
+.fv-nav-guide { margin-top: .85rem; border-top: 1px solid var(--fv-sidebar-hover); padding-top: .5rem; }
+summary.card-header { cursor: pointer; }
 .fv-nav-link {
     display: flex;
     align-items: center;

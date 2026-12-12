@@ -1,11 +1,105 @@
-@{ ViewData["Title"] = "Saha Kullanım Rehberi"; }
-<div class="card p-4">
-    <h5 class="fw-semibold mb-3">Fabrika MES &amp; OEE Saha Kullanım Adımları</h5>
-    <ol class="mb-3">
-        <li class="mb-2"><strong>Vardiya Başlangıcı:</strong> <em>Giriş - Çıkış</em> ve <em>Dashboard / OEE</em> ekranından aktif vardiya kaydını kontrol edin.</li>
-        <li class="mb-2"><strong>Üretim, Duruş ve Fire Girişi:</strong> Vardiya boyunca gerçekleşen üretimi ve <code>DUR-</code> / <code>FIR-</code> kodlu kayıpları anlık girin.</li>
-        <li class="mb-2"><strong>Vardiya Devri &amp; Kapanış:</strong> Vardiya sonunda devir notu ve açık aksiyonları yazıp yetkili rol ile vardiyayı kilitleyin.</li>
-        <li class="mb-2"><strong>Raporlama:</strong> <em>Üretim &amp; OEE Raporu</em> ekranından dönem, hat ve vardiya bazında sonuçları inceleyin, Excel (CSV) çıktısı alın. Her indirme denetim izine yazılır.</li>
-    </ol>
-    <div><a asp-action="Support" class="btn btn-primary btn-sm">Teknik Destek Talebi Aç</a></div>
+@using FabrikaVerimlilik.Services
+@{
+    ViewData["Title"] = "Kullanım Rehberi";
+    var isAdmin = User.IsInRole(AppRoles.Admin);
+    var isEngineer = User.IsInRole(AppRoles.Engineer);
+    var isWorker = !isAdmin && !isEngineer;
+}
+
+<h3 class="mb-1">Kullanım Rehberi</h3>
+<p class="text-muted small">Rolünüzün bölümü açık gelir; diğerlerini de açabilirsiniz. Menüde görmediğiniz bir ekran rolünüze kapalıdır.</p>
+
+<details class="card mb-3" open="@isWorker">
+    <summary class="card-header fw-semibold">Operatör</summary>
+    <div class="card-body">
+        <h4 class="h6">Duruş ya da fire nasıl girilir?</h4>
+        <ol>
+            <li>Menüden <strong>Analiz ve Raporlama → Duruş &amp; Fire / Pareto Analizi</strong> ekranını açın.</li>
+            <li><em>Yeni Duruş / Fire Kaydı Ekle</em> formunda kayıp türünü (Duruş ya da Fire), nedeni ve hattı seçin.</li>
+            <li>Duruş için dakika, fire için adet yazıp <strong>Ekle</strong>'ye basın.</li>
+        </ol>
+        <p class="small text-muted">Kaydı olayın olduğu vardiyada girin: kayıt, açıldığı ana göre vardiyaya yazılır. Makine bağlantısı açıksa duruşlar kendiliğinden de açılabilir.</p>
+        <h4 class="h6">Görev nasıl açılır?</h4>
+        <ol>
+            <li><strong>Üretim Yönetimi → Vardiya Görevleri &amp; Aksiyonlar</strong>.</li>
+            <li>Açıklama, hat ve sorumluyu yazıp <strong>Ata</strong>'ya basın.</li>
+        </ol>
+        <h4 class="h6">İzin talebi nasıl gönderilir?</h4>
+        <ol class="mb-0">
+            <li><strong>Kurumsal Yönetim → İzin Talepleri</strong>.</li>
+            <li>İzin türünü, başlangıç ve bitiş gününü seçin; <strong>Talep Gönder</strong>.</li>
+            <li>Onay durumunu aynı listede izleyin. Kimse kendi iznini onaylayamaz.</li>
+        </ol>
+    </div>
+</details>
+
+<details class="card mb-3" open="@isEngineer">
+    <summary class="card-header fw-semibold">Mühendis</summary>
+    <div class="card-body">
+        <h4 class="h6">Vardiya nasıl kapatılır?</h4>
+        <ol>
+            <li><strong>Üretim Yönetimi → Vardiya Kapanış &amp; Kilit</strong>.</li>
+            <li>Vardiya gününü, vardiyayı ve hattı seçin; form duruş ve fire toplamlarını kayıtlardan önerir.</li>
+            <li>Hedef, üretim, fire ve duruşu kontrol edin, devir notunu yazın.</li>
+            <li><strong>Kilitle</strong>'ye basın. Yanlışlık varsa kilidi gerekçeyle açıp yeniden kapatın; eski ve yeni değer denetim izine yazılır.</li>
+        </ol>
+        <h4 class="h6">Rapor nasıl alınır?</h4>
+        <ol>
+            <li><strong>Analiz ve Raporlama → Üretim &amp; OEE Raporu</strong>.</li>
+            <li>Tarih, hat ve vardiyayı seçip <strong>Filtrele</strong>. Aynı sayfada MTBF / MTTR, kontrol kartları ve fire analizi vardır.</li>
+            <li><strong>Excel (CSV) İndir</strong> ile dışa aktarın.</li>
+        </ol>
+        <h4 class="h6">ERP ekranı nasıl okunur?</h4>
+        <ol class="mb-0">
+            <li><strong>Üretim Yönetimi → ERP: İş Emirleri &amp; Teyitler</strong>.</li>
+            <li>Üstte iş emirlerinin ilerlemesi, altta ERP'ye gidecek teyit kuyruğu görünür.</li>
+            <li><em>Başarısız</em> bir mesajın nedenini okuyun; yönetici sorunu giderip <strong>Yeniden dene</strong> der.</li>
+        </ol>
+    </div>
+</details>
+
+<details class="card mb-3" open="@isAdmin">
+    <summary class="card-header fw-semibold">Yönetici</summary>
+    <div class="card-body">
+        <h4 class="h6">Yeni kullanıcı nasıl açılır?</h4>
+        <ol>
+            <li><strong>Sistem → Kullanıcı Yönetimi</strong>; personel kartını ve rolü seçip <strong>Oluştur</strong>.</li>
+            <li>Gösterilen geçici şifreyi güvenli bir yolla iletin; bir daha gösterilmez.</li>
+        </ol>
+        <h4 class="h6">Güvenlik nasıl izlenir?</h4>
+        <ol>
+            <li><strong>Sistem → Güvenlik Olayları</strong>: başarısız giriş, kilitlenme, yetki reddi, MFA değişiklikleri.</li>
+            <li><strong>Sistem → Denetim İzi</strong>: kim, ne zaman, ne yaptı.</li>
+            <li>Sağ üst menüden <strong>İki Adımlı Doğrulama</strong>'yı açın.</li>
+        </ol>
+        <h4 class="h6">Performans nasıl izlenir?</h4>
+        <ol class="mb-0">
+            <li>Dashboard'da dönemi seçin; hat tablosu ve Pareto ile en büyük kaybı bulun.</li>
+            <li><strong>Analiz ve Raporlama → Üretim &amp; OEE Raporu</strong> ile hatları ve vardiyaları karşılaştırın.</li>
+        </ol>
+    </div>
+</details>
+
+<div class="card mb-3">
+    <div class="card-header fw-semibold">Terimler sözlüğü</div>
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">OEE</dt><dd class="col-sm-9">Genel ekipman etkinliği = Kullanılabilirlik × Performans × Kalite.</dd>
+            <dt class="col-sm-3">Kullanılabilirlik</dt><dd class="col-sm-9">Planlanan sürenin ne kadarında çalışıldığı.</dd>
+            <dt class="col-sm-3">Performans</dt><dd class="col-sm-9">Çalışılan sürede ideal hıza göre ne kadar üretildiği.</dd>
+            <dt class="col-sm-3">Kalite</dt><dd class="col-sm-9">Üretilenin ne kadarının sağlam olduğu.</dd>
+            <dt class="col-sm-3">Fire</dt><dd class="col-sm-9">Kalite dışı, kullanılamayan üretim.</dd>
+            <dt class="col-sm-3">Pareto</dt><dd class="col-sm-9">Kayıp nedenlerinin büyükten küçüğe sıralanması.</dd>
+            <dt class="col-sm-3">MTBF</dt><dd class="col-sm-9">Arızalar arası ortalama çalışma süresi.</dd>
+            <dt class="col-sm-3">MTTR</dt><dd class="col-sm-9">Ortalama onarım (duruş) süresi.</dd>
+            <dt class="col-sm-3">SPC</dt><dd class="col-sm-9">İstatistiksel süreç kontrolü; ±3σ dışındaki nokta olağandışıdır.</dd>
+            <dt class="col-sm-3">PLC / OPC UA</dt><dd class="col-sm-9">Makine kontrolörü ve ondan veri okuma standardı.</dd>
+            <dt class="col-sm-3">ERP</dt><dd class="col-sm-9">Planlama, stok ve maliyet sistemi (SAP, Logo...).</dd>
+            <dt class="col-sm-3">MFA</dt><dd class="col-sm-9">Şifreye ek olarak telefondaki kodla giriş.</dd>
+            <dt class="col-sm-3">RPO</dt><dd class="col-sm-9">Bir felakette kaybı göze alınan en uzun veri süresi.</dd>
+            <dt class="col-sm-3">RTO</dt><dd class="col-sm-9">Sistemi yeniden ayağa kaldırmak için hedeflenen süre.</dd>
+        </dl>
+    </div>
 </div>
+
+<a asp-action="Support" class="btn btn-outline-primary btn-sm">Teknik destek talebi aç</a>

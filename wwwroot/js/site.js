@@ -131,3 +131,27 @@
         }
     });
 })();
+
+// Sol menü grupları: açık / kapalı durumu localStorage'da tutulur; bulunulan sayfanın grubu her zaman açık gelir.
+(function () {
+    'use strict';
+    var KEY = 'fv-nav';
+    var state = {};
+    try { state = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* depo kapalı ya da bozuk: varsayılan */ }
+
+    function set(button, open) {
+        button.setAttribute('aria-expanded', open ? 'true' : 'false');
+        document.getElementById(button.getAttribute('aria-controls')).hidden = !open;
+    }
+
+    document.querySelectorAll('[data-nav-toggle]').forEach(function (button) {
+        var panel = document.getElementById(button.getAttribute('aria-controls'));
+        set(button, state[button.getAttribute('data-nav-toggle')] === true || !!panel.querySelector('.active'));
+        button.addEventListener('click', function () {
+            var open = button.getAttribute('aria-expanded') !== 'true';
+            set(button, open);
+            state[button.getAttribute('data-nav-toggle')] = open;
+            try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* yoksay */ }
+        });
+    });
+})();

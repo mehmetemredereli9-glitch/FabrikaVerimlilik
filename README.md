@@ -81,6 +81,8 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 | **ERP entegrasyonu** | ERP iş emirlerini API'ye gönderir; vardiya kapanınca üretim iş emrine sayılır ve **üretim teyidi** ERP'ye gider. Teyit kapanışla **aynı işlemde** kuyruğa yazılır (transactional outbox): ERP kapalıysa artan aralıkla yeniden denenir, iki kez gitse ERP tekrarı tanır (idempotency), reddedilirse yönetici görür ve yeniden dener. Sahte ERP'yle (`tools/ErpSimulator`) uçtan uca çalışır; ayrıntı: [ERP entegrasyonu](#erp-entegrasyonu). |
 | **Canlı ekran (SignalR)** | Bir vardiya kapandığında, duruş / fire girildiğinde ya da kilit açıldığında açık olan tüm ekranlara **anında bildirim** düşer; dashboard **sayfa yenilenmeden** güncellenir ve değişen göstergeler kısa süre vurgulanır. Kilit açma gibi yönetim olaylarını yalnızca yönetici ve mühendis görür. Üst çubuktaki nokta bağlantı durumunu gösterir, kopan bağlantı kendiliğinden yeniden kurulur. |
 
+Sol menü beş açılır kapanır gruptur (Genel, Üretim Yönetimi, Analiz ve Raporlama, Kurumsal Yönetim, Sistem); en altta rol bazlı **Kullanım Rehberi** ve terimler sözlüğü vardır.
+
 ## Ekran görüntüleri
 
 | Dashboard | Vardiya kapanışı |
