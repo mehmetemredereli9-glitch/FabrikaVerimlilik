@@ -11,8 +11,8 @@
 // Çalıştırma:   dotnet run --project tools/PlcSimulator            (normal: arada bir duruş)
 //               dotnet run --project tools/PlcSimulator -- --fast  (demo: sık ve kısa duruşlar)
 //
-// Uyarı: Yalnızca kendi bilgisayarında / test ağında kullanın. Uç nokta şifresiz ("None") ve anonim
-// bağlantıya açıktır; gerçek bir PLC değildir.
+// Uyarı: Yalnızca kendi bilgisayarında / test ağında kullanın. Şifreli uç noktaların yanında şifresiz ("None")
+// uç nokta da açıktır, kullanıcı anonimdir ve her istemci sertifikası kabul edilir; gerçek bir PLC değildir.
 
 #pragma warning disable CS0618 // OPC UA kütüphanesinin 1.5 hattındaki eski işaretli yardımcıları (bkz. README)
 
@@ -41,6 +41,8 @@ var pkiRoot = Path.Combine(AppContext.BaseDirectory, "pki");
 await application
     .Build("urn:FabrikaVerimlilik:PlcSimulator:App", "uri:FabrikaVerimlilik")
     .AsServer(new[] { endpoint })
+    .AddSignAndEncryptPolicies()
+    .AddSignPolicies()
     .AddUnsecurePolicyNone()
     .AddUserTokenPolicy(UserTokenType.Anonymous)
     .AddSecurityConfiguration("CN=FabrikaVerimlilik PLC Simulator", pkiRoot)

@@ -18,7 +18,7 @@ A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 
 dotnet run    # requires the .NET 10 SDK, then open http://localhost:5277
 ```
 
-**554 automated tests** (4 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
+**568 automated tests** (4 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
 scans packages for vulnerabilities and verifies the Docker image on every push to `main` and every pull request.
 
 The rest of this README is in Turkish. See [design decisions](#tasarım-kararları--design-decisions).
@@ -34,7 +34,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → üretim, ERP'den gelen **iş emrine** sayılır ve teyit ERP'ye **kayıpsız** gider → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 554 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 568 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: makine durunca duruş kaydının kendiliğinden açılması ve canlı bildirim, ERP'den gelen iş emirleri, vardiya kapanışı ve OEE kilidi, üretim teyidinin ERP'ye gitmesi, ERP kapalıyken kuyrukta bekleyip kendiliğinden gönderilmesi, denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
@@ -272,14 +272,64 @@ düşer, duruş kaydı açılır.
   yarım kalan kayıt tamamlanır, kayıt kilitli bir kapanışa bağlandıysa makine de değiştiremez, pasif hat yok sayılır.
 - OPC UA'ya özgü kod tek bir sınıfta (`OpcUaMachineConnector`, `IMachineConnector` arkasında); izleme ve kurallar
   protokolden bağımsız. MQTT / Modbus gibi başka bir kaynak aynı arayüzle eklenebilir.
-- Okuma periyodik (varsayılan 2 sn, tek istekte tüm hatlar). Çok sayıda sinyal için OPC UA abonelik (subscription)
-  modeline geçilmesi doğal sonraki adımdır.
-- **Güvenlik:** simülatör ve varsayılan istemci şifresiz (`None`) uç nokta ve anonim kullanıcı kullanır; bu yalnızca
-  yerel demo içindir. Gerçek fabrika ağında `Sign & Encrypt` uç noktası, güvenilir sertifika listesi ve kullanıcı
-  kimliği kullanılmalıdır. İlk açılışta oluşan sertifikalar `pki/` klasöründedir ve depoya girmez.
-- Ayarlar (`appsettings.json` → `Machines`): `Enabled` (varsayılan kapalı), `Endpoint`, `PollSeconds`, `Lines`.
+- Okuma varsayılan olarak periyodiktir (2 sn, tek istekte tüm hatlar). `UseSubscription: true` ile OPC UA aboneliği
+  (`MonitoredItem`) kullanılır; bağlantı koparsa abonelik yeniden kurulur.
+- Yalnızca kalitesi `Good` olan değer kullanılır. Duruşun başlangıç ve bitişi PLC'nin `SourceTimestamp`'idir; damga
+  boşsa, gelecekteyse ya da 24 saatten eskiyse sunucu zamanı alınır. PLC saati NTP ile eşitlenmelidir.
+- Bağlantı koparsa 2, 4, 8, 16, sonra 30 sn aralıkla yeniden denenir.
 - Simülatörle doğrulandı; **gerçek bir PLC'de denenmedi.** Gerçek PLC'de sinyal adları PLC programındaki etiketlerle
   eşleştirilir (`MachineSignals`).
+
+### Gerçek PLC'ye bağlanma
+
+**Güvenlik modları** (`Machines:Security:Mode`)
+
+| Mod | Anlamı |
+|---|---|
+| `SignAndEncrypt` (varsayılan) | Mesajlar imzalı ve şifreli |
+| `Sign` | İmzalı, şifresiz (içerik ağda okunabilir) |
+| `None` | Güvenlik yok. Development dışında uygulama **başlamaz** |
+
+Sunucunun sunduğu uç noktalardan en güçlü politika seçilir: `Aes256_Sha256_RsaPss`, `Basic256Sha256`,
+`Aes128_Sha256_RsaOaep`. SHA-1 kullanan eski politikalar kabul edilmez.
+
+**Sertifika değişimi** (bir kez)
+
+1. PLC'de OPC UA sunucusunu `Sign & Encrypt` uç noktasıyla açın, bir okuma kullanıcısı tanımlayın.
+2. Uygulamayı başlatın. İstemci sertifikası yoksa `pki/own` altında kendiliğinden oluşur; PLC'nin tanınmayan
+   sertifikası reddedilir ve `pki/rejected/certs` klasörüne yazılır.
+3. PLC sertifikasının parmak izini PLC'nin kendi ekranındakiyle karşılaştırın, sonra dosyayı `pki/rejected/certs`
+   klasöründen `pki/trusted/certs` klasörüne taşıyın.
+4. `pki/own/certs` altındaki uygulama sertifikasını PLC'nin güvenilen istemciler listesine ekleyin.
+5. Bağlantı kendiliğinden kurulur. Uygulama sertifikasının bitimine 30 günden az kalınca loga uyarı yazılır;
+   yenilemek için `pki/own` içeriğini silip 4. adımı tekrarlayın.
+
+PLC sertifikası `Endpoint`'teki ad ya da IP adresini içermelidir.
+
+**Örnek `appsettings`**
+
+```json
+"Machines": {
+  "Enabled": true,
+  "Endpoint": "opc.tcp://192.168.1.10:4840",
+  "NamespaceUri": "urn:PLC-ad-alani",
+  "Lines": [ "HAT-01" ],
+  "UseSubscription": false,
+  "Username": "mes-okuma",
+  "Security": {
+    "Mode": "SignAndEncrypt",
+    "AutoAcceptUntrustedCertificates": false,
+    "PkiPath": "pki"
+  }
+}
+```
+
+Şifreyi dosyaya yazmayın: `Machines__Password` ortam değişkeniyle verin. `Username` boşsa anonim bağlanılır.
+Güvenilen / reddedilen klasörleri ayrı yerde tutmak için `Security:TrustedPath` ve `Security:RejectedPath` kullanın.
+Docker'da `PkiPath` kalıcı bir birime (volume) verilmelidir; yoksa her kurulumda sertifika yenilenir.
+
+`AutoAcceptUntrustedCertificates: true` yalnızca simülatör içindir (`appsettings.Development.json`); gerçek ortamda
+sahte bir sunucunun kabul edilmesine yol açar.
 
 ## ERP entegrasyonu
 
@@ -384,7 +434,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**554 test** (4'ü PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
+**568 test** (4'ü PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
@@ -510,9 +560,9 @@ Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı 
 
 - **PostgreSQL:** ekrandan yedek / geri yükleme yoktur (`pg_dump`), SQLite verisi otomatik taşınmaz, sıralama kuralı veritabanının
   collation ayarına bağlıdır.
-- **Makine bağlantısı gerçek PLC'de denenmedi;** simülatörle uçtan uca çalışır. Okuma periyodiktir (abonelik değil)
-  ve yalnızca duruş / sayaç / neden sinyallerini okur; hız, sıcaklık gibi proses verileri ve makine tarafında
-  zaman damgalı duruş geçmişi kapsam dışıdır.
+- **Makine bağlantısı gerçek PLC'de denenmedi;** simülatörle uçtan uca çalışır. Kullanıcı adı / şifre ile giriş
+  simülatörde denenmedi. Yalnızca duruş / sayaç / neden sinyalleri okunur; `PollSeconds`'tan kısa duruşlar (abonelikte
+  de) kaçabilir. Hız, sıcaklık gibi proses verileri ve makine tarafında duruş geçmişi kapsam dışıdır.
 - **ERP entegrasyonu gerçek bir ERP'ye bağlanmadı;** sahte ERP'yle uçtan uca çalışır. Bir vardiyada hat tek iş
   emri üretir varsayılır (vardiya içinde iş emri değişimi / parçalı teyit yok); malzeme tüketimi (backflush) ve
   stok hareketi gönderilmez. ERP gönderici **tek uygulama örneği** içindir: birden çok örnekte mesajların

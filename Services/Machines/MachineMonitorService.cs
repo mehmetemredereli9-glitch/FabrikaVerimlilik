@@ -8,7 +8,7 @@ namespace FabrikaVerimlilik.Services;
 /// Arka planda makineleri okur (yalnızca Machines:Enabled=true iken çalışır):
 ///  • Her PollSeconds'ta hatların durumunu okur, durum değişikliklerini <see cref="MachineDowntimeRecorder"/>'a verir.
 ///  • Son durumu açık ekranlara SignalR ile gönderir (dashboard'daki makine kartı canlı akar).
-///  • Bağlantı koparsa uygulama çalışmaya devam eder; artan aralıklarla (en çok 30 sn) yeniden dener.
+///  • Bağlantı koparsa uygulama çalışmaya devam eder; üstel artan aralıklarla (en çok 30 sn) yeniden dener.
 /// </summary>
 public sealed class MachineMonitorService(
     IMachineConnector connector,
@@ -20,6 +20,9 @@ public sealed class MachineMonitorService(
     ILogger<MachineMonitorService> logger) : BackgroundService
 {
     public const string ClientMethod = "machines";
+
+    /// <summary>Art arda hatalarda bekleme: 2, 4, 8, 16, sonra 30 sn.</summary>
+    public static TimeSpan Backoff(int failures) => TimeSpan.FromSeconds(Math.Min(30, 1 << Math.Clamp(failures, 1, 5)));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -46,7 +49,7 @@ public sealed class MachineMonitorService(
                     store.MarkDisconnected(ex.Message);
                     if (failures == 1)
                         logger.LogWarning("Makinelere ulaşılamıyor ({Endpoint}): {Error}. Yeniden denenecek.", settings.Endpoint, ex.Message);
-                    wait = TimeSpan.FromSeconds(Math.Min(30, 2 * failures));
+                    wait = Backoff(failures);
                     await BroadcastAsync(stoppingToken);
                 }
 

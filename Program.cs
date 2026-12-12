@@ -240,7 +240,12 @@ if (builder.Configuration.GetValue<bool>($"{MachineOptions.Section}:Enabled"))
     if (inProcessSimulators)
         builder.Services.AddSingleton<IMachineConnector, DemoMachineConnector>();
     else
+    {
+        var machines = builder.Configuration.GetSection(MachineOptions.Section).Get<MachineOptions>()!;
+        if (machines.SecurityError(builder.Environment.IsDevelopment()) is { } securityError)
+            throw new InvalidOperationException(securityError);
         builder.Services.AddSingleton<IMachineConnector, OpcUaMachineConnector>();
+    }
     builder.Services.AddHostedService<MachineMonitorService>();
 }
 builder.Services.AddScoped<DashboardService>();

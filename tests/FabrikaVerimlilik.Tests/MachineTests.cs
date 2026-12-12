@@ -52,6 +52,18 @@ public class MachineTests : IDisposable
     }
 
     [Fact]
+    public async Task Downtime_UsesPlcSourceTimestamps()
+    {
+        var now = _clock.GetUtcNow().UtcDateTime;
+        await ApplyAsync(Stopped() with { SourceTimeUtc = now.AddMinutes(-10) });
+        await ApplyAsync(Running() with { SourceTimeUtc = now.AddMinutes(-3) });
+
+        var record = Assert.Single(await MachineRecordsAsync());
+        Assert.Equal(now.AddMinutes(-10), record.CreatedAt);
+        Assert.Equal(7, record.ImpactMinutesOrQty);
+    }
+
+    [Fact]
     public async Task MachineStops_OpensADowntimeRecord_WithTheReason()
     {
         await ApplyAsync(Running());

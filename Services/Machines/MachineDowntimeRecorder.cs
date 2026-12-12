@@ -38,10 +38,10 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
             var open = await OpenRecordAsync(snapshot.LineCode, cancellationToken);
             if (!snapshot.Running && open is null)
             {
-                Open(snapshot, now);
+                Open(snapshot, store.Get(snapshot.LineCode)!.SinceUtc);
                 changes++;
             }
-            else if (snapshot.Running && open is not null && Close(open, now))
+            else if (snapshot.Running && open is not null && Close(open, store.Get(snapshot.LineCode)!.SinceUtc, now))
             {
                 changes++;
             }
@@ -79,7 +79,7 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
             $"{record.Code} ({record.LineCode}) | Neden: {reason} (kod {snapshot.StopReason}) | Sayaç: {snapshot.ProducedCount}");
     }
 
-    private bool Close(OperationTaskRecord record, DateTime nowUtc)
+    private bool Close(OperationTaskRecord record, DateTime endUtc, DateTime nowUtc)
     {
         if (record.ShiftClosureId is not null)
         {
@@ -88,7 +88,9 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
             return false;
         }
 
-        var minutes = Math.Max(1, (int)Math.Ceiling((nowUtc - record.CreatedAt).TotalMinutes));
+        // Başlangıçtan önceye düşen bitiş damgası tutarsızdır: sunucu zamanı kullanılır.
+        var end = endUtc >= record.CreatedAt ? endUtc : nowUtc;
+        var minutes = Math.Max(1, (int)Math.Ceiling((end - record.CreatedAt).TotalMinutes));
         record.ImpactMinutesOrQty = minutes;
         record.Status = "Kapandı";
         audit.Add(Actor, AuditModule, "Makine Duruşu Kapandı", $"{record.Code} ({record.LineCode}) | Süre: {minutes} dk");
