@@ -4,7 +4,7 @@
 @{
     ViewData["Title"] = "Kurumsal Kontrol Merkezi";
     var tr = new CultureInfo("tr-TR");
-    var activeLines = ViewBag.ActiveLines as List<string> ?? new List<string>();
+    var activeLines = Model.ActiveLines;
 }
 
 <div class="container-fluid py-3">
@@ -186,7 +186,7 @@
                         <div class="col-6">
                             <label class="form-label small">Kök Neden</label>
                             <select name="rootCause" class="form-select form-select-sm">
-                                @foreach (var c in EnterpriseGovernanceService.RootCauses)
+                                @foreach (var c in CorrectiveActionService.RootCauses)
                                 {
                                     <option value="@c">@c</option>
                                 }

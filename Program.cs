@@ -191,6 +191,10 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
 builder.Services.AddScoped<AuditTrail>();
 builder.Services.AddScoped<UserAuthService>();
 builder.Services.AddScoped<EnterpriseGovernanceService>();
+builder.Services.AddScoped<CorrectiveActionService>();
+builder.Services.AddScoped<ShiftHandoverService>();
+builder.Services.AddScoped<DatabaseBackupService>();
+builder.Services.AddScoped<LeaveService>();
 builder.Services.AddScoped<ShiftClosureService>();
 builder.Services.AddScoped<RecordDeletionService>();
 builder.Services.AddScoped<OperationRecordService>();

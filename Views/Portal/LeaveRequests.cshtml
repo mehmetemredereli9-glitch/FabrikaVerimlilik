@@ -3,12 +3,12 @@
     var isWorkerRole = !User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Admin) && !User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Engineer);
     var mySicil = User.FindFirst(FabrikaVerimlilik.Services.AppClaims.Sicil)?.Value ?? string.Empty;
 }
-@model List<FabrikaVerimlilik.Models.Entities.LeaveRequestRecord>
+@model LeaveRequestsViewModel
 @{
     ViewData["Title"] = "İzin Yönetimi & Onay Talepleri";
-    string currentStatus = ViewBag.Status ?? "Tümü";
-    string currentType = ViewBag.LeaveType ?? "Tümü";
-    var types = ViewBag.LeaveTypes as List<string> ?? new List<string> { "Yıllık İzin", "Mazeret İzni", "Rapor / Sağlık", "Ücretsiz İzin" };
+    string currentStatus = Model.Status;
+    string currentType = Model.LeaveType;
+    var types = Model.LeaveTypes;
 }
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Yeni İzin Talebi Oluştur</div>
@@ -18,7 +18,7 @@
             @if (isWorkerRole)
             {
                 @* Operatör yalnızca kendi adına talep açar; sicil ve ad sunucuda oturumdan alınır. *@
-                <div class="col-md-3"><label class="form-label small mb-1">Talep sahibi</label><input type="text" class="form-control form-control-sm" value="@User.Identity?.Name (@(ViewBag.OwnEmployeeCode ?? "personel kartı bağlı değil"))" readonly /></div>
+                <div class="col-md-3"><label class="form-label small mb-1">Talep sahibi</label><input type="text" class="form-control form-control-sm" value="@User.Identity?.Name (@(Model.OwnEmployeeCode ?? "personel kartı bağlı değil"))" readonly /></div>
             }
             else
             {
@@ -45,7 +45,7 @@
     <div class="card-body">
         <form method="get" asp-action="LeaveRequests" class="row g-2 align-items-center">
             <div class="col-md-4">
-                <input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Personel, sicil veya açıklama ara..." />
+                <input type="text" name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="Personel, sicil veya açıklama ara..." />
             </div>
             <div class="col-md-3">
                 <select name="leaveType" class="form-select form-select-sm">
@@ -77,11 +77,11 @@
         <table class="table table-hover mb-0 align-middle">
             <thead><tr><th>Sicil</th><th>Personel</th><th>İzin Türü</th><th>Tarih Aralığı</th><th>Gün</th><th>Açıklama</th><th>Durum</th><th class="text-end">Onay</th></tr></thead>
             <tbody>
-                @if (!Model.Any())
+                @if (!Model.Items.Any())
                 {
                     <tr><td colspan="8" class="text-center text-muted py-4">Seçili izin türü ve duruma uygun kayıt bulunamadı.</td></tr>
                 }
-                @foreach (var item in Model)
+                @foreach (var item in Model.Items)
                 {
                     var badge = item.Status switch { "Onaylandı" => "bg-success", "Reddedildi" => "bg-danger", _ => "bg-warning text-dark" };
                     <tr>
@@ -118,4 +118,4 @@
         </table>
     </div>
 </div>
-<partial name="_Pager" />
+<partial name="_Pager" model="Model.Pager" />

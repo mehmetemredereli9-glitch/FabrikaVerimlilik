@@ -1,6 +1,7 @@
 using System.Text;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -36,12 +37,11 @@ public sealed class AttendanceController : PortalControllerBase
         query = query.WhereEquals(branch, x => x.Branch);
         query = query.WhereEquals(status, x => x.Status);
 
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
-        ViewBag.Branch = string.IsNullOrWhiteSpace(branch) ? "T\u00fcm\u00fc" : branch.Trim();
-        ViewBag.Branches = branches;
-        (var items, ViewBag.Pager) = query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPage(page);
-        return View(items);
+        var (items, pager) = query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPage(page);
+        return View(new AttendanceViewModel(items, pager, search ?? string.Empty,
+            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim(),
+            string.IsNullOrWhiteSpace(branch) ? "Tümü" : branch.Trim(),
+            branches));
     }
 
     public IActionResult LateArrivals(string? search, string? status, string? branch, int page = 1)
@@ -64,12 +64,11 @@ public sealed class AttendanceController : PortalControllerBase
         query = query.WhereEquals(branch, x => x.Branch);
         query = query.WhereEquals(status, x => x.Status);
 
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
-        ViewBag.Branch = string.IsNullOrWhiteSpace(branch) ? "T\u00fcm\u00fc" : branch.Trim();
-        ViewBag.Branches = branches;
-        (var items, ViewBag.Pager) = query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPage(page);
-        return View(items);
+        var (items, pager) = query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPage(page);
+        return View(new AttendanceViewModel(items, pager, search ?? string.Empty,
+            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim(),
+            string.IsNullOrWhiteSpace(branch) ? "Tümü" : branch.Trim(),
+            branches));
     }
 
     [HttpPost]

@@ -1,9 +1,9 @@
-@model List<FabrikaVerimlilik.Models.Entities.AttendanceRecord>
+@model AttendanceViewModel
 @{
     ViewData["Title"] = "Vardiya Giriş / Çıkış Hareketleri";
-    string currentStatus = ViewBag.Status ?? "Tümü";
-    string currentBranch = ViewBag.Branch ?? "Tümü";
-    var branches = ViewBag.Branches as List<string> ?? new List<string> { "Merkez Fabrika", "Montaj Tesisi" };
+    string currentStatus = Model.Status;
+    string currentBranch = Model.Branch;
+    var branches = Model.Branches;
 }
 @if (!User.IsInRole(FabrikaVerimlilik.Services.AppRoles.Worker))
 {
@@ -30,7 +30,7 @@ else
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" asp-action="Attendance" class="row g-2 align-items-center">
-            <div class="col-md-4"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Personel, sicil veya vardiya ara..." /></div>
+            <div class="col-md-4"><input type="text" name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="Personel, sicil veya vardiya ara..." /></div>
             <div class="col-md-3">
                 <select name="branch" class="form-select form-select-sm">
                     <option value="Tümü" selected="@(currentBranch == "Tümü")">Tüm Şubeler</option>
@@ -58,8 +58,8 @@ else
         <table class="table table-hover mb-0 align-middle">
             <thead><tr><th>Tarih</th><th>Sicil</th><th>Personel</th><th>Şube</th><th>Vardiya</th><th>Giriş</th><th>Çıkış</th><th>Durum</th></tr></thead>
             <tbody>
-                @if (!Model.Any()) { <tr><td colspan="8" class="text-center text-muted py-4">Kritere uygun kayıt bulunamadı.</td></tr> }
-                @foreach (var item in Model)
+                @if (!Model.Items.Any()) { <tr><td colspan="8" class="text-center text-muted py-4">Kritere uygun kayıt bulunamadı.</td></tr> }
+                @foreach (var item in Model.Items)
                 {
                     <tr>
                         <td>@item.WorkDate.ToString("dd.MM.yyyy")</td><td class="fw-semibold">@item.Code</td><td>@item.EmployeeName</td><td>@item.Branch</td><td>@item.ShiftName</td><td>@(item.CheckIn?.ToString("HH:mm") ?? "-")</td><td>@(item.CheckOut?.ToString("HH:mm") ?? "-")</td>
@@ -70,4 +70,4 @@ else
         </table>
     </div>
 </div>
-<partial name="_Pager" />
+<partial name="_Pager" model="Model.Pager" />

@@ -1,8 +1,8 @@
-@model List<FabrikaVerimlilik.Services.UserListItem>
+@model UsersViewModel
 @using FabrikaVerimlilik.Services
 @{
     ViewData["Title"] = "Kullanıcı Yönetimi";
-    var employees = ViewBag.Employees as List<EmployeeOption> ?? new List<EmployeeOption>();
+    var employees = Model.Employees;
     var tempPassword = TempData["TemporaryPassword"] as string;
     var tempUser = TempData["TemporaryPasswordUser"] as string;
     string RoleBadge(string role) => role switch
@@ -86,7 +86,7 @@
                 <tr><th>Kullanıcı</th><th>Ad Soyad</th><th>Rol</th><th>Personel</th><th>Durum</th><th class="text-end">İşlemler</th></tr>
             </thead>
             <tbody>
-                @foreach (var u in Model)
+                @foreach (var u in Model.Users)
                 {
                     <tr class="@(u.IsActive ? "" : "table-secondary")">
                         <td class="fw-semibold">@u.UserName</td>

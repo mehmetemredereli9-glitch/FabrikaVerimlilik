@@ -1,5 +1,6 @@
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,9 +29,7 @@ public sealed class AdministrationController : PortalControllerBase
             var st = Normalize(status);
             list = list.Where(x => ListFilter.Normalize(x.Type) == st);
         }
-        ViewBag.Search = search;
-        ViewBag.Status = status ?? "Tümü";
-        return View(list.OrderBy(x => x.Id).ToList());
+        return View(new MasterCodesViewModel(list.OrderBy(x => x.Id).ToList(), search, status ?? "Tümü"));
     }
 
     [HttpPost]
@@ -78,10 +77,8 @@ public sealed class AdministrationController : PortalControllerBase
             var st = Normalize(status);
             list = list.Where(x => ListFilter.Normalize(x.Status) == st);
         }
-        ViewBag.Search = search;
-        ViewBag.Status = status ?? "Tümü";
-        (var items, ViewBag.Pager) = list.OrderByDescending(x => x.Id).ToPage(page);
-        return View(items);
+        var (items, pager) = list.OrderByDescending(x => x.Id).ToPage(page);
+        return View(new SupportViewModel(items, pager, search, status ?? "Tümü"));
     }
 
     [HttpPost]
@@ -157,31 +154,32 @@ public sealed class AdministrationController : PortalControllerBase
             .Take(500)
             .ToList();
 
-        ViewBag.SelectedModule = moduleName ?? "ALL";
-        ViewBag.SelectedActor = actor ?? string.Empty;
-        ViewBag.SelectedSearch = search ?? string.Empty;
-        ViewBag.FromDate = fromDate?.ToString("yyyy-MM-dd") ?? string.Empty;
-        ViewBag.ToDate = toDate?.ToString("yyyy-MM-dd") ?? string.Empty;
-        ViewBag.Modules = _db.AuditLogs
-            .Select(x => x.Module)
-            .Where(m => m != null && m != "")
-            .Distinct()
-            .OrderBy(m => m)
-            .ToList();
-
-        // Hash zinciri: kayıtlar sonradan değiştirildi ya da aradan silindi mi?
-        ViewBag.ChainReport = await AuditChain.VerifyAsync(_db, HttpContext.RequestAborted);
-
-        // Çapa: zincirin son halkası dışarıda saklanır; sonradan girilen çapa zincirde yoksa kuyruktan silme
-        // ya da zincirin yeniden yazılması vardır (zincirin kendisi bunu gösteremez).
-        ViewBag.Anchor = await AuditChain.LatestAnchorAsync(_db, HttpContext.RequestAborted);
-        if (!string.IsNullOrWhiteSpace(anchor))
+        var model = new AuditLogsViewModel
         {
-            ViewBag.AnchorInput = anchor.Trim();
-            ViewBag.AnchorCheck = await AuditChain.CheckAnchorAsync(_db, anchor, HttpContext.RequestAborted);
-        }
+            Items = rows,
+            SelectedModule = moduleName ?? "ALL",
+            SelectedActor = actor ?? string.Empty,
+            SelectedSearch = search ?? string.Empty,
+            FromDate = fromDate?.ToString("yyyy-MM-dd") ?? string.Empty,
+            ToDate = toDate?.ToString("yyyy-MM-dd") ?? string.Empty,
+            Modules = _db.AuditLogs
+                .Select(x => x.Module)
+                .Where(m => m != null && m != "")
+                .Distinct()
+                .OrderBy(m => m)
+                .ToList()!,
 
-        return View(rows);
+            // Hash zinciri: kayıtlar sonradan değiştirildi ya da aradan silindi mi?
+            ChainReport = await AuditChain.VerifyAsync(_db, HttpContext.RequestAborted),
+
+            // Çapa: zincirin son halkası dışarıda saklanır; sonradan girilen çapa zincirde yoksa kuyruktan silme
+            // ya da zincirin yeniden yazılması vardır (zincirin kendisi bunu gösteremez).
+            Anchor = await AuditChain.LatestAnchorAsync(_db, HttpContext.RequestAborted),
+            AnchorInput = string.IsNullOrWhiteSpace(anchor) ? string.Empty : anchor.Trim(),
+            AnchorCheck = string.IsNullOrWhiteSpace(anchor) ? null : await AuditChain.CheckAnchorAsync(_db, anchor, HttpContext.RequestAborted)
+        };
+
+        return View(model);
     }
 
     /// <summary>Kayıt silme: kurallar ve denetim kaydı RecordDeletionService'te.</summary>

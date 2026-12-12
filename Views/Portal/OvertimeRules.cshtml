@@ -1,4 +1,4 @@
-@model List<FabrikaVerimlilik.Models.Entities.OvertimePolicy>
+@model OvertimeRulesViewModel
 @{ ViewData["Title"] = "Fazla Mesai & Mola Kuralları"; }
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Yeni Mesai / Mola Kuralı Ekle</div>
@@ -17,7 +17,7 @@
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" asp-action="OvertimeRules" class="row g-2 align-items-center">
-            <div class="col-md-8"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Kural kodu, başlık, çarpan veya mola politikası ara..." /></div>
+            <div class="col-md-8"><input type="text" name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="Kural kodu, başlık, çarpan veya mola politikası ara..." /></div>
             <div class="col-md-4 d-flex gap-2">
                 <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
                 <a href="/Portal/OvertimeRules" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
@@ -30,8 +30,8 @@
         <table class="table table-hover mb-0 align-middle">
             <thead><tr><th>Kod</th><th>Kural</th><th>Mesai Çarpanı</th><th>Günlük Üst Sınır</th><th>Mola Politikası</th><th>Durum</th></tr></thead>
             <tbody>
-                @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun kural bulunamadı.</td></tr> }
-                @foreach (var item in Model)
+                @if (!Model.Items.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun kural bulunamadı.</td></tr> }
+                @foreach (var item in Model.Items)
                 {
                     <tr><td class="fw-semibold">@item.Code</td><td>@item.Title</td><td><span class="badge bg-primary">@item.Multiplier.ToString("0.00", new System.Globalization.CultureInfo("tr-TR"))x</span></td><td>@item.MaxDailyHours saat</td><td>@item.BreakPolicy</td><td><span class="badge bg-success">Aktif</span></td></tr>
                 }

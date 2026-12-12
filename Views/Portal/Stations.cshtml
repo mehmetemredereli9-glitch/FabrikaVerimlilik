@@ -1,8 +1,8 @@
-@model List<FabrikaVerimlilik.Models.Entities.ProductionLine>
+@model StationsViewModel
 @{
     ViewData["Title"] = "Üretim Hatları";
-    string currentStatus = ViewBag.Status ?? "Tümü";
-    var closureCounts = ViewBag.ClosureCounts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    string currentStatus = Model.Status;
+    var closureCounts = Model.ClosureCounts;
 }
 <div class="alert alert-info small">
     Bu liste fabrikadaki üretim hatlarının <strong>tek kaynağıdır</strong>. Vardiya kapanışı, duruş/fire kaydı,
@@ -24,7 +24,7 @@
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" asp-action="Stations" class="row g-2 align-items-center">
-            <div class="col-md-5"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Hat kodu veya adı ara..." /></div>
+            <div class="col-md-5"><input type="text" name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="Hat kodu veya adı ara..." /></div>
             <div class="col-md-3">
                 <select name="status" class="form-select form-select-sm">
                     <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
@@ -44,8 +44,8 @@
         <table class="table table-hover mb-0 align-middle">
             <thead><tr><th>Kod</th><th>Hat Adı</th><th>Hedef Kapasite</th><th>Vardiya Kapanışı</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
             <tbody>
-                @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun hat bulunamadı.</td></tr> }
-                @foreach (var item in Model)
+                @if (!Model.Items.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun hat bulunamadı.</td></tr> }
+                @foreach (var item in Model.Items)
                 {
                     var used = closureCounts.TryGetValue(item.Code.Trim().ToUpperInvariant(), out var n) ? n : 0;
                     <tr>

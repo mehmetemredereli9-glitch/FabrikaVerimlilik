@@ -1,17 +1,17 @@
-@model IEnumerable<dynamic>
+@model AuditLogsViewModel
 @{
     ViewData["Title"] = "Denetim İzi (Audit Logs)";
-    var selectedModule = ViewBag.SelectedModule as string ?? "ALL";
-    var selectedActor = ViewBag.SelectedActor as string ?? string.Empty;
-    var selectedSearch = ViewBag.SelectedSearch as string ?? string.Empty;
-    var fromDate = ViewBag.FromDate as string ?? string.Empty;
-    var toDate = ViewBag.ToDate as string ?? string.Empty;
-    var modules = ViewBag.Modules as IEnumerable<string> ?? Enumerable.Empty<string>();
-    var list = Model?.ToList() ?? new List<dynamic>();
-    var chain = ViewBag.ChainReport as FabrikaVerimlilik.Services.AuditChainReport;
-    var anchor = ViewBag.Anchor as AuditAnchor;
-    var anchorCheck = ViewBag.AnchorCheck as AuditAnchorCheck;
-    var anchorInput = ViewBag.AnchorInput as string ?? string.Empty;
+    var selectedModule = Model.SelectedModule;
+    var selectedActor = Model.SelectedActor;
+    var selectedSearch = Model.SelectedSearch;
+    var fromDate = Model.FromDate;
+    var toDate = Model.ToDate;
+    var modules = Model.Modules;
+    var list = Model.Items;
+    var chain = Model.ChainReport;
+    var anchor = Model.Anchor;
+    var anchorCheck = Model.AnchorCheck;
+    var anchorInput = Model.AnchorInput;
 }
 
 <div class="container-fluid py-3">

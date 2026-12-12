@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FabrikaVerimlilik.Controllers.Api;
+using FabrikaVerimlilik.Models.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -45,11 +46,7 @@ public class ErrorController : Controller
         if (originalPath is not null && ApiConventions.IsApiPath(originalPath))
             return Problem(title: title, detail: message, statusCode: code);
 
-        ViewBag.Code = code;
-        ViewBag.Title = title;
-        ViewBag.Message = message;
         // Destek talebinde hata kaydını loglarda bulmak için istek kimliği gösterilir (iç ayrıntı gösterilmez).
-        ViewBag.RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier;
-        return View("Status");
+        return View("Status", new ErrorViewModel(code, title, message, Activity.Current?.Id ?? HttpContext.TraceIdentifier));
     }
 }

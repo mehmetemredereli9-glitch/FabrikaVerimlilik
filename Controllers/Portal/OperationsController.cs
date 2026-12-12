@@ -1,4 +1,6 @@
 using FabrikaVerimlilik.Data;
+using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -24,9 +26,8 @@ public sealed class OperationsController : PortalControllerBase
 
     public IActionResult Tasks(string? search, string? status, string? line, int page = 1)
     {
-        (var list, ViewBag.Pager) = _records.Query(new OperationRecordFilter(TaskOnly, search, null, line, status)).ToPage(page);
-        SetFilterBag(search, status, line, category: null);
-        return View(list);
+        var (items, pager) = _records.Query(new OperationRecordFilter(TaskOnly, search, null, line, status)).ToPage(page);
+        return View(ListModel(items, pager, search, status, line, category: null));
     }
 
     [HttpPost]
@@ -47,11 +48,8 @@ public sealed class OperationsController : PortalControllerBase
     public IActionResult DowntimeAnalysis(string? search, string? status, string? category, string? line, DateOnly? from, DateOnly? to, int page = 1)
     {
         var query = _records.Query(new OperationRecordFilter(OperationRecordService.LossCategories, search, category, line, status, from, to));
-        (var list, ViewBag.Pager) = query.ToPage(page);
-        SetFilterBag(search, status, line, category);
-        ViewBag.From = from?.ToString("yyyy-MM-dd") ?? string.Empty;
-        ViewBag.To = to?.ToString("yyyy-MM-dd") ?? string.Empty;
-        return View(list);
+        var (items, pager) = query.ToPage(page);
+        return View(ListModel(items, pager, search, status, line, category, from, to));
     }
 
     [HttpPost]
@@ -88,16 +86,21 @@ public sealed class OperationsController : PortalControllerBase
 
     // ----------------------------------------------------------------------------------
 
-    private void SetFilterBag(string? search, string? status, string? line, string? category)
+    private OperationListViewModel ListModel(List<OperationTaskRecord> items, PageInfo pager,
+        string? search, string? status, string? line, string? category, DateOnly? from = null, DateOnly? to = null) => new()
     {
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Status = ListFilter.Selected(status);
-        ViewBag.Line = ListFilter.Selected(line);
-        ViewBag.Category = ListFilter.Selected(category);
-        ViewBag.Lines = ActiveLineCodes();
-        ViewBag.Statuses = OperationRecordService.Statuses.ToList();
-        ViewBag.Categories = OperationRecordService.LossCategories.ToList();
-    }
+        Items = items,
+        Pager = pager,
+        Search = search ?? string.Empty,
+        Status = ListFilter.Selected(status),
+        Line = ListFilter.Selected(line),
+        Category = ListFilter.Selected(category),
+        From = from?.ToString("yyyy-MM-dd") ?? string.Empty,
+        To = to?.ToString("yyyy-MM-dd") ?? string.Empty,
+        Lines = ActiveLineCodes(),
+        Statuses = OperationRecordService.Statuses.ToList(),
+        Categories = OperationRecordService.LossCategories.ToList()
+    };
 
     private void Flash(OperationResult result) =>
         TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;

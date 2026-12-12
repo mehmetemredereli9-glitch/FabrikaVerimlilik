@@ -69,6 +69,8 @@ namespace FabrikaVerimlilik.Models.Enterprise
         public ActionItemRecord[] Actions { get; set; } = Array.Empty<ActionItemRecord>();
         public ShiftHandoverRecord[] Handovers { get; set; } = Array.Empty<ShiftHandoverRecord>();
         public LineCostBreakdownItem[] LineCosts { get; set; } = Array.Empty<LineCostBreakdownItem>();
+        /// <summary>Aksiyon ve devir teslim formlarındaki hat seçimi.</summary>
+        public List<string> ActiveLines { get; set; } = new();
     }
 
     public sealed class LineCostBreakdownItem

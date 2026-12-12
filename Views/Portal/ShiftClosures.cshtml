@@ -1,15 +1,15 @@
-@model List<FabrikaVerimlilik.Models.Entities.ShiftClosureRecord>
+@model ShiftClosuresViewModel
 @{
     ViewData["Title"] = "Vardiya Kapanış, OEE Kilidi & Revizyon Kontrolü";
-    string currentLine = ViewBag.Line ?? "Tümü";
-    string currentLock = ViewBag.LockState ?? "Tümü";
-    string currentSearch = (string)(ViewBag.Search ?? "");
-    var lines = ViewBag.Lines as List<string> ?? new List<string>();
-    var activeLines = ViewData["ActiveLines"] as List<string> ?? new List<string>();
-    var oeeTarget = ViewBag.OeeTarget is double target ? target : FabrikaVerimlilik.Services.OeeTarget.Default;
-    var linkedCounts = ViewBag.LinkedCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
-    var window = ViewBag.DefaultWindow as ShiftWindow ?? ShiftCalendar.ToClose(Clock.UtcNowDateTime());
-    var suggestion = ViewBag.DefaultSuggestion as ShiftLossSuggestion;
+    string currentLine = Model.Line;
+    string currentLock = Model.LockState;
+    string currentSearch = Model.Search;
+    var lines = Model.Lines;
+    var activeLines = Model.ActiveLines;
+    var oeeTarget = Model.OeeTarget;
+    var linkedCounts = Model.LinkedCounts;
+    var window = Model.DefaultWindow;
+    var suggestion = Model.DefaultSuggestion;
 }
 
 <style>
@@ -22,17 +22,17 @@
     .print-sign-box { display: none; }
 </style>
 
-@if ((ViewBag.DuplicateClosureCount as int? ?? 0) > 0)
+@if (Model.DuplicateClosureCount > 0)
 {
     <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <strong>Veri bütünlüğü uyarısı:</strong>
-            Aynı hat ve vardiya için birden fazla kez kaydedilmiş <strong>@ViewBag.DuplicateClosureCount</strong> tekrar kapanış var.
+            Aynı hat ve vardiya için birden fazla kez kaydedilmiş <strong>@Model.DuplicateClosureCount</strong> tekrar kapanış var.
             Bu kayıtlar maliyet ve OEE raporlarını şişiriyor.
             <div class="small text-muted">Temizlikte önce veritabanı yedeği alınır, her vardiyanın en son kaydı bırakılır.</div>
         </div>
         <form method="post" asp-action="CleanupDuplicateClosures" asp-controller="ShiftClosures"
-              data-confirm="Önce yedek alınacak, ardından @ViewBag.DuplicateClosureCount tekrar kayıt silinecek. Devam edilsin mi?">
+              data-confirm="Önce yedek alınacak, ardından @Model.DuplicateClosureCount tekrar kayıt silinecek. Devam edilsin mi?">
             <button type="submit" class="btn btn-warning btn-sm">Yedek Al ve Tekrarları Temizle</button>
         </form>
     </div>
@@ -194,11 +194,11 @@
                 </tr>
             </thead>
             <tbody>
-                @if (!Model.Any())
+                @if (!Model.Items.Any())
                 {
                     <tr><td colspan="11" class="text-center text-muted py-4">Seçili kriterlere uygun vardiya kapanış kaydı bulunamadı.</td></tr>
                 }
-                @foreach (var item in Model)
+                @foreach (var item in Model.Items)
                 {
                     var oeeColor = FabrikaVerimlilik.Services.OeeTarget.BadgeClass(item.OeeScore, oeeTarget);
                     <tr>
@@ -254,7 +254,7 @@
         </table>
     </div>
 </div>
-<partial name="_Pager" />
+<partial name="_Pager" model="Model.Pager" />
 
 <div class="card mt-3 print-sign-box">
     <div class="card-body">

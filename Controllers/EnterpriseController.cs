@@ -9,24 +9,29 @@ namespace FabrikaVerimlilik.Controllers;
 /// <summary>
 /// Kurumsal Kontrol Merkezi: maliyet, aksiyon, devir teslim, eşikler ve yedek. Yalnızca Admin.
 /// Controller ince tutulur: girdiyi alır, servise verir, sonucu ekrana taşır.
-/// İş kuralları ve veritabanı işlemleri EnterpriseGovernanceService içindedir.
+/// İş kuralları ve veritabanı işlemleri Services klasöründeki servislerdedir.
 /// </summary>
 [Authorize(Roles = AppRoles.Admin)]
 public sealed class EnterpriseController : Controller
 {
     private readonly EnterpriseGovernanceService _service;
+    private readonly CorrectiveActionService _actions;
+    private readonly ShiftHandoverService _handovers;
+    private readonly DatabaseBackupService _backup;
 
-    public EnterpriseController(EnterpriseGovernanceService service)
+    public EnterpriseController(EnterpriseGovernanceService service, CorrectiveActionService actions,
+        ShiftHandoverService handovers, DatabaseBackupService backup)
     {
         _service = service;
+        _actions = actions;
+        _handovers = handovers;
+        _backup = backup;
     }
 
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        var vm = await _service.BuildControlViewModelAsync(CurrentActor().DisplayName);
-        ViewBag.ActiveLines = await _service.ActiveLineCodesAsync();
-        return View(vm);
+        return View(await _service.BuildControlViewModelAsync(CurrentActor().DisplayName));
     }
 
     [HttpPost]
@@ -37,7 +42,7 @@ public sealed class EnterpriseController : Controller
         if (!TryParseDecimal(estimatedCostTry, out var cost))
             return Fail("Tahmini maliyet geçerli bir sayı olmalı.");
 
-        var result = await _service.CreateActionAsync(lineCode, shiftCode, rootCause, title,
+        var result = await _actions.CreateActionAsync(lineCode, shiftCode, rootCause, title,
             assigneeName, assigneeRole, dueDate, cost, CurrentActor());
         return Show(result);
     }
@@ -46,7 +51,7 @@ public sealed class EnterpriseController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CloseAction(int id)
     {
-        return Show(await _service.CloseActionAsync(id, CurrentActor()));
+        return Show(await _actions.CloseActionAsync(id, CurrentActor()));
     }
 
     [HttpPost]
@@ -54,7 +59,7 @@ public sealed class EnterpriseController : Controller
     public async Task<IActionResult> AddHandover(string? outgoingShiftCode, string? incomingShiftCode, string? lineCode,
         string? openIssuesSummary, string? stockAndSafetyNotes)
     {
-        var result = await _service.CreateHandoverAsync(outgoingShiftCode, incomingShiftCode, lineCode,
+        var result = await _handovers.CreateHandoverAsync(outgoingShiftCode, incomingShiftCode, lineCode,
             openIssuesSummary, stockAndSafetyNotes, CurrentActor());
         return Show(result);
     }
@@ -63,7 +68,7 @@ public sealed class EnterpriseController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AcknowledgeHandover(int id)
     {
-        return Show(await _service.AcknowledgeHandoverAsync(id, CurrentActor()));
+        return Show(await _handovers.AcknowledgeHandoverAsync(id, CurrentActor()));
     }
 
     [HttpPost]
@@ -86,7 +91,7 @@ public sealed class EnterpriseController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> BackupDatabase()
     {
-        return Show(await _service.CreateDatabaseBackupAsync(CurrentActor()));
+        return Show(await _backup.CreateDatabaseBackupAsync(CurrentActor()));
     }
 
     [HttpGet]

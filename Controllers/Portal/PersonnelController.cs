@@ -1,6 +1,7 @@
 using System.Text;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -37,14 +38,12 @@ public sealed class PersonnelController : PortalControllerBase
             else if (st == "pasif") query = query.Where(x => !x.IsActive);
         }
 
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
-        ViewBag.Team = string.IsNullOrWhiteSpace(team) ? "T\u00fcm\u00fc" : team.Trim();
-        ViewBag.Role = string.IsNullOrWhiteSpace(role) ? "T\u00fcm\u00fc" : role.Trim();
-        ViewBag.Teams = teams;
-        ViewBag.Roles = roles;
-        (var items, ViewBag.Pager) = query.OrderBy(x => x.Id).ToPage(page);
-        return View(items);
+        var (items, pager) = query.OrderBy(x => x.Id).ToPage(page);
+        return View(new PersonnelViewModel(items, pager, search ?? string.Empty,
+            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim(),
+            string.IsNullOrWhiteSpace(team) ? "Tümü" : team.Trim(),
+            string.IsNullOrWhiteSpace(role) ? "Tümü" : role.Trim(),
+            teams, roles));
     }
 
     [HttpPost]
@@ -120,10 +119,8 @@ public sealed class PersonnelController : PortalControllerBase
             query = query.Where(x => ListFilter.Normalize(x.LineAssigned) == ln);
         }
 
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Line = string.IsNullOrWhiteSpace(line) ? "T\u00fcm\u00fc" : line.Trim();
-        ViewBag.Lines = lines;
-        return View(query.OrderBy(x => x.Id).ToList());
+        return View(new TeamsViewModel(query.OrderBy(x => x.Id).ToList(), search ?? string.Empty,
+            string.IsNullOrWhiteSpace(line) ? "Tümü" : line.Trim(), lines));
     }
 
     [HttpPost]

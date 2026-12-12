@@ -1,3 +1,4 @@
+@model LoginViewModel
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
@@ -72,14 +73,14 @@
                 <h4 class="fw-bold text-dark mb-1">Kurumsal Oturum Aç</h4>
                 <p class="text-muted small mb-4">Kullanıcı adınız ve şifrenizle giriş yapın.</p>
 
-                @if (ViewBag.Error != null)
+                @if (Model.Error != null)
                 {
-                    <div class="alert alert-danger py-2 small">@ViewBag.Error</div>
+                    <div class="alert alert-danger py-2 small">@Model.Error</div>
                 }
 
                 <form method="post" asp-action="Login" class="mb-4">
                     @Html.AntiForgeryToken()
-                    <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Kullanıcı Adı</label>
                         <input type="text" name="username" class="form-control" placeholder="örn. selin.dogan" autocomplete="username" required />
