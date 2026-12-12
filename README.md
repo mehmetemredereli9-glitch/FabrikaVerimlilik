@@ -1,5 +1,7 @@
 # FabrikaVerimlilik MES
 
+> **Canlı demo / Live demo:** _yakında — <!-- DEMO_URL: yayından sonra buraya Render adresini yazın --> (kurulum gerektirmez; giriş sayfasındaki tek tıkla demo kartlarını kullanın / no install, use the one-click demo cards on the login page)_
+
 ## English summary
 
 A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 10 and SQLite.
@@ -14,7 +16,7 @@ A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 
 dotnet run    # requires the .NET 10 SDK, then open http://localhost:5277
 ```
 
-**491 automated tests** (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
+**492 automated tests** (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
 scans packages for vulnerabilities and verifies the Docker image on every push to `main` and every pull request.
 
 The rest of this README is in Turkish. See [design decisions](#tasarım-kararları--design-decisions).
@@ -28,13 +30,13 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 > **EN —** A Manufacturing Execution System built with ASP.NET Core MVC (.NET 10) and EF Core/SQLite:
 > shift closing with OEE locking, downtime Pareto, attendance, leave & shift planning, role-based access,
-> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring, two-way ERP integration (transactional outbox, idempotent retries) and 491 automated tests (unit + end-to-end).
+> tamper-evident audit trail, a REST API with OpenAPI, OpenTelemetry monitoring, two-way ERP integration (transactional outbox, idempotent retries) and 492 automated tests (unit + end-to-end).
 
 | | |
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → üretim, ERP'den gelen **iş emrine** sayılır ve teyit ERP'ye **kayıpsız** gider → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 491 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 492 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: makine durunca duruş kaydının kendiliğinden açılması ve canlı bildirim, ERP'den gelen iş emirleri, vardiya kapanışı ve OEE kilidi, üretim teyidinin ERP'ye gitmesi, ERP kapalıyken kuyrukta bekleyip kendiliğinden gönderilmesi, denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
@@ -384,7 +386,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**491 test**, iki katman:
+**492 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /

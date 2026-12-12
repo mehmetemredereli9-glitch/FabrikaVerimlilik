@@ -1,0 +1,38 @@
+# Herkese açık canlı demo: Render "free" web service (Docker). Render panelinde New > Blueprint ile bu dosya seçilir.
+#
+# Demo modu tamamen ortam değişkenleriyle açılır; kodda ayrı bir "demo sürümü" yoktur:
+#  • Disk bağlanmadığı için SQLite veritabanı her açılışta (deploy, yeniden başlatma, uykudan uyanma)
+#    boş başlar ve demo verisiyle (son 30 günün vardiya / duruş kayıtları) yeniden kurulur.
+#    Ziyaretçilerin yaptığı değişiklikler bir sonraki açılışta silinir.
+#  • Giriş sayfasındaki tek tıkla demo girişi açıktır (Demo__QuickLogin). Gerçek kurulumda bu satır OLMAMALI.
+#  • ERP ve OPC UA (makine) bağlantıları kapalıdır; demo hiçbir dış sisteme bağlanmaz.
+#  • Demo hesaplarının şifresi Render tarafından rastgele üretilir (generateValue); depoda şifre yoktur.
+#    Ziyaretçiler şifreyle değil, hızlı giriş kartlarıyla girer.
+#  • Ortam Production: geliştirme anahtarları, Swagger arayüzü ve ayrıntılı hata sayfası kapalıdır.
+#  • HTTPS'i Render sonlandırır; ASPNETCORE_FORWARDEDHEADERS_ENABLED uygulamanın isteği HTTPS olarak
+#    görmesini sağlar, böylece oturum çerezleri Secure kalır (Security__AllowHttp gerekmez).
+services:
+  - type: web
+    name: fabrikaverimlilik-demo
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+        value: "true"
+      - key: PORT
+        value: "8080"
+      - key: Seed__DemoData
+        value: "true"
+      - key: Seed__InitialPassword
+        generateValue: true
+      - key: Demo__QuickLogin
+        value: "true"
+      - key: Erp__Enabled
+        value: "false"
+      - key: Machines__Enabled
+        value: "false"

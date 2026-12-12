@@ -191,4 +191,14 @@ public class AuthorizationTests : IClassFixture<TestAppFactory>
 
         Assert.DoesNotContain("QuickLogin", html);
     }
+
+    [Fact]
+    public async Task QuickLogin_IsShown_OnPublicDemoServer()
+    {
+        // Herkese açık demo sunucusu (render.yaml) Demo__QuickLogin=true ile tek tıkla girişi açar.
+        using var demo = new TestAppFactory { Settings = new Dictionary<string, string?> { ["Demo:QuickLogin"] = "true" } };
+        var html = await (await demo.CreateClientAs(role: null).GetAsync("/Account/Login")).Content.ReadAsStringAsync();
+
+        Assert.Contains("QuickLogin", html);
+    }
 }
