@@ -69,7 +69,7 @@ public sealed class LineSimulator(string code, int unitsPerMinute)
 }
 
 /// <summary>OPC UA sunucusu: standart sunucu + hat sinyallerini yayınlayan düğüm yöneticisi.</summary>
-public sealed class SimulatorServer(IReadOnlyList<LineSimulator> lines) : StandardServer
+public sealed class SimulatorServer(IReadOnlyList<LineSimulator> lines, string? user = null, string? password = null) : StandardServer
 {
     public SimulatorNodeManager? NodeManager { get; private set; }
 
@@ -77,6 +77,20 @@ public sealed class SimulatorServer(IReadOnlyList<LineSimulator> lines) : Standa
     {
         NodeManager = new SimulatorNodeManager(server, configuration, lines);
         return new MasterNodeManager(server, configuration, null, NodeManager);
+    }
+
+    protected override void OnServerStarted(IServerInternal server)
+    {
+        base.OnServerStarted(server);
+        server.SessionManager.ImpersonateUser += (_, args) =>
+        {
+            if (args.NewIdentity is not UserNameIdentityToken token)
+                return; // anonim: sunucunun varsayılan davranışı
+            if (user is null || token.UserName != user
+                || System.Text.Encoding.UTF8.GetString(token.DecryptedPassword ?? []) != password)
+                throw new ServiceResultException(StatusCodes.BadUserAccessDenied);
+            args.Identity = new UserIdentity(token);
+        };
     }
 }
 

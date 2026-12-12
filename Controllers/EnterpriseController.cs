@@ -31,7 +31,9 @@ public sealed class EnterpriseController : Controller
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        return View(await _service.BuildControlViewModelAsync(CurrentActor().DisplayName));
+        var model = await _service.BuildControlViewModelAsync(CurrentActor().DisplayName);
+        model.Backup = _backup.GetOverview();
+        return View(model);
     }
 
     [HttpPost]

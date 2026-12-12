@@ -18,7 +18,7 @@ A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 
 dotnet run    # requires the .NET 10 SDK, then open http://localhost:5277
 ```
 
-**568 automated tests** (4 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
+**582 automated tests** (4 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
 scans packages for vulnerabilities and verifies the Docker image on every push to `main` and every pull request.
 
 The rest of this README is in Turkish. See [design decisions](#tasarım-kararları--design-decisions).
@@ -34,7 +34,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → üretim, ERP'den gelen **iş emrine** sayılır ve teyit ERP'ye **kayıpsız** gider → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 568 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 582 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: makine durunca duruş kaydının kendiliğinden açılması ve canlı bildirim, ERP'den gelen iş emirleri, vardiya kapanışı ve OEE kilidi, üretim teyidinin ERP'ye gitmesi, ERP kapalıyken kuyrukta bekleyip kendiliğinden gönderilmesi, denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
@@ -325,6 +325,7 @@ PLC sertifikası `Endpoint`'teki ad ya da IP adresini içermelidir.
 ```
 
 Şifreyi dosyaya yazmayın: `Machines__Password` ortam değişkeniyle verin. `Username` boşsa anonim bağlanılır.
+Kullanıcı girişi simülatörde `--user ad:şifre` ile denenebilir.
 Güvenilen / reddedilen klasörleri ayrı yerde tutmak için `Security:TrustedPath` ve `Security:RejectedPath` kullanın.
 Docker'da `PkiPath` kalıcı bir birime (volume) verilmelidir; yoksa her kurulumda sertifika yenilenir.
 
@@ -434,7 +435,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**568 test** (4'ü PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
+**582 test** (4'ü PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
@@ -476,7 +477,7 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
 - Yönetici, **Kurumsal Kontrol Merkezi** ekranından tutarlı bir yedek alabilir (`VACUUM INTO`; WAL'daki son
   yazılanlar dahil). Yedeğin **geri yüklenebildiği** de test edilir: yedek dosyası uygulamanın veritabanı olarak
   açılır; şema güncel, veri eksiksiz, bütünlük kontrolü ve denetim zinciri sağlam olmalıdır (`BackupRestoreTests`).
-  Geri yüklemek için uygulama durdurulur ve yedek dosyası `FabrikaVerimlilik.db` adıyla yerine konur.
+  Geri yükleme adımları: [docs/FELAKET-KURTARMA.md](docs/FELAKET-KURTARMA.md).
 - **Sağlık kontrolü:** `GET /health` oturum gerektirmeden `Healthy` / `Unhealthy` döner (veritabanı okunabiliyor mu).
   Ters vekil, Docker ya da izleme aracı için; hata ayrıntısı dışarı verilmez, loga yazılır. CI her push'ta imajı boş bir
   volume ile canlı ortam ayarlarında başlatıp bu uç noktayı kontrol eder (temiz kurulum kanıtı).
@@ -492,6 +493,24 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
   durur; aksi halde form içeren her sayfa sebebi belirsiz 500 hatası verirdi.
 - Veritabanı dosyası depoya **girmez** (`.gitignore`); her kurulum kendi veritabanını oluşturur.
 
+### Yedekleme ve felaket kurtarma
+
+Hedef: **RPO 15 dakika, RTO 1 saat**. Plan, ayarlar ve geri yükleme adımları:
+[docs/FELAKET-KURTARMA.md](docs/FELAKET-KURTARMA.md).
+
+`Backup__Enabled=true` ile 15 dakikada bir yedek alınır (tutma politikası, isteğe bağlı AES-GCM şifreleme, SHA-256,
+günlük otomatik geri yükleme testi). Bulut SDK'sı yoktur: `Backup__RemoteDirectory` bir klasörü gösterir, o klasör
+[rclone](https://rclone.org) ile buluta kopyalanır (zamanlanmış görev / cron, 15 dakikada bir; `rclone config` ile bir
+kez uzak hedef tanımlanır):
+
+```bash
+rclone copy /yedek/uzak s3uzak:fabrika-yedek        # AWS S3 ve uyumluları
+rclone copy /yedek/uzak azureuzak:fabrika-yedek     # Azure Blob Storage
+```
+
+Bu yol kullanılırsa sunucu dışı kopyanın gecikmesi rclone aralığı kadardır. `copy` uzaktaki eski dosyaları silmez;
+buluttaki saklama süresini depolama yaşam döngüsü kuralıyla ayarlayın.
+
 ### PostgreSQL
 
 Varsayılan SQLite'tır. PostgreSQL için ayarlar (`appsettings.json` ya da ortam değişkeni):
@@ -506,13 +525,11 @@ Docker ile: `FV_DB_PROVIDER=Postgres docker compose --profile postgres up --buil
 - İki sağlayıcının **ayrı migration setleri** vardır; model aynıdır. Şema değişikliğinde ikisi de üretilir:
   ```bash
   dotnet ef migrations add <Ad> --context AppDbContext
-  dotnet ef migrations add <Ad> --context PostgresAppDbContext -o Migrations/Postgres
+  # PostgreSQL seti için sağlayıcı ayarı verilmelidir (sunucuya bağlanılmaz). PowerShell: $env:Database__Provider="Postgres"; ...
+  Database__Provider=Postgres ConnectionStrings__Postgres="Host=localhost" dotnet ef migrations add <Ad> --context PostgresAppDbContext -o Migrations/Postgres
   ```
-- Ekrandan yedek alma yalnızca SQLite içindir. PostgreSQL yedeği ve geri yüklemesi (otomatik değildir):
-  ```bash
-  pg_dump -Fc -h localhost -U fabrika -d fabrika -f fabrika.dump
-  pg_restore -h localhost -U fabrika -d fabrika --clean --if-exists fabrika.dump
-  ```
+- Yedek (elle ve otomatik) `pg_dump` PATH'teyse alınır; değilse alınmaz ve ekranda yazar. Geri yükleme elledir:
+  [docs/FELAKET-KURTARMA.md](docs/FELAKET-KURTARMA.md#geri-y%C3%BCkleme-postgresql).
 - SQLite'taki veriler PostgreSQL'e **taşınmaz**; PostgreSQL boş veritabanıyla kurulur.
 - Testler: `FV_TEST_POSTGRES` (veritabanı oluşturma yetkili sunucu bağlantı dizesi) verilirse PostgreSQL testleri de çalışır,
   verilmezse atlanır. CI bunları `postgres:17` servisiyle koşar.
@@ -560,8 +577,7 @@ Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı 
 
 - **PostgreSQL:** ekrandan yedek / geri yükleme yoktur (`pg_dump`), SQLite verisi otomatik taşınmaz, sıralama kuralı veritabanının
   collation ayarına bağlıdır.
-- **Makine bağlantısı gerçek PLC'de denenmedi;** simülatörle uçtan uca çalışır. Kullanıcı adı / şifre ile giriş
-  simülatörde denenmedi. Yalnızca duruş / sayaç / neden sinyalleri okunur; `PollSeconds`'tan kısa duruşlar (abonelikte
+- **Makine bağlantısı gerçek PLC'de denenmedi;** simülatörle uçtan uca çalışır. Yalnızca duruş / sayaç / neden sinyalleri okunur; `PollSeconds`'tan kısa duruşlar (abonelikte
   de) kaçabilir. Hız, sıcaklık gibi proses verileri ve makine tarafında duruş geçmişi kapsam dışıdır.
 - **ERP entegrasyonu gerçek bir ERP'ye bağlanmadı;** sahte ERP'yle uçtan uca çalışır. Bir vardiyada hat tek iş
   emri üretir varsayılır (vardiya içinde iş emri değişimi / parçalı teyit yok); malzeme tüketimi (backflush) ve
