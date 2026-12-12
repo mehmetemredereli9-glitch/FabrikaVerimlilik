@@ -13,6 +13,12 @@ public class AppDbContext : DbContext
     {
     }
 
+    /// <summary>
+    /// true iken kayıtlar dış dünyaya duyurulmaz: ERP'ye teyit kuyruğa yazılmaz, canlı bildirim gitmez.
+    /// Kurulum ve örnek veri yazımı içindir; geçmiş veri "yeni olay" değildir (ERP'ye 270 eski vardiya gitmesin).
+    /// </summary>
+    public bool SuppressIntegrationEvents { get; set; }
+
     public DbSet<ProductionLine> ProductionLines => Set<ProductionLine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -65,6 +71,21 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ShiftClosureRecord>()
             .HasIndex(c => new { c.LineCode, c.ShiftDate, c.ShiftNo });
 
+        // --- ERP entegrasyonu ---
+        // İş emri numarası ERP ile ortak anahtar: bir kez.
+        modelBuilder.Entity<WorkOrder>().HasIndex(w => w.OrderNo).IsUnique();
+        // İyimser eşzamanlılık: aynı iş emrinin iki sürümü aynı anda gelirse eski sürüm yenisinin üzerine yazamaz.
+        modelBuilder.Entity<WorkOrder>().Property(w => w.Revision).IsConcurrencyToken();
+        // Kapanışta hattın sıradaki iş emri aranır.
+        modelBuilder.Entity<WorkOrder>().HasIndex(w => new { w.LineCode, w.Status, w.DueDate });
+        // Aynı mesaj iki kez kuyruğa yazılamaz (tekrar gönderim anahtarı ERP'de de bu).
+        modelBuilder.Entity<ErpOutboxMessage>().ToTable("ErpOutbox").HasIndex(m => m.IdempotencyKey).IsUnique();
+        // Gönderici: sırası gelmiş bekleyen mesajlar.
+        modelBuilder.Entity<ErpOutboxMessage>().HasIndex(m => new { m.Status, m.NextAttemptAt });
+        modelBuilder.Entity<ErpOutboxMessage>().HasIndex(m => m.AggregateKey);
+        // Bir iş emrinin kapanışları (ilerleme hesabı).
+        modelBuilder.Entity<ShiftClosureRecord>().HasIndex(c => c.WorkOrderNo);
+
         // --- Zaman damgaları UTC (bkz. FactoryTime) ---
         // Yazarken: sistem saatine göre üretilmiş (Kind = Local) bir değer kaçarsa UTC'ye çevrilir.
         // Okurken: SQLite saat dilimi bilgisi saklamadığı için değer UTC olarak işaretlenir (API'de "Z" ile döner).
@@ -77,6 +98,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ShiftHandoverRecord>().Property(h => h.CreatedAt).HasConversion(UtcConverter);
         modelBuilder.Entity<ShiftHandoverRecord>().Property(h => h.AcknowledgedAt).HasConversion(NullableUtcConverter);
         modelBuilder.Entity<ThresholdRuleRecord>().Property(r => r.UpdatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<WorkOrder>().Property(w => w.ReceivedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<WorkOrder>().Property(w => w.UpdatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<ErpOutboxMessage>().Property(m => m.CreatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<ErpOutboxMessage>().Property(m => m.NextAttemptAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<ErpOutboxMessage>().Property(m => m.LastAttemptAt).HasConversion(NullableUtcConverter);
+        modelBuilder.Entity<ErpOutboxMessage>().Property(m => m.SentAt).HasConversion(NullableUtcConverter);
     }
 
     private static readonly ValueConverter<DateTime, DateTime> UtcConverter = new(
@@ -98,6 +125,10 @@ public class AppDbContext : DbContext
     public DbSet<SupportTicketRecord> SupportTicketRecords => Set<SupportTicketRecord>();
     public DbSet<AuditLogRecord> AuditLogs => Set<AuditLogRecord>();
     public DbSet<ShiftClosureRecord> ShiftClosures => Set<ShiftClosureRecord>();
+
+    // ERP entegrasyonu: gelen iş emirleri ve giden mesaj kuyruğu (outbox).
+    public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
+    public DbSet<ErpOutboxMessage> ErpOutbox => Set<ErpOutboxMessage>();
 
     // Kullanıcılar ve haftalık plan değişiklikleri
     public DbSet<SystemUser> SystemUsers => Set<SystemUser>();

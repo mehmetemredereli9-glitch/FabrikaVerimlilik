@@ -167,6 +167,10 @@ public sealed class ShiftClosureService
             record.ShiftDate = window.Date;
             record.ShiftNo = window.ShiftNo;
             record.ClosedAt = _clock.UtcNowDateTime();
+
+            // ERP: vardiyada hattın sıradaki açık iş emri üretilmiştir; iyi adet o iş emrine sayılır.
+            // Revizyonda bağ korunur (aynı vardiya, aynı iş emri).
+            record.WorkOrderNo = (await WorkOrderService.ActiveForLineAsync(_db, line))?.Order.OrderNo;
         }
         else if (record.ShiftNo == 0)
         {
@@ -214,7 +218,8 @@ public sealed class ShiftClosureService
 
         _audit.Add(actor, AuditModule,
             isRevision ? "Vardiya Revize Edilip Yeniden Kilitlendi" : "Vardiya Kilitlendi",
-            $"{code} - {line} | OEE: %{oee} | Üretim: {produced} | Duruş: {downtime}dk | Fire: {scrap}{before}{sourceNote}");
+            $"{code} - {line} | OEE: %{oee} | Üretim: {produced} | Duruş: {downtime}dk | Fire: {scrap}" +
+            (record.WorkOrderNo is null ? string.Empty : $" | İş emri: {record.WorkOrderNo}") + $"{before}{sourceNote}");
 
         try
         {
@@ -223,6 +228,10 @@ public sealed class ShiftClosureService
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
         {
             _db.ChangeTracker.Clear(); // başarısız kaydın izi bu context'te kalmasın
+            // ERP teyit kuyruğu: aynı vardiya aynı anda iki kez revize edildi, iki teyit aynı sıra numarasını aldı.
+            if (DbErrors.IsUniqueViolationOn(ex, "ErpOutbox"))
+                return ShiftClosureResult.Conflict(
+                    $"{code} ({line}) vardiyası aynı anda başka bir işlemle de güncellendi; ERP teyidinin sırası korunsun diye kaydedilmedi. Sayfayı yenileyip tekrar deneyin.");
             // Veritabanındaki benzersiz index: iki kişi aynı anda aynı vardiyayı kapatmaya çalışırsa.
             return ShiftClosureResult.Conflict($"{code} ({line}) vardiyası az önce başka bir kullanıcı tarafından kapatıldı.");
         }

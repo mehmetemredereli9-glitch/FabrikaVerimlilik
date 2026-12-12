@@ -66,7 +66,7 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>((sp, o) => o.UseSqlite($"Data Source={_dbPath}")
-                .AddInterceptors(sp.GetRequiredService<LiveUpdateInterceptor>()));
+                .AddInterceptors(sp.GetRequiredService<ErpOutboxInterceptor>(), sp.GetRequiredService<LiveUpdateInterceptor>()));
 
             // Antiforgery ve oturum çerezlerini şifreleyen anahtarlar test süresince yalnızca bellekte tutulur.
             // Varsayılan davranış anahtarı kullanıcının ev dizinine (~/.aspnet/DataProtection-Keys) yazmaktır;

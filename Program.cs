@@ -2,12 +2,14 @@ using FabrikaVerimlilik.Services;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Controllers.Api;
 using FabrikaVerimlilik.Hubs;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -30,7 +32,9 @@ builder.Services.AddScoped<LiveUpdateInterceptor>();
 
 builder.Services.AddDbContext<AppDbContext>((services, options) => options
     .UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=FabrikaVerimlilik.db")
-    .AddInterceptors(services.GetRequiredService<LiveUpdateInterceptor>()));
+    .AddInterceptors(
+        services.GetRequiredService<ErpOutboxInterceptor>(),
+        services.GetRequiredService<LiveUpdateInterceptor>()));
 
 // Geliştirmede uygulama http://localhost üzerinden de açılabildiği için "SameAsRequest";
 // canlı ortamda cookie'ler yalnızca HTTPS üzerinden gönderilir.
@@ -70,6 +74,8 @@ if (builder.Configuration["Storage:DataProtectionKeys"] is { Length: > 0 } keysP
 }
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    // ERP → MES (makineden makineye): yalnızca /api/v1/erp/* uç noktalarında, X-Api-Key ile.
+    .AddScheme<AuthenticationSchemeOptions, ErpApiKeyAuthenticationHandler>(ErpApiKeyAuthenticationHandler.SchemeName, null)
     .AddCookie(options =>
     {
         options.LoginPath = "/Account/Login";
@@ -131,6 +137,16 @@ builder.Services.AddRateLimiter(options =>
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));
+    // ERP → MES API: anahtar sızsa bile saniyede yüzlerce istekle veritabanı yorulamasın.
+    options.AddPolicy("erp", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
     options.OnRejected = async (context, cancellationToken) =>
     {
         context.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
@@ -180,7 +196,26 @@ builder.Services.AddScoped<RecordDeletionService>();
 builder.Services.AddScoped<OperationRecordService>();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database")
-    .AddCheck<MachineHealthCheck>("machines");
+    .AddCheck<MachineHealthCheck>("machines")
+    .AddCheck<ErpHealthCheck>("erp");
+
+// ERP entegrasyonu (bkz. README → ERP entegrasyonu):
+//  • Gelen: ERP iş emirlerini PUT /api/v1/erp/work-orders/{no} ile gönderir (Erp:InboundApiKey).
+//  • Giden: kilitlenen vardiya kapanışı aynı işlemde kuyruğa (outbox) yazılır, arka plan servisi ERP'ye gönderir.
+builder.Services.Configure<ErpOptions>(builder.Configuration.GetSection(ErpOptions.Section));
+builder.Services.AddScoped<WorkOrderService>();
+builder.Services.AddScoped<ErpOutboxProcessor>();
+builder.Services.AddScoped<ErpOutboxInterceptor>();
+builder.Services.AddScoped<ErpOverviewService>();
+builder.Services.AddHttpClient<IErpClient, ErpHttpClient>((services, http) =>
+{
+    var erp = services.GetRequiredService<IOptions<ErpOptions>>().Value;
+    if (Uri.TryCreate(erp.BaseUrl, UriKind.Absolute, out var baseUri))
+        http.BaseAddress = baseUri;
+    http.Timeout = TimeSpan.FromSeconds(Math.Clamp(erp.TimeoutSeconds, 1, 120));
+});
+if (builder.Configuration.GetValue<bool>($"{ErpOptions.Section}:Enabled"))
+    builder.Services.AddHostedService<ErpOutboxDispatcher>();
 
 // Makine bağlantısı (OPC UA): varsayılan kapalı. Açmak için Machines:Enabled=true (bkz. README → Makine bağlantısı).
 // Kapalıyken de durum deposu ve kayıt kuralları kayıtlıdır (dashboard kartı "kapalı" der, testler kuralları çalıştırır).

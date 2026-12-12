@@ -60,15 +60,25 @@ public static class DbInitializer
         // İlk kurulum: hiç kullanıcı yok. Örnek veriler yalnızca bu durumda yazılır.
         var freshInstall = !await db.SystemUsers.AnyAsync();
 
-        await SeedProductionLinesAsync(db);
-        await SeedUsersAsync(db, initialPassword, seedDemoData);
-        await SeedThresholdsAsync(db);
-        if (freshInstall && seedDemoData)
-            await SeedPortalDemoDataAsync(db);
-        if (freshInstall && seedDemoData && seedDemoOperations)
-            await SeedDemoOperationsAsync(db, FactoryTime.Now);
-        await LinkUsersToEmployeesAsync(db, logger);
-        await RecalculateStoredOeeAsync(db, logger);
+        // Kurulumda yazılan / düzeltilen kayıtlar yeni olay değildir: ERP'ye teyit gitmez, canlı bildirim düşmez.
+        var suppressed = db.SuppressIntegrationEvents;
+        db.SuppressIntegrationEvents = true;
+        try
+        {
+            await SeedProductionLinesAsync(db);
+            await SeedUsersAsync(db, initialPassword, seedDemoData);
+            await SeedThresholdsAsync(db);
+            if (freshInstall && seedDemoData)
+                await SeedPortalDemoDataAsync(db);
+            if (freshInstall && seedDemoData && seedDemoOperations)
+                await SeedDemoOperationsAsync(db, FactoryTime.Now);
+            await LinkUsersToEmployeesAsync(db, logger);
+            await RecalculateStoredOeeAsync(db, logger);
+        }
+        finally
+        {
+            db.SuppressIntegrationEvents = suppressed;
+        }
     }
 
     /// <summary>
@@ -380,6 +390,16 @@ public static class DbInitializer
                 });
             }
         }
+
+        // ERP'den gelmiş gibi açık iş emirleri: yeni kapanışlar bunlara sayılır (ERP entegrasyonu ekranı boş kalmasın).
+        var today = DateOnly.FromDateTime(now);
+        db.WorkOrders.AddRange(
+            new WorkOrder { OrderNo = "WO-2026-1001", ProductCode = "PRD-A100", ProductName = "Ön panel braketi", LineCode = "HAT-01",
+                Quantity = 2400, DueDate = today.AddDays(3), Revision = 1, ReceivedAt = nowUtc, UpdatedAt = nowUtc },
+            new WorkOrder { OrderNo = "WO-2026-1002", ProductCode = "PRD-B220", ProductName = "Montaj kelepçesi", LineCode = "HAT-02",
+                Quantity = 1800, DueDate = today.AddDays(2), Revision = 1, ReceivedAt = nowUtc, UpdatedAt = nowUtc },
+            new WorkOrder { OrderNo = "WO-2026-1003", ProductCode = "PRD-C310", ProductName = "Sensör gövdesi", LineCode = "HAT-03",
+                Quantity = 1200, DueDate = today.AddDays(4), Revision = 1, ReceivedAt = nowUtc, UpdatedAt = nowUtc });
 
         await db.SaveChangesAsync();
     }

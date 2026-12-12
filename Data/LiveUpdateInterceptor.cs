@@ -84,7 +84,7 @@ public sealed class LiveUpdateInterceptor(ILiveUpdatePublisher publisher, ILogge
     private void Collect(DbContext? context)
     {
         _pending = new List<LiveUpdate>();
-        if (context is null)
+        if (context is null or AppDbContext { SuppressIntegrationEvents: true })
             return;
 
         foreach (var entry in context.ChangeTracker.Entries<ShiftClosureRecord>())
@@ -98,6 +98,43 @@ public sealed class LiveUpdateInterceptor(ILiveUpdatePublisher publisher, ILogge
             if (Describe(entry) is { } update)
                 _pending.Add(update);
         }
+
+        foreach (var entry in context.ChangeTracker.Entries<WorkOrder>())
+        {
+            if (Describe(entry) is { } update)
+                _pending.Add(update);
+        }
+
+        foreach (var entry in context.ChangeTracker.Entries<ErpOutboxMessage>())
+        {
+            if (Describe(entry) is { } update)
+                _pending.Add(update);
+        }
+    }
+
+    public static LiveUpdate? Describe(EntityEntry<WorkOrder> entry)
+    {
+        var w = entry.Entity;
+        return entry.State switch
+        {
+            EntityState.Added => new LiveUpdate("erp", $"Yeni iş emri: {w.OrderNo}",
+                $"{w.ProductCode} {w.ProductName} · {w.LineCode} · {w.Quantity:N0} adet · teslim {w.DueDate:dd.MM.yyyy}",
+                w.LineCode, LiveAudience.Everyone, "info"),
+            EntityState.Modified when w.Status == WorkOrderStatus.Cancelled && entry.Property(x => x.Status).IsModified =>
+                new LiveUpdate("erp", $"İş emri iptal edildi: {w.OrderNo}", $"{w.ProductCode} · {w.LineCode}",
+                    w.LineCode, LiveAudience.Managers, "warning"),
+            EntityState.Modified => new LiveUpdate("erp", $"İş emri güncellendi: {w.OrderNo}",
+                $"{w.Quantity:N0} adet · teslim {w.DueDate:dd.MM.yyyy} · sürüm {w.Revision}", w.LineCode, LiveAudience.Managers, "info"),
+            _ => null
+        };
+    }
+
+    public static LiveUpdate? Describe(EntityEntry<ErpOutboxMessage> entry)
+    {
+        var m = entry.Entity;
+        return entry.State == EntityState.Modified && m.Status == ErpOutboxStatus.Failed && entry.Property(x => x.Status).IsModified
+            ? new LiveUpdate("erp", "ERP bildirimi başarısız", $"{m.IdempotencyKey} · {m.LastError}", null, LiveAudience.Managers, "danger")
+            : null;
     }
 
     public static LiveUpdate? Describe(EntityEntry<ShiftClosureRecord> entry)
@@ -195,6 +232,7 @@ public sealed class LiveUpdateInterceptor(ILiveUpdatePublisher publisher, ILogge
                 "closure-lock" => $"{items.Count} kapanışın kilidi değişti",
                 "loss" => $"{items.Count} duruş / fire kaydı değişti",
                 "machine" => $"{items.Count} makine durumu değişti",
+                "erp" => $"{items.Count} ERP olayı",
                 _ => $"{items.Count} görev değişti"
             };
             result.Add(new LiveUpdate(group.Key.Kind, title, lines.Length > 0 ? $"Hatlar: {lines}" : "Toplu işlem",

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Sahte ERP: MES'in ERP ile konuştuğu iki ucu canlandırır. Gerçek bir ERP değildir; sözleşmeyi
+    (README, ERP entegrasyonu bölümü) uçtan uca denemek ve hata senaryolarını göstermek içindir.
+    Web uygulamasının parçası değildir, ayrı çalışır.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>FabrikaVerimlilik.ErpSimulator</RootNamespace>
+    <!-- Windows konsolunun QuickEdit modunu kapatan küçük sistem çağrısı (LibraryImport) için. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+</Project>
