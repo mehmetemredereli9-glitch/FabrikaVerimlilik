@@ -1,8 +1,8 @@
 # FabrikaVerimlilik MES
 
 > **Canlı demo / Live demo:** **https://fabrikaverimlilik-demo.onrender.com**
-> Kurulum gerektirmez; giriş sayfasındaki tek tıkla demo kartlarını kullanın. Ücretsiz sunucu uykudaysa ilk açılış ~1 dakika sürer; veriler her açılışta sıfırlanır. Demoda kullanıcı yönetimi işlemleri kapalı.
-> _No install: use the one-click demo cards on the login page. On the free tier the first load after idle takes ~1 minute; data resets on every restart._
+> Kurulum gerektirmez; giriş sayfasındaki tek tıkla demo kartlarını kullanın. Ücretsiz sunucu uykudaysa ilk açılış ~1 dakika sürer; veriler her açılışta sıfırlanır. Demoda kullanıcı yönetimi işlemleri kapalı. ERP ve makine simülatörleri uygulamanın içinde çalışır; API dokümanı `/swagger` adresinde salt okunurdur.
+> _No install: use the one-click demo cards on the login page. On the free tier the first load after idle takes ~1 minute; data resets on every restart. The ERP and machine simulators run in-process; read-only API docs at `/swagger`._
 
 ## English summary
 
@@ -18,7 +18,7 @@ A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 
 dotnet run    # requires the .NET 10 SDK, then open http://localhost:5277
 ```
 
-**535 automated tests** (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
+**540 automated tests** (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
 scans packages for vulnerabilities and verifies the Docker image on every push to `main` and every pull request.
 
 The rest of this README is in Turkish. See [design decisions](#tasarım-kararları--design-decisions).
@@ -34,7 +34,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → üretim, ERP'den gelen **iş emrine** sayılır ve teyit ERP'ye **kayıpsız** gider → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 535 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 540 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: makine durunca duruş kaydının kendiliğinden açılması ve canlı bildirim, ERP'den gelen iş emirleri, vardiya kapanışı ve OEE kilidi, üretim teyidinin ERP'ye gitmesi, ERP kapalıyken kuyrukta bekleyip kendiliğinden gönderilmesi, denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
@@ -384,7 +384,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**535 test**, iki katman:
+**540 test**, iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
@@ -474,6 +474,7 @@ Her kararın bir getirisi ve bir bedeli var. Kapsam dışı bırakılanlar ayrı
 | **Vardiya kapanışında iyimser eşzamanlılık** (`ShiftClosureRecord.Revision`) | Kilidi açık kaydı iki kişi düzeltirse son kaydeden sessizce kazanmaz: form ve API okunan sürümü gönderir, eskiyse istek reddedilir (`409`). | API istemcisi revizyondan önce kaydı okuyup `revision` değerini göndermek zorundadır; reddedilen kullanıcı sayfayı yenileyip tekrar girer. |
 | **Liste filtreleri ve sayfalama SQL'de** (Türkçe harf kuralı SQLite fonksiyonu `tr_norm`) | Ekran açmak tüm tabloyu belleğe çekmez; büyük listeler 50 satırlık sayfalarla gelir, Türkçe büyük-küçük harf eşleşmesi aynı kalır. | `tr_norm` indeks kullanamaz, arama satırları tek tek tarar; çok büyük veride ayrı bir arama sütunu gerekir. Yazdırma ve "Tümünü Seç" yalnızca görünen sayfayı kapsar. |
 | **Ekranlara tipli view model** (`Models/ViewModels`, `ViewBag` yok) | Yanlış ad ya da tip ekranda sessizce boş kalmaz, derlemede hata verir; her ekranın neye ihtiyacı olduğu tek yerde görünür. | Ekrana yeni bir alan eklemek için view model, controller ve view birlikte değişir. |
+| **Demoda simülatörler uygulama içinde** (`Demo:InProcessSimulators`) | Ücretsiz sunucuda ikinci servis gerekmeden outbox, yeniden deneme, otomatik duruş ve makine kartı canlı görünür. | Sahte ERP'nin sözleşmesi `tools/ErpSimulator`'da bir kez daha durur; OPC UA katmanı demoda çalışmaz. |
 | **Kurulum verisi ERP'ye gönderilmez** (`SuppressIntegrationEvents`) | Geçmiş / örnek kapanışlar "yeni olay" değildir; ERP eski vardiyalarla dolmaz, canlı bildirim de gitmez. | Kurulumda yazılan geçmiş ERP'de hiç görünmez; gerekirse ayrı bir aktarım gerekir. |
 | **Kapanış OEE ile birlikte kilitlenir** | Raporlar yalnızca onaylanmış veriyi sayar; her düzeltme gerekçeli ve izlenebilir olur. | Küçük bir hata için bile kilit açıp yeniden kapatmak gerekir; kilidi açık kayıt o sırada raporlarda görünmez. |
 | **Denetim izi SHA-256 ile zincirlenir** | Geçmiş bir kaydın sonradan değiştirilmesi fark edilir. | Denetim yazmaları sıraya girer (süreç içi kilit). Zincir anahtarsız olduğu için baştan yazmayı yakalamak dışarıda saklanan çapaya bağlıdır. |

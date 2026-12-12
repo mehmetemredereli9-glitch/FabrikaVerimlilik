@@ -240,9 +240,9 @@ public class MachineTests : IDisposable
         try
         {
             machine.Next = Stopped();
-            await WaitUntil(async () => (await MachineRecordsAsync()).Count == 1);
+            // Kayıt önce yazılır, makine kartı yayını hemen ardından gider: ikisini birlikte bekle.
+            await WaitUntil(async () => (await MachineRecordsAsync()).Count == 1 && hub.Sent > 0);
             Assert.True(_store.Connected);
-            Assert.True(hub.Sent > 0); // makine kartı ekranlara gönderildi
 
             machine.Fail = true; // bağlantı koptu
             await WaitUntil(() => Task.FromResult(!_store.Connected));
