@@ -113,13 +113,17 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 context.Response.Redirect(context.RedirectUri);
             return Task.CompletedTask;
         };
-        options.Events.OnRedirectToAccessDenied = context =>
+        options.Events.OnRedirectToAccessDenied = async context =>
         {
+            var audit = context.HttpContext.RequestServices.GetRequiredService<AuditTrail>();
+            audit.Add(AuditActor.From(context.HttpContext.User), SecurityEvents.Module, SecurityEvents.AccessDenied,
+                $"{context.Request.Method} {context.Request.Path}");
+            await context.HttpContext.RequestServices.GetRequiredService<AppDbContext>().SaveChangesAsync();
+
             if (ApiConventions.IsApiRequest(context.Request))
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
             else
                 context.Response.Redirect(context.RedirectUri);
-            return Task.CompletedTask;
         };
     });
 
@@ -200,6 +204,7 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOIN
 // Uygulama servisleri: her HTTP isteği için bir örnek (DbContext ile aynı ömür).
 builder.Services.AddScoped<AuditTrail>();
 builder.Services.AddScoped<UserAuthService>();
+builder.Services.AddScoped<MfaService>();
 builder.Services.AddScoped<EnterpriseGovernanceService>();
 builder.Services.AddScoped<CorrectiveActionService>();
 builder.Services.AddScoped<ShiftHandoverService>();
@@ -289,6 +294,25 @@ builder.Services.Configure<RazorViewEngineOptions>(options =>
 
 var app = builder.Build();
 
+// Telefonunu ve kurtarma kodlarını kaybeden tek yönetici için: "mfa-sifirla <kullanıcı>" (sunucuya erişim gerekir).
+if (args is ["mfa-sifirla", var mfaUser])
+{
+    using var scope = app.Services.CreateScope();
+    var user = await scope.ServiceProvider.GetRequiredService<MfaService>().FindAsync(mfaUser);
+    if (user is null)
+    {
+        Console.Error.WriteLine("Kullanıcı bulunamadı.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    MfaService.Clear(user);
+    scope.ServiceProvider.GetRequiredService<AuditTrail>()
+        .Add("sunucu komutu", "-", SecurityEvents.Module, SecurityEvents.MfaReset, user.UserName);
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+    Console.WriteLine($"{user.UserName} için iki adımlı doğrulama sıfırlandı.");
+    return;
+}
+
 // Veritabanı hazırlığı: eski veritabanı köprüsü → migration'lar → örnek veriler.
 // Şemanın TEK sahibi migration'lardır; burada elle tablo yaratan SQL yoktur.
 using (var scope = app.Services.CreateScope())
@@ -374,6 +398,24 @@ app.Use(async (context, next) =>
             return;
         }
         context.Response.Redirect("/Account/ChangePassword");
+        return;
+    }
+
+    await next();
+});
+
+// Zorunlu MFA kurulmadan (Security:RequireAdminMfa) uygulamanın geri kalanına geçilemez.
+app.Use(async (context, next) =>
+{
+    if (context.User.HasClaim(AppClaims.MustSetupMfa, "true") && !context.Request.Path.StartsWithSegments("/Account"))
+    {
+        if (ApiConventions.IsApiRequest(context.Request))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { title = "Önce iki adımlı doğrulamayı kurmalısınız.", status = 403 });
+        }
+        else
+            context.Response.Redirect("/Account/MfaSetup");
         return;
     }
 

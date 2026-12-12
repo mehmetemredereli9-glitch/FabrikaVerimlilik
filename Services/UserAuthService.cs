@@ -29,6 +29,7 @@ public static class AppClaims
     public const string Department = "Department";
     public const string MustChangePassword = "MustChangePassword";
     public const string SecurityStamp = "SecurityStamp";
+    public const string MustSetupMfa = "MustSetupMfa";
 }
 
 /// <summary>Doğrulaması başarılı olmuş kullanıcının oturuma yazılacak bilgileri.</summary>
@@ -40,13 +41,18 @@ public sealed record AuthenticatedUser(
     bool MustChangePassword,
     string SecurityStamp,
     string? EmployeeCode,
-    string? Department);
+    string? Department)
+{
+    public bool MfaEnabled { get; init; }
+}
 
 public enum LoginStatus
 {
     Success,
     InvalidCredentials,
-    LockedOut
+    LockedOut,
+    /// <summary>Şifre doğru; hesapta iki adımlı doğrulama açık, kod bekleniyor.</summary>
+    MfaRequired
 }
 
 public sealed record LoginResult(LoginStatus Status, AuthenticatedUser? User = null, DateTimeOffset? LockoutEnd = null);
@@ -97,7 +103,7 @@ public sealed class UserAuthService
         var result = await ValidateCredentialsCoreAsync(userName, password);
         _metrics?.Login(result.Status switch
         {
-            LoginStatus.Success => "success",
+            LoginStatus.Success or LoginStatus.MfaRequired => "success",
             LoginStatus.LockedOut => "locked_out",
             _ => "invalid"
         });
@@ -127,6 +133,13 @@ public sealed class UserAuthService
 
         if (!VerifyAndUpgrade(user, password))
             return await RegisterFailedAttemptAsync(user);
+
+        // MFA açıksa sayaç burada sıfırlanmaz: şifreyi bilen biri yeniden girerek kod deneme hakkını tazeleyemesin.
+        if (user.TotpSecret is not null)
+        {
+            await _db.SaveChangesAsync();
+            return new LoginResult(LoginStatus.MfaRequired, ToAuthenticatedUser(user));
+        }
 
         // Başarılı giriş: sayaç ve kilit sıfırlanır.
         user.FailedLoginCount = 0;
@@ -200,6 +213,15 @@ public sealed class UserAuthService
         return new List<string>();
     }
 
+    /// <summary>Oturum içindeki hassas işlemler (MFA aç / kapat) için şifreyi yeniden doğrular.</summary>
+    public async Task<bool> CheckPasswordAsync(SystemUser user, string? password)
+    {
+        if (string.IsNullOrEmpty(password) || !VerifyAndUpgrade(user, password))
+            return false;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
     // ----------------------------------------------------------------------------------
     // Yardımcılar
     // ----------------------------------------------------------------------------------
@@ -257,6 +279,7 @@ public sealed class UserAuthService
 
         var label = string.IsNullOrWhiteSpace(user.RoleLabel) ? role : user.RoleLabel.Trim();
         return new AuthenticatedUser(user.UserName, user.FullName, role, label, user.MustChangePassword,
-            user.SecurityStamp, user.Employee?.Code, user.Employee?.TeamName);
+            user.SecurityStamp, user.Employee?.Code, user.Employee?.TeamName)
+        { MfaEnabled = user.TotpSecret is not null };
     }
 }

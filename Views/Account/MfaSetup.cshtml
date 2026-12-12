@@ -1,0 +1,70 @@
+@using FabrikaVerimlilik.Services
+@model MfaSetupViewModel
+@{
+    ViewData["Title"] = "İki Adımlı Doğrulama";
+}
+
+<h3 class="mb-3">İki Adımlı Doğrulama</h3>
+
+@if (User.HasClaim(AppClaims.MustSetupMfa, "true"))
+{
+    <div class="alert alert-warning">Yönetici hesaplarında iki adımlı doğrulama zorunlu; devam etmek için kurun.</div>
+}
+@if (Model.Error is not null)
+{
+    <div class="alert alert-danger" role="alert">@Model.Error</div>
+}
+
+<div class="card" style="max-width: 640px;">
+    <div class="card-body">
+        @if (Model.RecoveryCodes is not null)
+        {
+            <p class="fw-semibold text-success">Açıldı. Kurtarma kodlarını şimdi kaydedin; bir daha gösterilmez.</p>
+            <p class="small text-muted">Telefonunuza erişemezseniz her kod bir kez, doğrulama kodu yerine kullanılır.</p>
+            <ul class="list-unstyled row row-cols-2 font-monospace">
+                @foreach (var c in Model.RecoveryCodes)
+                {
+                    <li class="col">@c</li>
+                }
+            </ul>
+            <a href="/" class="btn btn-primary btn-sm">Kaydettim, devam et</a>
+        }
+        else if (Model.Enabled)
+        {
+            <p><span class="badge bg-success">Açık</span> Girişte şifreye ek olarak doğrulama kodu istenir.</p>
+            <p class="small text-muted">Kapatmak ya da yeni telefona geçmek için şifrenizi ve geçerli bir kodu girin.</p>
+            <form method="post" asp-action="MfaDisable" class="row g-2">
+                <div class="col-sm-5">
+                    <label class="form-label small" for="password">Şifre</label>
+                    <input id="password" type="password" name="password" class="form-control form-control-sm" autocomplete="current-password" required />
+                </div>
+                <div class="col-sm-4">
+                    <label class="form-label small" for="code">Kod</label>
+                    <input id="code" name="code" class="form-control form-control-sm" autocomplete="one-time-code" maxlength="24" required />
+                </div>
+                <div class="col-sm-3 d-flex align-items-end"><button type="submit" class="btn btn-outline-danger btn-sm w-100">Kapat</button></div>
+            </form>
+        }
+        else
+        {
+            <ol class="small">
+                <li>Google Authenticator, Microsoft Authenticator ya da benzeri bir uygulamayla QR kodu okutun.</li>
+                <li>Şifrenizi ve uygulamanın gösterdiği 6 haneli kodu girin.</li>
+            </ol>
+            <img src="@Model.QrDataUri" alt="Doğrulama uygulaması için QR kodu" width="220" height="220" class="bg-white p-2 rounded" />
+            <p class="small mt-2">QR okutulamıyorsa anahtarı elle girin: <code class="text-break">@Model.Secret</code></p>
+            <form method="post" asp-action="MfaEnable" class="row g-2">
+                <input type="hidden" name="secret" value="@Model.Secret" />
+                <div class="col-sm-5">
+                    <label class="form-label small" for="password">Şifre</label>
+                    <input id="password" type="password" name="password" class="form-control form-control-sm" autocomplete="current-password" required />
+                </div>
+                <div class="col-sm-4">
+                    <label class="form-label small" for="code">Kod</label>
+                    <input id="code" name="code" class="form-control form-control-sm" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required />
+                </div>
+                <div class="col-sm-3 d-flex align-items-end"><button type="submit" class="btn btn-primary btn-sm w-100">Aç</button></div>
+            </form>
+        }
+    </div>
+</div>

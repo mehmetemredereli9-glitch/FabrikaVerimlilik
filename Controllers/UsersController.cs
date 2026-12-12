@@ -72,6 +72,12 @@ public sealed class UsersController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [BlockedInPublicDemo]
+    public async Task<IActionResult> ResetMfa(int id) =>
+        Show(await _users.ResetMfaAsync(id, AuditActor.From(User)));
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> ResetPassword(int id)
     {
         var target = await _users.FindAsync(id);

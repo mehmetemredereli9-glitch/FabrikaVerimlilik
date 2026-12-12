@@ -97,6 +97,7 @@
                             @if (!u.IsActive) { <span class="badge bg-dark">Pasif</span> }
                             else { <span class="badge bg-success">Aktif</span> }
                             @if (u.IsLockedOut) { <span class="badge bg-danger">Kilitli</span> }
+                            @if (u.MfaEnabled) { <span class="badge bg-info text-dark">MFA</span> }
                             @if (u.MustChangePassword) { <span class="badge bg-warning text-dark">Şifre değişimi bekliyor</span> }
                         </td>
                         <td class="text-end text-nowrap">
@@ -105,6 +106,12 @@
                             {
                                 <form method="post" asp-action="Unlock" asp-route-id="@u.Id" class="d-inline">
                                     <button type="submit" class="btn btn-outline-success btn-sm">Kilidi Aç</button>
+                                </form>
+                            }
+                            @if (u.MfaEnabled)
+                            {
+                                <form method="post" asp-action="ResetMfa" asp-route-id="@u.Id" class="d-inline">
+                                    <button type="submit" class="btn btn-outline-warning btn-sm">MFA Sıfırla</button>
                                 </form>
                             }
                             <form method="post" asp-action="ResetPassword" asp-route-id="@u.Id" class="d-inline"

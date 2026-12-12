@@ -104,6 +104,7 @@
 
                     <div class="fv-nav-group">Yönetim</div>
                     @NavLink("/Users", "users", "Kullanıcı Yönetimi")
+                    @NavLink("/Security", "audit", "Güvenlik Olayları")
                 }
             </nav>
         </aside>
@@ -131,6 +132,7 @@
                             <li><span class="dropdown-item-text small"><strong>@userName</strong><br /><span class="text-body-secondary">@activeRoleTitle • @activeRole</span></span></li>
                             <li><hr class="dropdown-divider" /></li>
                             <li><a class="dropdown-item d-flex align-items-center gap-2" asp-controller="Account" asp-action="ChangePassword">@Icon("key") Şifre Değiştir</a></li>
+                            <li><a class="dropdown-item d-flex align-items-center gap-2" asp-controller="Account" asp-action="MfaSetup">@Icon("key") İki Adımlı Doğrulama</a></li>
                             <li>
                                 <form method="post" asp-controller="Account" asp-action="Logout" class="m-0">
                                     @Html.AntiForgeryToken()
