@@ -17,26 +17,27 @@ public sealed class LeaveController : PortalControllerBase
     {
     }
 
-    public IActionResult LeaveRequests(string? search, string? status, string? leaveType)
+    public IActionResult LeaveRequests(string? search, string? status, string? leaveType, int page = 1)
     {
-        var all = _db.LeaveRequestRecords.ToList();
+        var all = _db.LeaveRequestRecords.AsNoTracking();
         var defaultTypes = new[] { "Y\u0131ll\u0131k \u0130zin", "Mazeret \u0130zni", "Rapor / Sa\u011fl\u0131k", "\u00dccretsiz \u0130zin" };
         var types = defaultTypes
-            .Concat(all.Select(x => x.LeaveType))
+            .Concat(all.Select(x => x.LeaveType).Distinct().ToList())
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Select(x => x.Trim())
             .Distinct()
             .OrderBy(x => x)
             .ToList();
 
-        IEnumerable<LeaveRequestRecord> query = all;
+        var query = all;
 
         // Operatör yalnızca KENDİ taleplerini görür: izin nedenleri ("Doktor raporu" gibi) sağlık
         // bilgisi içerebilir ve KVKK kapsamında başka çalışanlarla paylaşılmamalıdır.
         if (IsWorker)
         {
             var own = CurrentEmployeeCode();
-            query = own is null ? Enumerable.Empty<LeaveRequestRecord>() : query.Where(x => Normalize(x.Code) == Normalize(own));
+            var ownNorm = Normalize(own);
+            query = query.Where(x => own != null && ListFilter.Normalize(x.Code) == ownNorm);
             ViewBag.OwnEmployeeCode = own;
         }
 
@@ -48,7 +49,8 @@ public sealed class LeaveController : PortalControllerBase
         ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
         ViewBag.LeaveType = string.IsNullOrWhiteSpace(leaveType) ? "T\u00fcm\u00fc" : leaveType.Trim();
         ViewBag.LeaveTypes = types;
-        return View(query.OrderByDescending(x => x.StartDate).ThenByDescending(x => x.Id).ToList());
+        (var items, ViewBag.Pager) = query.OrderByDescending(x => x.StartDate).ThenByDescending(x => x.Id).ToPage(page);
+        return View(items);
     }
 
     [HttpPost]

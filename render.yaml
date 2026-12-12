@@ -18,7 +18,8 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
-    autoDeploy: true
+    # Yalnızca GitHub Actions (CI) yeşilse yayına çıkar; kırmızı bir main canlı demoya gitmez.
+    autoDeployTrigger: checksPass
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production

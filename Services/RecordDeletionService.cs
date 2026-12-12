@@ -45,7 +45,15 @@ public sealed class RecordDeletionService
         if (error is not null)
             return new OperationResult(false, error);
 
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            return new OperationResult(false, "Kayıt bu sırada başka biri tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.");
+        }
         return new OperationResult(true, _deletedLabel + " kaydı silindi.", id);
     }
 

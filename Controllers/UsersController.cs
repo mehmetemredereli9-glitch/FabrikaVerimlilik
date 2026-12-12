@@ -24,6 +24,7 @@ public sealed class UsersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> Create(string? userName, string? fullName, string? role, string? roleLabel, int? employeeId)
     {
         return Show(await _users.CreateAsync(userName, fullName, role, roleLabel, employeeId, AuditActor.From(User)), userName);
@@ -42,6 +43,7 @@ public sealed class UsersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> Edit(int id, string? fullName, string? role, string? roleLabel, int? employeeId)
     {
         var result = await _users.UpdateAsync(id, fullName, role, roleLabel, employeeId, AuditActor.From(User), CurrentUserName());
@@ -57,16 +59,19 @@ public sealed class UsersController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> SetActive(int id, bool isActive) =>
         Show(await _users.SetActiveAsync(id, isActive, AuditActor.From(User), CurrentUserName()));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> Unlock(int id) =>
         Show(await _users.UnlockAsync(id, AuditActor.From(User)));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> ResetPassword(int id)
     {
         var target = await _users.FindAsync(id);

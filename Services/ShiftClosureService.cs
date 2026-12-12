@@ -15,7 +15,8 @@ public sealed record CloseShiftRequest(
     int DowntimeMinutes,
     string? Notes,
     DateOnly? ShiftDate = null,
-    int? ShiftNo = null);
+    int? ShiftNo = null,
+    int? Revision = null);
 
 /// <summary>
 /// Kapanış formuna önerilen kayıplar: aynı hat ve vardiya saatlerinde açılmış, henüz başka bir kapanışa
@@ -63,6 +64,10 @@ public sealed class ShiftClosureService
     public const int ShiftMinutes = 480;
 
     private const string AuditModule = "Vardiya Kapanış";
+
+    /// <summary>Okunan sürüm eskimiş: kayıt bu arada başka bir istekle değişti.</summary>
+    public const string StaleMessage =
+        "Bu kapanış siz düzenlerken başka biri tarafından değiştirildi; sayfayı yenileyip tekrar deneyin.";
 
     private readonly AppDbContext _db;
     private readonly AuditTrail _audit;
@@ -143,6 +148,10 @@ public sealed class ShiftClosureService
         var existing = await _db.ShiftClosures.FirstOrDefaultAsync(c => c.ShiftCode == code && c.LineCode == line);
         if (existing is { IsLocked: true })
             return ShiftClosureResult.Conflict($"{code} ({line}) vardiyası zaten kapatılmış ve kilitli. Düzeltme gerekiyorsa önce kaydın kilidini açın.");
+
+        // Revizyon, okunan sürümü taşımak zorunda: eksik ya da eski sürümle başkasının düzeltmesi ezilmez.
+        if (existing is not null && request.Revision != existing.Revision)
+            return ShiftClosureResult.Conflict(StaleMessage);
 
         // Aynı vardiya eski bir sürümde başka bir kodla kapatılmış olabilir.
         if (existing is null && explicitWindow)
@@ -225,6 +234,11 @@ public sealed class ShiftClosureService
         {
             await _db.SaveChangesAsync();
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            return ShiftClosureResult.Conflict(StaleMessage);
+        }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
         {
             _db.ChangeTracker.Clear(); // başarısız kaydın izi bu context'te kalmasın
@@ -241,6 +255,20 @@ public sealed class ShiftClosureService
         return ShiftClosureResult.Ok((isRevision
             ? $"{code} ({line}) vardiyası revize edildi (OEE %{oee}) ve yeniden kilitlendi."
             : $"{code} ({line}) vardiyası OEE %{oee} ile kapatıldı ve kilitlendi.") + linkNote, record.Id, isRevision);
+    }
+
+    private async Task<bool> TrySaveAsync()
+    {
+        try
+        {
+            await _db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+            return false;
+        }
     }
 
     /// <summary>Kilit açma gerekçesinin en kısa uzunluğu: "düzeltme" gibi tek kelimelik gerekçeler kabul edilmez.</summary>
@@ -273,7 +301,8 @@ public sealed class ShiftClosureService
             locked
                 ? $"{item.ShiftCode} ({item.LineCode})"
                 : $"{item.ShiftCode} ({item.LineCode}) | Gerekçe: {reason!.Trim()} | Kayıtlı değerler: OEE %{item.OeeScore} | Duruş: {item.DowntimeMinutes}dk | Fire: {item.ScrapUnits}");
-        await _db.SaveChangesAsync();
+        if (!await TrySaveAsync())
+            return ShiftClosureResult.Conflict(StaleMessage);
 
         return ShiftClosureResult.Ok(locked
             ? $"{item.ShiftCode} ({item.LineCode}) vardiyası yeniden kilitlendi."
@@ -328,7 +357,8 @@ public sealed class ShiftClosureService
             _audit.Add(actor, AuditModule, targetLock ? "Toplu Kilitleme" : "Toplu Kilit Açma",
                 $"Kapsam: {scope} | {changed.Count} kayıt: {codes}{(changed.Count > 20 ? ", ..." : "")}" +
                 (targetLock ? string.Empty : $" | Gerekçe: {reason!.Trim()}"));
-            await _db.SaveChangesAsync();
+            if (!await TrySaveAsync())
+                return ShiftClosureResult.Conflict(StaleMessage);
         }
 
         return ShiftClosureResult.Ok(targetLock

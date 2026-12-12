@@ -21,12 +21,12 @@ public sealed class AdministrationController : PortalControllerBase
 
     public IActionResult MasterCodes(string? search, string? status)
     {
-        var list = _db.MasterDataCodes.ToList().AsEnumerable();
+        IQueryable<MasterDataCode> list = _db.MasterDataCodes.AsNoTracking();
         list = list.Search(search, x => x.Code, x => x.Type, x => x.Description);
         if (!string.IsNullOrWhiteSpace(status) && status != "Tümü")
         {
             var st = Normalize(status);
-            list = list.Where(x => Normalize(x.Type) == st);
+            list = list.Where(x => ListFilter.Normalize(x.Type) == st);
         }
         ViewBag.Search = search;
         ViewBag.Status = status ?? "Tümü";
@@ -69,18 +69,19 @@ public sealed class AdministrationController : PortalControllerBase
 
     public IActionResult UserGuide() => View();
 
-    public IActionResult Support(string? search, string? status)
+    public IActionResult Support(string? search, string? status, int page = 1)
     {
-        var list = _db.SupportTicketRecords.ToList().AsEnumerable();
+        IQueryable<SupportTicketRecord> list = _db.SupportTicketRecords.AsNoTracking();
         list = list.Search(search, x => x.TicketNo, x => x.Subject, x => x.Module, x => x.Requester);
         if (!string.IsNullOrWhiteSpace(status) && status != "Tümü")
         {
             var st = Normalize(status);
-            list = list.Where(x => Normalize(x.Status) == st);
+            list = list.Where(x => ListFilter.Normalize(x.Status) == st);
         }
         ViewBag.Search = search;
         ViewBag.Status = status ?? "Tümü";
-        return View(list.OrderByDescending(x => x.Id).ToList());
+        (var items, ViewBag.Pager) = list.OrderByDescending(x => x.Id).ToPage(page);
+        return View(items);
     }
 
     [HttpPost]
@@ -187,6 +188,7 @@ public sealed class AdministrationController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo(DemoAccountCardsOnly = true)]
     public async Task<IActionResult> DeleteRecord(string? entity, int id, string? returnAction)
     {
         var targetAction = string.IsNullOrWhiteSpace(returnAction) ? "DowntimeAnalysis" : returnAction.Trim();

@@ -121,17 +121,21 @@ public sealed class DashboardService
 
         // --- Duruş Pareto'su: seçili dönemde oluşturulan duruş kayıtları ---
         // Açık görevler ise dönemden bağımsızdır: eski ama hâlâ açık bir iş de takip listesinde kalmalı.
-        var tasks = await _db.OperationTaskRecords.AsNoTracking().ToListAsync();
-        var downtimeTasks = tasks.Where(t => Is(t.Category, "duruş") && t.CreatedAt >= periodStartUtc).ToList();
+        var downtimeTasks = await _db.OperationTaskRecords.AsNoTracking()
+            .Where(t => t.CreatedAt >= periodStartUtc && ListFilter.Normalize(t.Category) == "duruş")
+            .OrderBy(t => t.Id) // Pareto'da eşit süreli nedenler kayıt sırasıyla kalır
+            .Select(t => new OperationTaskRecord { Title = t.Title, ImpactMinutesOrQty = t.ImpactMinutesOrQty })
+            .ToListAsync();
         var pareto = BuildPareto(downtimeTasks);
-        var openTasks = tasks.Count(t => !Is(t.Status, "kapandı"));
 
-        var priorityTasks = tasks
-            .Where(t => !Is(t.Status, "kapandı"))
-            .OrderByDescending(t => Math.Max(1, t.ImpactMinutesOrQty) * (Is(t.Status, "açık") ? 3 : 2))
+        var open = _db.OperationTaskRecords.AsNoTracking().Where(t => ListFilter.Normalize(t.Status) != "kapandı");
+        var openTasks = await open.CountAsync();
+        var priorityTasks = await open
+            .OrderByDescending(t => (t.ImpactMinutesOrQty > 1 ? t.ImpactMinutesOrQty : 1) * (ListFilter.Normalize(t.Status) == "açık" ? 3 : 2))
+            .ThenBy(t => t.Id)
             .Take(5)
             .Select(t => new PriorityTask(t.Code, t.Category, t.Title, t.LineCode, t.ImpactMinutesOrQty, t.Status))
-            .ToList();
+            .ToListAsync();
 
         // --- Rol bazlı veriler ---
         int? pendingLeaves = null, deviations = null, activePersonnel = null, totalPersonnel = null;
@@ -139,14 +143,13 @@ public sealed class DashboardService
 
         if (isAdmin || isEngineer)
         {
-            var leaves = await _db.LeaveRequestRecords.AsNoTracking().Select(l => l.Status).ToListAsync();
-            pendingLeaves = leaves.Count(LeaveStatus.IsPending);
+            // LeaveStatus.IsPending'in SQL karşılığı.
+            pendingLeaves = await _db.LeaveRequestRecords.CountAsync(l =>
+                ListFilter.Normalize(l.Status) == "bekliyor" || ListFilter.Normalize(l.Status) == "beklemede");
 
             // PDKS sapmaları seçili dönemle sınırlı (eskiden kayıtta tarih olmadığı için tüm zamanlar sayılıyordu).
-            var attendance = await _db.AttendanceRecords.AsNoTracking()
-                .Where(a => a.WorkDate >= periodFirstDay)
-                .Select(a => a.Status).ToListAsync();
-            deviations = attendance.Count(s => Contains(s, "geç") || Contains(s, "erken"));
+            deviations = await _db.AttendanceRecords.CountAsync(a => a.WorkDate >= periodFirstDay &&
+                (ListFilter.Normalize(a.Status).Contains("geç") || ListFilter.Normalize(a.Status).Contains("erken")));
         }
 
         if (isAdmin)
@@ -244,9 +247,6 @@ public sealed class DashboardService
         return alerts;
     }
 
-    private static string Norm(string? value) => (value ?? string.Empty).Trim().ToLower(Tr);
-    private static bool Is(string? value, string expected) => Norm(value) == expected;
-    private static bool Contains(string? value, string part) => Norm(value).Contains(part);
 }
 
 /// <summary>İzin durumları. Eski kayıtlarda "Beklemede" yazımı da bulunabildiği için ikisi de bekleyen sayılır.</summary>

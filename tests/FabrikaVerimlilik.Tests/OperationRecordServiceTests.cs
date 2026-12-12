@@ -187,6 +187,6 @@ public class OperationRecordServiceTests : IDisposable
     {
         var items = new[] { value ?? "herhangi" };
 
-        Assert.Equal(expected, items.WhereEquals(filter, x => x).Any());
+        Assert.Equal(expected, items.AsQueryable().WhereEquals(filter, x => x).Any());
     }
 }

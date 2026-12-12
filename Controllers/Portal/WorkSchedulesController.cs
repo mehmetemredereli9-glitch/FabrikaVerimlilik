@@ -23,7 +23,7 @@ public sealed class WorkSchedulesController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult WorkSchedules(string? search, string? status)
     {
-        IEnumerable<WorkSchedulePlan> query = _db.WorkSchedulePlans.ToList();
+        IQueryable<WorkSchedulePlan> query = _db.WorkSchedulePlans.AsNoTracking();
         query = query.Search(search, x => x.Code, x => x.Name);
         if (!string.IsNullOrWhiteSpace(status) && !IsAll(status))
         {
@@ -124,6 +124,7 @@ public sealed class WorkSchedulesController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult OvertimeRules(string? search)
     {
+        // Çarpan "1,50" biçiminde de aranabiliyor; bu biçimleme SQL'e çevrilemez. Tablo birkaç kuraldan ibaret.
         IEnumerable<OvertimePolicy> query = _db.OvertimePolicies.ToList();
         if (!string.IsNullOrWhiteSpace(search))
         {

@@ -29,4 +29,10 @@ public class ShiftClosureRecord
     /// iş emrinin ilerlemesine sayılır ve ERP'ye üretim teyidi olarak bildirilir. İş emri yoksa boş.
     /// </summary>
     public string? WorkOrderNo { get; set; }
+
+    /// <summary>
+    /// İyimser eşzamanlılık sürümü: kayıt her güncellendiğinde AppDbContext bir artırır. Revizyon isteği okuduğu
+    /// sürümü gönderir; arada kayıt değiştiyse reddedilir, son kaydeden sessizce kazanamaz.
+    /// </summary>
+    public int Revision { get; set; }
 }

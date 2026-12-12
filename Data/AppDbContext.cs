@@ -1,6 +1,7 @@
 using FabrikaVerimlilik.Models.Entities;
 using FabrikaVerimlilik.Models.Enterprise;
 using FabrikaVerimlilik.Services;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -11,6 +12,10 @@ public class AppDbContext : DbContext
     public AppDbContext(DbContextOptions<AppDbContext> options)
         : base(options)
     {
+        // Liste aramaları SQL'de çalışır; SQLite'ın lower()'ı Türkçe harfleri bilmediği için C# kuralı
+        // veritabanına fonksiyon olarak verilir. Bağlantı kapalıysa kayıt açılışta uygulanır.
+        if (Database.GetDbConnection() is SqliteConnection sqlite)
+            sqlite.CreateFunction(ListFilter.SqlFunction, (string? value) => ListFilter.Normalize(value), isDeterministic: true);
     }
 
     /// <summary>
@@ -24,6 +29,8 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.HasDbFunction(typeof(ListFilter).GetMethod(nameof(ListFilter.Normalize))!).HasName(ListFilter.SqlFunction);
 
         // --- Benzersizlik kuralları: uygulama kontrolünün yanında veritabanı seviyesinde son savunma ---
 
@@ -76,6 +83,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<WorkOrder>().HasIndex(w => w.OrderNo).IsUnique();
         // İyimser eşzamanlılık: aynı iş emrinin iki sürümü aynı anda gelirse eski sürüm yenisinin üzerine yazamaz.
         modelBuilder.Entity<WorkOrder>().Property(w => w.Revision).IsConcurrencyToken();
+        modelBuilder.Entity<ShiftClosureRecord>().Property(c => c.Revision).IsConcurrencyToken();
         // Kapanışta hattın sıradaki iş emri aranır.
         modelBuilder.Entity<WorkOrder>().HasIndex(w => new { w.LineCode, w.Status, w.DueDate });
         // Aynı mesaj iki kez kuyruğa yazılamaz (tekrar gönderim anahtarı ERP'de de bu).
@@ -151,6 +159,7 @@ public class AppDbContext : DbContext
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        BumpShiftClosureRevisions();
         var pending = PendingAuditRecords();
         if (pending.Count == 0)
             return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -169,6 +178,7 @@ public class AppDbContext : DbContext
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        BumpShiftClosureRevisions();
         var pending = PendingAuditRecords();
         if (pending.Count == 0)
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -184,6 +194,13 @@ public class AppDbContext : DbContext
         {
             AuditChainLock.Release();
         }
+    }
+
+    // Tek noktada artırılır: kapanışı güncelleyen yeni bir kod yolu sürümü artırmayı unutamaz.
+    private void BumpShiftClosureRevisions()
+    {
+        foreach (var entry in ChangeTracker.Entries<ShiftClosureRecord>().Where(e => e.State == EntityState.Modified))
+            entry.Entity.Revision++;
     }
 
     private List<AuditLogRecord> PendingAuditRecords() =>
