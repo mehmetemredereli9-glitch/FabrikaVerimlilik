@@ -527,6 +527,10 @@ gerektirir. Sürümler `.csproj` içinde bilerek sabittir: herkes (ve CI) birebi
 `System.Security.Cryptography.Pkcs` doğrudan kullanılmaz; EF araçlarının dolaylı getirdiği açıklı sürümü ezmek
 için listededir.
 
+## Lisans / License
+
+[MIT](LICENSE) © 2026 Mehmet Emre Dereli. Kodu kullanabilir, değiştirebilir ve dağıtabilirsiniz; lisans metninin korunması yeterlidir.
+
 ---
 
 Yönetim Bilişim Sistemleri bitirme dönemi portfolyo projesi — [GitHub](https://github.com/mehmetemredereli9-glitch)
