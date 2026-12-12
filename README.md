@@ -1,6 +1,8 @@
 # FabrikaVerimlilik MES
 
-> **Canlı demo / Live demo:** _yakında — <!-- DEMO_URL: yayından sonra buraya Render adresini yazın --> (kurulum gerektirmez; giriş sayfasındaki tek tıkla demo kartlarını kullanın / no install, use the one-click demo cards on the login page)_
+> **Canlı demo / Live demo:** **https://fabrikaverimlilik-demo.onrender.com**
+> Kurulum gerektirmez; giriş sayfasındaki tek tıkla demo kartlarını kullanın. Ücretsiz sunucu uykudaysa ilk açılış ~1 dakika sürer; veriler her açılışta sıfırlanır.
+> _No install: use the one-click demo cards on the login page. On the free tier the first load after idle takes ~1 minute; data resets on every restart._
 
 ## English summary
 
