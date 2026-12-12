@@ -10,7 +10,7 @@ public sealed record ChangePasswordViewModel(bool Forced, List<string> Errors);
 
 public sealed record ErrorViewModel(int Code, string Title, string Message, string RequestId);
 
-public sealed record ReportsViewModel(ShiftReport Report, double OeeTarget);
+public sealed record ReportsViewModel(ShiftReport Report, double OeeTarget, AnalyticsReport Analytics);
 
 public sealed record UsersViewModel(List<UserListItem> Users, List<EmployeeOption> Employees);
 

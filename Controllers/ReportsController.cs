@@ -25,7 +25,8 @@ public class ReportsController : Controller
     {
         var filter = ShiftReportFilter.Create(from, to, line, shift, this.Clock().FactoryToday());
         var oeeTarget = await OeeTarget.LoadAsync(_db);
-        return View(new ReportsViewModel(await _reports.BuildAsync(filter), oeeTarget));
+        var report = await _reports.BuildAsync(filter);
+        return View(new ReportsViewModel(report, oeeTarget, await Analytics.BuildAsync(_db, report)));
     }
 
     public async Task<IActionResult> ExportCsv(DateOnly? from, DateOnly? to, string? line, string? shift)
