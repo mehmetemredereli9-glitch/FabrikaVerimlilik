@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -46,8 +47,7 @@ public class AccountController : Controller
         if (User.Identity?.IsAuthenticated == true)
             return RedirectToAction("Index", "Home");
 
-        ViewBag.ReturnUrl = returnUrl;
-        return View();
+        return View(new LoginViewModel(returnUrl));
     }
 
     private const string InvalidLoginMessage =
@@ -60,7 +60,6 @@ public class AccountController : Controller
     public async Task<IActionResult> Login(string? username, string? password, string? returnUrl = null)
     {
         var result = await _auth.ValidateCredentialsAsync(username, password);
-        ViewBag.ReturnUrl = returnUrl;
 
         if (result.Status == LoginStatus.LockedOut)
         {
@@ -71,8 +70,7 @@ public class AccountController : Controller
 
             // Kilit ekranda AYRI bir mesajla gösterilmez: aksi halde 5 deneme, kullanıcı adının var olup
             // olmadığını ele verir. Kilit bilgisi ve kalan süre denetim izinde.
-            ViewBag.Error = InvalidLoginMessage;
-            return View();
+            return View(new LoginViewModel(returnUrl, InvalidLoginMessage));
         }
 
         if (result.Status == LoginStatus.InvalidCredentials)
@@ -82,8 +80,7 @@ public class AccountController : Controller
             await WriteAuditAsync(Truncate(username, 100), "-", "Hatalı Giriş Denemesi",
                 "Kullanıcı adı veya şifre doğrulanamadı.");
 
-            ViewBag.Error = InvalidLoginMessage;
-            return View();
+            return View(new LoginViewModel(returnUrl, InvalidLoginMessage));
         }
 
         var user = result.User!;
@@ -124,8 +121,7 @@ public class AccountController : Controller
         var user = await _auth.FindActiveUserAsync(userName);
         if (user is null)
         {
-            ViewBag.Error = "Demo kullanıcısı veritabanında bulunamadı.";
-            return View(nameof(Login));
+            return View(nameof(Login), new LoginViewModel(Error: "Demo kullanıcısı veritabanında bulunamadı."));
         }
 
         await SignInUserAsync(user, method: "geliştirme ortamı hızlı demo girişiyle");
@@ -139,8 +135,7 @@ public class AccountController : Controller
     [HttpGet]
     public IActionResult ChangePassword()
     {
-        ViewBag.Forced = User.HasClaim(AppClaims.MustChangePassword, "true");
-        return View();
+        return View(new ChangePasswordViewModel(User.HasClaim(AppClaims.MustChangePassword, "true"), new()));
     }
 
     [HttpPost]
@@ -156,9 +151,7 @@ public class AccountController : Controller
         var errors = await _auth.ChangePasswordAsync(userName, currentPassword, newPassword, confirmPassword);
         if (errors.Count > 0)
         {
-            ViewBag.Forced = User.HasClaim(AppClaims.MustChangePassword, "true");
-            ViewBag.Errors = errors;
-            return View();
+            return View(new ChangePasswordViewModel(User.HasClaim(AppClaims.MustChangePassword, "true"), errors));
         }
 
         await WriteAuditAsync(DisplayName(), User.FindFirstValue(AppClaims.RoleTitle) ?? "-",

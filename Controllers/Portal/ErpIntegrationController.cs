@@ -1,4 +1,5 @@
 using FabrikaVerimlilik.Data;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -14,8 +15,8 @@ public sealed class ErpIntegrationController(AppDbContext db, AuditTrail audit, 
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
     public async Task<IActionResult> Erp(string? status, CancellationToken cancellationToken)
     {
-        ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim();
-        return View(await overview.BuildAsync(status, cancellationToken));
+        return View(new ErpPageViewModel(await overview.BuildAsync(status, cancellationToken),
+            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim()));
     }
 
     /// <summary>Başarısız mesajı yeniden kuyruğa alır (ERP tarafındaki sorun giderildikten sonra).</summary>

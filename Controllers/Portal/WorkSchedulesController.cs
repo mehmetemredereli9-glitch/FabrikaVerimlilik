@@ -1,6 +1,7 @@
 using System.Text;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,18 +22,8 @@ public sealed class WorkSchedulesController : PortalControllerBase
     }
 
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult WorkSchedules(string? search, string? status)
+    public IActionResult WorkSchedules()
     {
-        IQueryable<WorkSchedulePlan> query = _db.WorkSchedulePlans.AsNoTracking();
-        query = query.Search(search, x => x.Code, x => x.Name);
-        if (!string.IsNullOrWhiteSpace(status) && !IsAll(status))
-        {
-            var st = Normalize(status);
-            if (st == "aktif") query = query.Where(x => x.IsActive);
-            else if (st == "pasif") query = query.Where(x => !x.IsActive);
-        }
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
 
         // Haftalık çizelge verisi burada hazırlanır. Eskiden view'ın içinde servis "new" ile
         // yaratılıp veritabanı okunuyordu; MVC'de view yalnızca kendisine verilen veriyi gösterir.
@@ -48,10 +39,9 @@ public sealed class WorkSchedulesController : PortalControllerBase
         var boardStatus = Request.Query["status"].ToString();
 
         var board = _weeklySchedule.BuildBoard(weekInput, team, line, shift, boardStatus);
-        ViewBag.ScheduleBoard = board;
-        ViewBag.PreviousScheduleBoard = _weeklySchedule.BuildBoard(board.WeekStartMonday.AddDays(-7), team, line, shift, boardStatus);
+        var previous = _weeklySchedule.BuildBoard(board.WeekStartMonday.AddDays(-7), team, line, shift, boardStatus);
 
-        return View(query.OrderBy(x => x.Id).ToList());
+        return View(new WorkSchedulesViewModel(board, previous, ActiveLineCodes()));
     }
 
     [HttpPost]
@@ -131,8 +121,7 @@ public sealed class WorkSchedulesController : PortalControllerBase
             var q = Normalize(search);
             query = query.Where(x => Normalize(x.Code).Contains(q) || Normalize(x.Title).Contains(q) || Normalize(x.Multiplier.ToString("0.00", TrCulture)).Contains(q) || Normalize(x.BreakPolicy).Contains(q));
         }
-        ViewBag.Search = search ?? string.Empty;
-        return View(query.OrderBy(x => x.Id).ToList());
+        return View(new OvertimeRulesViewModel(query.OrderBy(x => x.Id).ToList(), search ?? string.Empty));
     }
 
     [HttpPost]

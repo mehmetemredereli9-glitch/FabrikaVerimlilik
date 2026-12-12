@@ -1,3 +1,4 @@
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,8 +19,8 @@ public sealed class UsersController : Controller
     [HttpGet]
     public async Task<IActionResult> Index()
     {
-        ViewBag.Employees = await _users.AvailableEmployeesAsync();
-        return View(await _users.ListAsync());
+        var employees = await _users.AvailableEmployeesAsync();
+        return View(new UsersViewModel(await _users.ListAsync(), employees));
     }
 
     [HttpPost]
@@ -37,8 +38,7 @@ public sealed class UsersController : Controller
         if (user is null)
             return NotFound();
 
-        ViewBag.Employees = await _users.AvailableEmployeesAsync(user.EmployeeId);
-        return View(user);
+        return View(new UserEditViewModel(user, await _users.AvailableEmployeesAsync(user.EmployeeId)));
     }
 
     [HttpPost]

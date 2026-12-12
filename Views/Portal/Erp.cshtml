@@ -1,10 +1,10 @@
-@model ErpOverview
+@model ErpPageViewModel
 @using System.Globalization
 @using FabrikaVerimlilik.Models.Entities
 @{
     ViewData["Title"] = "ERP Entegrasyonu";
     var tr = new CultureInfo("tr-TR");
-    var status = ViewBag.Status as string ?? "Tümü";
+    var status = Model.Status;
     var today = Clock.FactoryToday();
     var isAdmin = User.IsInRole(AppRoles.Admin);
     string Local(DateTime? utc) => utc is { } v ? v.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm:ss", tr) : "—";
@@ -34,8 +34,8 @@
             <small class="text-muted">ERP'den gelen iş emirleri, ilerlemeleri ve ERP'ye giden üretim teyitleri (outbox kuyruğu)</small>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <span class="badge @(Model.InboundEnabled ? "text-bg-success" : "text-bg-secondary")">Gelen (iş emri API): @(Model.InboundEnabled ? "Açık" : "Kapalı")</span>
-            <span class="badge @(Model.OutboundEnabled ? "text-bg-success" : "text-bg-secondary")">Giden (üretim teyidi): @(Model.OutboundEnabled ? "Açık" : "Kapalı")</span>
+            <span class="badge @(Model.Overview.InboundEnabled ? "text-bg-success" : "text-bg-secondary")">Gelen (iş emri API): @(Model.Overview.InboundEnabled ? "Açık" : "Kapalı")</span>
+            <span class="badge @(Model.Overview.OutboundEnabled ? "text-bg-success" : "text-bg-secondary")">Giden (üretim teyidi): @(Model.Overview.OutboundEnabled ? "Açık" : "Kapalı")</span>
         </div>
     </div>
 
@@ -43,28 +43,28 @@
         <div class="col-6 col-lg-3">
             <div class="card h-100"><div class="card-body">
                 <div class="text-muted small fw-semibold text-uppercase">Bekleyen</div>
-                <div class="fs-3 fw-bold @(Model.Pending > 0 ? "text-warning" : "")">@Model.Pending</div>
-                <div class="small text-muted">En eski: @Local(Model.OldestPendingAt)</div>
+                <div class="fs-3 fw-bold @(Model.Overview.Pending > 0 ? "text-warning" : "")">@Model.Overview.Pending</div>
+                <div class="small text-muted">En eski: @Local(Model.Overview.OldestPendingAt)</div>
             </div></div>
         </div>
         <div class="col-6 col-lg-3">
             <div class="card h-100"><div class="card-body">
                 <div class="text-muted small fw-semibold text-uppercase">Başarısız</div>
-                <div class="fs-3 fw-bold @(Model.Failed > 0 ? "text-danger" : "text-success")">@Model.Failed</div>
-                <div class="small text-muted">@(Model.Failed > 0 ? "Yönetici incelemeli; sonraki teyitler sırada bekler" : "Sorun yok")</div>
+                <div class="fs-3 fw-bold @(Model.Overview.Failed > 0 ? "text-danger" : "text-success")">@Model.Overview.Failed</div>
+                <div class="small text-muted">@(Model.Overview.Failed > 0 ? "Yönetici incelemeli; sonraki teyitler sırada bekler" : "Sorun yok")</div>
             </div></div>
         </div>
         <div class="col-6 col-lg-3">
             <div class="card h-100"><div class="card-body">
                 <div class="text-muted small fw-semibold text-uppercase">Son 24 saatte gönderilen</div>
-                <div class="fs-3 fw-bold">@Model.SentLast24h</div>
-                <div class="small text-muted">Son gönderim: @Local(Model.LastSentAt)</div>
+                <div class="fs-3 fw-bold">@Model.Overview.SentLast24h</div>
+                <div class="small text-muted">Son gönderim: @Local(Model.Overview.LastSentAt)</div>
             </div></div>
         </div>
         <div class="col-6 col-lg-3">
             <div class="card h-100"><div class="card-body">
                 <div class="text-muted small fw-semibold text-uppercase">ERP adresi</div>
-                <div class="fw-semibold text-break mt-1"><code>@Model.BaseUrl</code></div>
+                <div class="fw-semibold text-break mt-1"><code>@Model.Overview.BaseUrl</code></div>
                 <div class="small text-muted">Hata olursa 10 sn → 1 saat arası artan aralıklarla 12 kez denenir</div>
             </div></div>
         </div>
@@ -74,7 +74,7 @@
         <div class="card-header bg-white d-flex align-items-center gap-2">
             <span class="fw-semibold">İş emirleri</span>
             <span class="text-muted small d-none d-md-inline">ERP'den gelir; ilerleme kilitli vardiya kapanışlarından hesaplanır</span>
-            <span class="ms-auto badge text-bg-light border">@Model.Orders.Count</span>
+            <span class="ms-auto badge text-bg-light border">@Model.Overview.Orders.Count</span>
         </div>
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -83,11 +83,11 @@
                         <tr><th>İş emri</th><th class="d-none d-md-table-cell">Ürün</th><th>Hat</th><th style="min-width:130px">İlerleme</th><th class="text-end d-none d-sm-table-cell">Kalan</th><th class="d-none d-lg-table-cell">Teslim</th><th class="d-none d-md-table-cell">Durum</th></tr>
                     </thead>
                     <tbody>
-                        @if (Model.Orders.Count == 0)
+                        @if (Model.Overview.Orders.Count == 0)
                         {
                             <tr><td colspan="7" class="text-center text-muted py-4">Henüz iş emri yok. ERP iş emirlerini <code>PUT /api/v1/erp/work-orders/{no}</code> ile gönderir (README → ERP entegrasyonu).</td></tr>
                         }
-                        @foreach (var p in Model.Orders)
+                        @foreach (var p in Model.Overview.Orders)
                         {
                             var late = p.IsOpen && p.Order.DueDate < today;
                             <tr>
@@ -138,11 +138,11 @@
                         <tr><th class="d-none d-md-table-cell">#</th><th>Anahtar (Idempotency-Key)</th><th class="d-none d-md-table-cell">Tür</th><th>Durum</th><th class="text-end">Deneme</th><th>Zaman</th><th>Son hata</th><th></th></tr>
                     </thead>
                     <tbody>
-                        @if (Model.Messages.Count == 0)
+                        @if (Model.Overview.Messages.Count == 0)
                         {
-                            <tr><td colspan="8" class="text-center text-muted py-4">@(Model.OutboundEnabled ? "Bu durumda mesaj yok." : "Giden bildirim kapalı (Erp:Enabled=false); vardiya kapanışları kuyruğa yazılmıyor.")</td></tr>
+                            <tr><td colspan="8" class="text-center text-muted py-4">@(Model.Overview.OutboundEnabled ? "Bu durumda mesaj yok." : "Giden bildirim kapalı (Erp:Enabled=false); vardiya kapanışları kuyruğa yazılmıyor.")</td></tr>
                         }
-                        @foreach (var m in Model.Messages)
+                        @foreach (var m in Model.Overview.Messages)
                         {
                             <tr>
                                 <td class="text-muted d-none d-md-table-cell">@m.Id</td>

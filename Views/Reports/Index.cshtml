@@ -1,13 +1,13 @@
 ﻿@using FabrikaVerimlilik.Services
 @using System.Globalization
-@model ShiftReport
+@model ReportsViewModel
 @{
     ViewData["Title"] = "Üretim & OEE Raporu";
     var tr = new CultureInfo("tr-TR");
-    var f = Model.Filter;
-    var t = Model.Overall;
+    var f = Model.Report.Filter;
+    var t = Model.Report.Overall;
     string Pct(double v) => "%" + v.ToString("0.0", tr);
-    var oeeTarget = ViewBag.OeeTarget is double target ? target : OeeTarget.Default;
+    var oeeTarget = Model.OeeTarget;
     string OeeClass(double v) => OeeTarget.BadgeClass(v, oeeTarget);
 }
 
@@ -39,14 +39,14 @@
                 <label class="form-label small mb-1">Hat</label>
                 <select name="line" class="form-select form-select-sm">
                     <option value="">Tümü</option>
-                    @foreach (var l in Model.AvailableLines) { <option value="@l" selected="@(l == f.LineCode)">@l</option> }
+                    @foreach (var l in Model.Report.AvailableLines) { <option value="@l" selected="@(l == f.LineCode)">@l</option> }
                 </select>
             </div>
             <div class="col-md-3">
                 <label class="form-label small mb-1">Vardiya</label>
                 <select name="shift" class="form-select form-select-sm">
                     <option value="">Tümü</option>
-                    @foreach (var s in Model.AvailableShifts) { <option value="@s" selected="@(s == f.ShiftName)">@s</option> }
+                    @foreach (var s in Model.Report.AvailableShifts) { <option value="@s" selected="@(s == f.ShiftName)">@s</option> }
                 </select>
             </div>
             <div class="col-md-2 d-flex gap-2">
@@ -89,7 +89,7 @@ else
     </div>
 
     <div class="row g-3 mb-3">
-        @foreach (var (title, rows) in new[] { ("Hat Bazında", Model.ByLine), ("Vardiya Bazında", Model.ByShift) })
+        @foreach (var (title, rows) in new[] { ("Hat Bazında", Model.Report.ByLine), ("Vardiya Bazında", Model.Report.ByShift) })
         {
             <div class="col-lg-6">
                 <div class="card h-100">
@@ -118,14 +118,14 @@ else
     </div>
 
     <div class="card">
-        <div class="card-header bg-white fw-semibold">Vardiya Kapanışları (@Model.Closures.Count)</div>
+        <div class="card-header bg-white fw-semibold">Vardiya Kapanışları (@Model.Report.Closures.Count)</div>
         <div class="table-responsive">
             <table class="table table-hover table-sm mb-0 align-middle">
                 <thead>
                     <tr><th>Kapanış</th><th>Vardiya</th><th>Hat</th><th class="text-end">Plan</th><th class="text-end">Üretilen</th><th class="text-end">Fire</th><th class="text-end">Duruş</th><th class="text-end">OEE</th><th>Kilit</th><th>Kapatan</th></tr>
                 </thead>
                 <tbody>
-                    @foreach (var c in Model.Closures)
+                    @foreach (var c in Model.Report.Closures)
                     {
                         var oee = ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits);
                         <tr>

@@ -1,8 +1,8 @@
-@model List<FabrikaVerimlilik.Models.Entities.ShiftTeam>
+@model TeamsViewModel
 @{
     ViewData["Title"] = "Operatör & Mühendis Ekipleri";
-    string currentLine = ViewBag.Line ?? "Tümü";
-    var lines = ViewBag.Lines as List<string> ?? new List<string> { "Tüm Hatlar" };
+    string currentLine = Model.Line;
+    var lines = Model.Lines;
 }
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Yeni Vardiya Ekibi Oluştur</div>
@@ -30,7 +30,7 @@
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" asp-action="Teams" class="row g-2 align-items-center">
-            <div class="col-md-5"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Ekip kodu, adı veya lider ara..." /></div>
+            <div class="col-md-5"><input type="text" name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="Ekip kodu, adı veya lider ara..." /></div>
             <div class="col-md-3">
                 <select name="line" class="form-select form-select-sm">
                     <option value="Tümü" selected="@(currentLine == "Tümü")">Tüm Hatlar (Genel)</option>
@@ -52,8 +52,8 @@
         <table class="table table-hover mb-0 align-middle">
             <thead><tr><th>Kod</th><th>Ekip Adı</th><th>Ekip Lideri</th><th>Sorumlu Hat</th><th>Personel Sayısı</th><th>Durum</th></tr></thead>
             <tbody>
-                @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun ekip bulunamadı.</td></tr> }
-                @foreach (var item in Model)
+                @if (!Model.Items.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun ekip bulunamadı.</td></tr> }
+                @foreach (var item in Model.Items)
                 {
                     var lineBadge = item.LineAssigned == "Tüm Hatlar" ? "bg-info text-dark" : "bg-light text-dark border";
                     <tr>

@@ -1,16 +1,16 @@
-@model List<FabrikaVerimlilik.Models.Entities.OperationTaskRecord>
+@model OperationListViewModel
 @{
     ViewData["Title"] = "Duruş & Fire / Pareto Analizi";
-    string currentSearch = (string)(ViewBag.Search ?? "");
-    string currentCategory = (string)(ViewBag.Category ?? "Tümü");
-    string currentLine = (string)(ViewBag.Line ?? "Tümü");
-    string currentStatus = (string)(ViewBag.Status ?? "Tümü");
-    string currentFrom = (string)(ViewBag.From ?? "");
-    string currentTo = (string)(ViewBag.To ?? "");
-    var lines = ViewBag.Lines as List<string> ?? new List<string>();
-    var activeLines = ViewData["ActiveLines"] as List<string> ?? new List<string>();
-    var categories = ViewBag.Categories as List<string> ?? new List<string> { "Duruş", "Fire" };
-    var statuses = ViewBag.Statuses as List<string> ?? new List<string> { "Açık", "İnceleniyor", "Kapandı" };
+    string currentSearch = Model.Search;
+    string currentCategory = Model.Category;
+    string currentLine = Model.Line;
+    string currentStatus = Model.Status;
+    string currentFrom = Model.From;
+    string currentTo = Model.To;
+    var lines = Model.Lines;
+    var activeLines = Model.Lines;
+    var categories = Model.Categories;
+    var statuses = Model.Statuses;
 }
 
 <div class="card mb-3">
@@ -122,13 +122,13 @@
                 </tr>
             </thead>
             <tbody>
-                @if (!Model.Any())
+                @if (!Model.Items.Any())
                 {
                     <tr>
                         <td colspan="9" class="text-center text-muted py-4">Seçili kriterlere uygun duruş veya fire kaydı bulunamadı.</td>
                     </tr>
                 }
-                @foreach (var item in Model)
+                @foreach (var item in Model.Items)
                 {
                     var badgeClass = item.Category == "Fire" ? "bg-warning text-dark" : "bg-danger";
                     <tr>
@@ -156,9 +156,9 @@
         </table>
     </div>
 </div>
-<partial name="_Pager" />
+<partial name="_Pager" model="Model.Pager" />
 
-@foreach (var item in Model)
+@foreach (var item in Model.Items)
 {
     <div class="modal fade" id="editModal-@item.Id" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog">

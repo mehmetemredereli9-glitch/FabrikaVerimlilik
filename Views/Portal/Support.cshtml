@@ -1,8 +1,8 @@
-@model List<FabrikaVerimlilik.Models.Entities.SupportTicketRecord>
+@model SupportViewModel
 @{
     ViewData["Title"] = "Teknik Destek & Talep Merkezi";
-    string currentStatus = ViewBag.Status ?? "Tümü";
-    var statuses = ViewBag.Statuses as List<string> ?? new List<string> { "Açık", "Yanıtlandı", "Kapandı" };
+    string currentStatus = Model.Status;
+    var statuses = new List<string> { "Açık", "Yanıtlandı", "Kapandı" };
 }
 <div class="card mb-3">
     <div class="card-header bg-white fw-semibold">Yeni Destek Talebi Aç</div>
@@ -20,7 +20,7 @@
 <div class="card mb-3">
     <div class="card-body">
         <form method="get" asp-action="Support" class="row g-2 align-items-center">
-            <div class="col-md-5"><input type="text" name="search" value="@ViewBag.Search" class="form-control form-control-sm" placeholder="Talep no, konu, modül veya kişi ara..." /></div>
+            <div class="col-md-5"><input type="text" name="search" value="@Model.Search" class="form-control form-control-sm" placeholder="Talep no, konu, modül veya kişi ara..." /></div>
             <div class="col-md-3">
                 <select name="status" class="form-select form-select-sm">
                     <option value="Tümü" selected="@(currentStatus == "Tümü")">Tüm Durumlar</option>
@@ -39,8 +39,8 @@
         <table class="table table-hover mb-0 align-middle">
             <thead><tr><th>Talep No</th><th>Konu</th><th>Modül</th><th>Talep Eden</th><th>Öncelik</th><th>Durum</th></tr></thead>
             <tbody>
-                @if (!Model.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun talep bulunamadı.</td></tr> }
-                @foreach (var item in Model)
+                @if (!Model.Items.Any()) { <tr><td colspan="6" class="text-center text-muted py-4">Kritere uygun talep bulunamadı.</td></tr> }
+                @foreach (var item in Model.Items)
                 {
                     <tr><td class="fw-semibold">@item.TicketNo</td><td>@item.Subject</td><td>@item.Module</td><td>@item.Requester</td><td>@item.Priority</td><td><span class="badge bg-info text-dark">@item.Status</span></td></tr>
                 }
@@ -48,4 +48,4 @@
         </table>
     </div>
 </div>
-<partial name="_Pager" />
+<partial name="_Pager" model="Model.Pager" />

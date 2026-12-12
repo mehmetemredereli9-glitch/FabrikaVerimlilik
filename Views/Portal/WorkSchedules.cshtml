@@ -1,3 +1,4 @@
+@model WorkSchedulesViewModel
 @using System.Globalization
 @using System.Text.Json
 @using FabrikaVerimlilik.Services
@@ -24,8 +25,8 @@
     }
 
     // Çizelge verisi controller'da (WorkSchedulesController.WorkSchedules) hazırlanıp buraya verilir.
-    var board = (EnterpriseScheduleBoardViewModel)ViewBag.ScheduleBoard;
-    var prevBoard = (EnterpriseScheduleBoardViewModel)ViewBag.PreviousScheduleBoard;
+    var board = Model.Board;
+    var prevBoard = Model.PreviousBoard;
 
     var allRoster = board.Rows.ToList();
     var displayRows = string.Equals(selectedEmployee, "TÜMÜ", StringComparison.OrdinalIgnoreCase)
@@ -235,7 +236,7 @@
                 <label class="form-label small mb-1">Hat</label>
                 <select name="line" class="form-select form-select-sm" data-auto-submit>
                     <option value="TÜMÜ" selected="@(board.SelectedLine == "TÜMÜ")">Tüm Hatlar</option>
-                    @foreach (var ln in ViewData["ActiveLines"] as List<string> ?? new List<string>())
+                    @foreach (var ln in Model.ActiveLines)
                     {
                         <option value="@ln" selected="@(board.SelectedLine == ln)">@ln</option>
                     }

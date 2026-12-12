@@ -1,6 +1,7 @@
 using System.Text;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,13 +14,13 @@ namespace FabrikaVerimlilik.Controllers;
 public sealed class ShiftClosuresController : PortalControllerBase
 {
     private readonly ShiftClosureService _shiftClosures;
-    private readonly EnterpriseGovernanceService _enterprise;
+    private readonly DatabaseBackupService _backup;
 
-    public ShiftClosuresController(AppDbContext db, AuditTrail audit, ShiftClosureService shiftClosures, EnterpriseGovernanceService enterprise)
+    public ShiftClosuresController(AppDbContext db, AuditTrail audit, ShiftClosureService shiftClosures, DatabaseBackupService backup)
         : base(db, audit)
     {
         _shiftClosures = shiftClosures;
-        _enterprise = enterprise;
+        _backup = backup;
     }
 
     /// <summary>
@@ -50,20 +51,14 @@ public sealed class ShiftClosuresController : PortalControllerBase
             .Concat(_db.ShiftClosures.Select(x => x.LineCode).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
         var (items, pager) = FilteredClosures(search, line, lockState).ToPage(page);
 
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Line = string.IsNullOrWhiteSpace(line) ? "T\u00fcm\u00fc" : line.Trim();
-        ViewBag.LockState = string.IsNullOrWhiteSpace(lockState) ? "T\u00fcm\u00fc" : lockState.Trim();
-        ViewBag.Lines = lines;
-        ViewBag.DuplicateClosureCount = User.IsInRole(AppRoles.Admin)
+        var duplicateCount = User.IsInRole(AppRoles.Admin)
             ? DatabaseMaintenance.CountDuplicateShiftClosures(_db)
             : 0;
-        ViewBag.OeeTarget = await OeeTarget.LoadAsync(_db);
-
-        ViewBag.Pager = pager;
+        var oeeTarget = await OeeTarget.LoadAsync(_db);
         var ids = items.Select(x => x.Id).ToList();
 
         // Her kapanışa bağlı duruş / fire kaydı sayısı (listede "3 kayıt" rozeti).
-        ViewBag.LinkedCounts = await _db.OperationTaskRecords.AsNoTracking()
+        var linkedCounts = await _db.OperationTaskRecords.AsNoTracking()
             .Where(r => r.ShiftClosureId != null && ids.Contains(r.ShiftClosureId.Value))
             .GroupBy(r => r.ShiftClosureId)
             .Select(g => new { g.Key, Count = g.Count() })
@@ -71,10 +66,22 @@ public sealed class ShiftClosuresController : PortalControllerBase
 
         // Form varsayılanı: bitmiş (ya da 1 saat içinde bitecek) en son vardiya ve o vardiyanın kayıt önerisi.
         var window = ShiftCalendar.ToClose(this.Clock().UtcNowDateTime());
-        ViewBag.DefaultWindow = window;
         var firstLine = ActiveLineCodes().FirstOrDefault();
-        ViewBag.DefaultSuggestion = firstLine is null ? null : await _shiftClosures.SuggestAsync(firstLine, window);
-        return View(items);
+        return View(new ShiftClosuresViewModel
+        {
+            Items = items,
+            Pager = pager,
+            Search = search ?? string.Empty,
+            Line = string.IsNullOrWhiteSpace(line) ? "Tümü" : line.Trim(),
+            LockState = string.IsNullOrWhiteSpace(lockState) ? "Tümü" : lockState.Trim(),
+            Lines = lines,
+            ActiveLines = ActiveLineCodes(),
+            DuplicateClosureCount = duplicateCount,
+            OeeTarget = oeeTarget,
+            LinkedCounts = linkedCounts,
+            DefaultWindow = window,
+            DefaultSuggestion = firstLine is null ? null : await _shiftClosures.SuggestAsync(firstLine, window)
+        });
     }
 
     /// <summary>
@@ -149,7 +156,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
         var actor = AuditActor.From(User);
 
         // Silmeden önce mutlaka yedek: yedek alınamazsa hiçbir şey silinmez.
-        var backup = await _enterprise.CreateDatabaseBackupAsync(actor);
+        var backup = await _backup.CreateDatabaseBackupAsync(actor);
         if (!backup.Success)
         {
             TempData["ErrorMessage"] = "Yedek alınamadığı için temizlik yapılmadı. " + backup.Message;

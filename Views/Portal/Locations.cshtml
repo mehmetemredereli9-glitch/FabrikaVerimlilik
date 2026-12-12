@@ -1,4 +1,4 @@
-@model List<FabrikaVerimlilik.Models.Entities.BranchLocation>
+@model BranchesViewModel
 @{
     ViewData["Title"] = "Konum, Şube & Hat İstasyonları";
 }
@@ -27,7 +27,7 @@
         <table class="table table-hover mb-0 align-middle">
             <thead><tr><th>Kod</th><th>Şube / Tesis</th><th>Şehir</th><th>Sorumlu</th><th>Hat Sayısı</th><th>Durum</th><th class="text-end">İşlem</th></tr></thead>
             <tbody>
-                @foreach (var item in Model)
+                @foreach (var item in Model.Items)
                 {
                     <tr>
                         <td class="fw-semibold">@item.Code</td>

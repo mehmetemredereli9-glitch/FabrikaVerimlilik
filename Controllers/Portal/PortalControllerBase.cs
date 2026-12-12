@@ -4,7 +4,6 @@ using FabrikaVerimlilik.Models.Entities;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
 
 namespace FabrikaVerimlilik.Controllers;
@@ -89,14 +88,6 @@ public abstract class PortalControllerBase : Controller
     protected static bool IsAll(string? value) => ListFilter.IsAll(value);
 
     private List<string>? _activeLineCodes;
-
-    /// <summary>Kayıt formlarındaki hat seçimleri için aktif hatlar her sayfaya verilir.</summary>
-    public override void OnActionExecuted(ActionExecutedContext context)
-    {
-        if (context.Result is ViewResult)
-            ViewData["ActiveLines"] = ActiveLineCodes();
-        base.OnActionExecuted(context);
-    }
 
     /// <summary>Aktif üretim hatları (tek kaynak: ProductionLines). İstek başına bir kez okunur.</summary>
     protected List<string> ActiveLineCodes() => _activeLineCodes ??= ProductionLineCatalog.ActiveCodes(_db);

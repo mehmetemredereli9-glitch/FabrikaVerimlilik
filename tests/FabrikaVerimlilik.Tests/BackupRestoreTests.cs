@@ -56,8 +56,8 @@ public sealed class BackupRestoreTests : IDisposable
             .Build();
         await using (var db = _database.CreateContext())
         {
-            var service = new EnterpriseGovernanceService(db, new AuditTrail(db), new FakeEnvironment(),
-                NullLogger<EnterpriseGovernanceService>.Instance, config);
+            var service = new DatabaseBackupService(db, new AuditTrail(db), new FakeEnvironment(),
+                NullLogger<DatabaseBackupService>.Instance, config);
             var result = await service.CreateDatabaseBackupAsync(Actor);
             Assert.True(result.Success, result.Message);
         }

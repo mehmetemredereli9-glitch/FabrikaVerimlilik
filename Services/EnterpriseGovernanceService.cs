@@ -23,44 +23,31 @@ public sealed record EnterpriseSettings(
     decimal UnitScrapCostTry);
 
 /// <summary>
-/// Kurumsal Kontrol Merkezi: maliyet analizi, kök neden aksiyonları (CAPA), vardiya devir teslim,
-/// eşik ayarları ve veritabanı yedeği. Tüm veriler veritabanında tutulur ve her değişiklik
-/// denetim izine (AuditLogs) yazılır.
+/// Kurumsal Kontrol Merkezi: ekran modeli, maliyet analizi ve raporu, eşik ayarları. Aksiyonlar
+/// <see cref="CorrectiveActionService"/>, devir teslim <see cref="ShiftHandoverService"/>, yedek
+/// <see cref="DatabaseBackupService"/> içindedir. Her değişiklik denetim izine (AuditLogs) yazılır.
 /// </summary>
 public sealed class EnterpriseGovernanceService
 {
-    public static readonly string[] RootCauses = { "Duruş", "Fire", "Ekipman / Bakım", "Hammadde / Kalite" };
-
-    public const string StatusOpen = "Açık";
-    public const string StatusClosed = "Kapalı";
-
     /// <summary>Maliyet analizi son kaç günün vardiya kapanışlarını kapsar.</summary>
     public const int CostPeriodDays = 30;
 
     public const string MetricMinOee = "MinOeePercent";
     private const string MetricMaxScrap = "MaxScrapUnits";
     private const string MetricMaxDowntime = "MaxDowntimeMinutes";
-    private const string AuditModule = "Kurumsal Kontrol Merkezi";
+    internal const string AuditModule = "Kurumsal Kontrol Merkezi";
 
     private static readonly EnterpriseSettings DefaultSettings = new(82m, 10, 25, 4500m, 185m);
     private static readonly CultureInfo Tr = new("tr-TR");
 
     private readonly AppDbContext _db;
     private readonly AuditTrail _audit;
-    private readonly IWebHostEnvironment _env;
-    private readonly ILogger<EnterpriseGovernanceService> _logger;
-    private readonly IConfiguration _configuration;
-
     private readonly TimeProvider _clock;
 
-    public EnterpriseGovernanceService(AppDbContext db, AuditTrail audit, IWebHostEnvironment env,
-        ILogger<EnterpriseGovernanceService> logger, IConfiguration configuration, TimeProvider? clock = null)
+    public EnterpriseGovernanceService(AppDbContext db, AuditTrail audit, TimeProvider? clock = null)
     {
         _db = db;
         _audit = audit;
-        _env = env;
-        _logger = logger;
-        _configuration = configuration;
         _clock = clock ?? TimeProvider.System;
     }
 
@@ -120,7 +107,7 @@ public sealed class EnterpriseGovernanceService
         // --- Aksiyonlar ---
         var openActions = await _db.ActionItems
             .AsNoTracking()
-            .Where(a => a.Status != StatusClosed)
+            .Where(a => a.Status != CorrectiveActionService.StatusClosed)
             .ToListAsync();
 
         var overdueCount = openActions.Count(a => a.DueDate.Date < _clock.FactoryNow().Date);
@@ -161,157 +148,9 @@ public sealed class EnterpriseGovernanceService
             LineCosts = lineCosts,
             CostPeriodDays = CostPeriodDays,
             ClosedShiftCount = closures.Count,
-            CurrentActor = currentActor
+            CurrentActor = currentActor,
+            ActiveLines = await ProductionLineCatalog.ActiveCodesAsync(_db)
         };
-    }
-
-    // ==================================================================================
-    // Kök neden aksiyonları (CAPA)
-    // ==================================================================================
-
-    public Task<List<string>> ActiveLineCodesAsync() => ProductionLineCatalog.ActiveCodesAsync(_db);
-
-    public async Task<EnterpriseResult> CreateActionAsync(
-        string? lineCode, string? shiftCode, string? rootCause, string? title,
-        string? assigneeName, string? assigneeRole, DateTime dueDate, decimal estimatedCostTry,
-        AuditActor actor)
-    {
-        var line = (lineCode ?? string.Empty).Trim().ToUpperInvariant();
-        var shift = (shiftCode ?? string.Empty).Trim().ToUpperInvariant();
-        var cause = (rootCause ?? string.Empty).Trim();
-        var cleanTitle = (title ?? string.Empty).Trim();
-        var assignee = (assigneeName ?? string.Empty).Trim();
-
-        var knownLines = await ProductionLineCatalog.ActiveCodesAsync(_db);
-        if (!knownLines.Contains(line))
-            return EnterpriseResult.Fail(ProductionLineCatalog.InvalidLineMessage(line, knownLines));
-        if (!RootCauses.Contains(cause))
-            return EnterpriseResult.Fail("Geçersiz kök neden kategorisi.");
-        if (shift.Length is 0 or > 30)
-            return EnterpriseResult.Fail("Vardiya kodu boş olamaz ve en fazla 30 karakter olabilir.");
-        if (cleanTitle.Length is < 5 or > 200)
-            return EnterpriseResult.Fail("Aksiyon başlığı 5-200 karakter arasında olmalı.");
-        if (assignee.Length is 0 or > 100)
-            return EnterpriseResult.Fail("Sorumlu kişi boş olamaz ve en fazla 100 karakter olabilir.");
-        if (dueDate.Date < _clock.FactoryNow().Date)
-            return EnterpriseResult.Fail("Termin tarihi geçmiş bir tarih olamaz.");
-        if (estimatedCostTry is < 0m or > 10_000_000m)
-            return EnterpriseResult.Fail("Tahmini maliyet 0 ile 10.000.000 TL arasında olmalı.");
-
-        // Kod: AKS-101, AKS-102 ... (mevcut kayıtlarla aynı düzen)
-        var maxId = await _db.ActionItems.MaxAsync(a => (int?)a.Id) ?? 0;
-
-        var item = new ActionItemRecord
-        {
-            Code = $"AKS-{maxId + 101}",
-            LineCode = line,
-            ShiftCode = shift,
-            RootCauseCategory = cause,
-            Title = cleanTitle,
-            AssigneeName = assignee,
-            AssigneeRole = string.IsNullOrWhiteSpace(assigneeRole) ? "-" : assigneeRole.Trim(),
-            DueDate = dueDate.Date,
-            Status = StatusOpen,
-            EstimatedCostTry = Math.Round(estimatedCostTry, 2),
-            CreatedAt = _clock.UtcNowDateTime(),
-            CreatedBy = actor.DisplayName
-        };
-
-        _db.ActionItems.Add(item);
-        AddAudit(actor, "Aksiyon Oluşturuldu",
-            $"{item.Code} ({line}, {cause}) - {cleanTitle} | Sorumlu: {assignee} | Termin: {item.DueDate:dd.MM.yyyy}");
-        await _db.SaveChangesAsync();
-
-        return EnterpriseResult.Ok($"{item.Code} aksiyonu oluşturuldu ve {assignee} sorumlu olarak atandı.");
-    }
-
-    public async Task<EnterpriseResult> CloseActionAsync(int id, AuditActor actor)
-    {
-        var item = await _db.ActionItems.FindAsync(id);
-        if (item is null)
-            return EnterpriseResult.Fail($"#{id} numaralı aksiyon bulunamadı.");
-        if (item.Status == StatusClosed)
-            return EnterpriseResult.Fail($"{item.Code} zaten kapalı.");
-
-        item.Status = StatusClosed;
-        item.ClosedAt = _clock.UtcNowDateTime();
-        item.ClosedBy = actor.DisplayName;
-
-        var late = FactoryTime.ToLocal(item.ClosedAt.Value).Date > item.DueDate.Date ? " (termin sonrası kapatıldı)" : string.Empty;
-        AddAudit(actor, "Aksiyon Kapatıldı", $"{item.Code} - {item.Title}{late}");
-        await _db.SaveChangesAsync();
-
-        return EnterpriseResult.Ok($"{item.Code} aksiyonu kapatıldı.");
-    }
-
-    // ==================================================================================
-    // Vardiya devir teslim
-    // ==================================================================================
-
-    public async Task<EnterpriseResult> CreateHandoverAsync(
-        string? outgoingShiftCode, string? incomingShiftCode, string? lineCode,
-        string? openIssuesSummary, string? stockAndSafetyNotes, AuditActor actor)
-    {
-        var outgoing = (outgoingShiftCode ?? string.Empty).Trim().ToUpperInvariant();
-        var incoming = (incomingShiftCode ?? string.Empty).Trim().ToUpperInvariant();
-        var line = (lineCode ?? string.Empty).Trim().ToUpperInvariant();
-        var issues = (openIssuesSummary ?? string.Empty).Trim();
-        var safety = (stockAndSafetyNotes ?? string.Empty).Trim();
-
-        var knownLines = await ProductionLineCatalog.ActiveCodesAsync(_db);
-        if (!knownLines.Contains(line))
-            return EnterpriseResult.Fail(ProductionLineCatalog.InvalidLineMessage(line, knownLines));
-        if (outgoing.Length is 0 or > 30 || incoming.Length is 0 or > 30)
-            return EnterpriseResult.Fail("Devreden ve devralan vardiya kodları boş olamaz (en fazla 30 karakter).");
-        if (outgoing == incoming)
-            return EnterpriseResult.Fail("Devreden ve devralan vardiya aynı olamaz.");
-        if (issues.Length == 0 || safety.Length == 0)
-            return EnterpriseResult.Fail("Açık konular ve stok / İSG notları boş bırakılamaz.");
-        if (issues.Length > 1000 || safety.Length > 1000)
-            return EnterpriseResult.Fail("Notlar en fazla 1000 karakter olabilir.");
-
-        var record = new ShiftHandoverRecord
-        {
-            OutgoingShiftCode = outgoing,
-            IncomingShiftCode = incoming,
-            LineCode = line,
-            // Devreden kişi formdan yazılmaz, oturumdaki kullanıcıdır: başkası adına kayıt açılamaz.
-            HandoverBy = actor.DisplayName,
-            AcknowledgedBy = string.Empty,
-            IsAcknowledged = false,
-            OpenIssuesSummary = issues,
-            StockAndSafetyNotes = safety,
-            CreatedAt = _clock.UtcNowDateTime()
-        };
-
-        _db.ShiftHandovers.Add(record);
-        AddAudit(actor, "Devir Teslim Açıldı", $"{line}: {outgoing} → {incoming}");
-        await _db.SaveChangesAsync();
-
-        return EnterpriseResult.Ok($"{line} için {outgoing} → {incoming} devir teslim kaydı açıldı, devralan onayı bekleniyor.");
-    }
-
-    public async Task<EnterpriseResult> AcknowledgeHandoverAsync(int id, AuditActor actor)
-    {
-        var record = await _db.ShiftHandovers.FindAsync(id);
-        if (record is null)
-            return EnterpriseResult.Fail($"#{id} numaralı devir teslim kaydı bulunamadı.");
-        if (record.IsAcknowledged)
-            return EnterpriseResult.Fail("Bu devir teslim zaten onaylanmış.");
-
-        // Dört göz ilkesi: devreden kişi kendi devrini onaylayamaz.
-        if (string.Equals(record.HandoverBy, actor.DisplayName, StringComparison.OrdinalIgnoreCase))
-            return EnterpriseResult.Fail("Devir teslimi açan kişi aynı kaydı onaylayamaz; devralan vardiyadan biri onaylamalı.");
-
-        record.IsAcknowledged = true;
-        record.AcknowledgedBy = actor.DisplayName;
-        record.AcknowledgedAt = _clock.UtcNowDateTime();
-
-        AddAudit(actor, "Devir Teslim Onaylandı",
-            $"#{record.Id} {record.LineCode}: {record.OutgoingShiftCode} → {record.IncomingShiftCode} | Devreden: {record.HandoverBy}");
-        await _db.SaveChangesAsync();
-
-        return EnterpriseResult.Ok($"Devir teslim #{record.Id} onaylandı.");
     }
 
     // ==================================================================================
@@ -380,42 +219,8 @@ public sealed class EnterpriseGovernanceService
     }
 
     // ==================================================================================
-    // Yedekleme ve rapor
+    // Rapor
     // ==================================================================================
-
-    /// <summary>
-    /// SQLite'ın "VACUUM INTO" komutuyla tutarlı bir anlık kopya alır. Veritabanı WAL modunda
-    /// çalıştığı için son yazılan veriler .db-wal dosyasında durabilir; dosyayı File.Copy ile
-    /// kopyalamak bu verileri kaçırırdı. VACUUM INTO ise WAL'daki veriler dahil tam kopya üretir.
-    /// </summary>
-    public async Task<EnterpriseResult> CreateDatabaseBackupAsync(AuditActor actor)
-    {
-        try
-        {
-            // Docker'da kalıcı bir volume'a yönlendirilebilir (Storage:BackupDirectory); varsayılan uygulama klasörü.
-            var backupDir = _configuration["Storage:BackupDirectory"] is { Length: > 0 } configured
-                ? configured
-                : Path.Combine(_env.ContentRootPath, "Backups");
-            Directory.CreateDirectory(backupDir);
-
-            var fileName = $"FabrikaVerimlilik_{_clock.FactoryNow():yyyyMMdd_HHmmss}.db";
-            var targetPath = Path.Combine(backupDir, fileName);
-
-            // Dosya yolu SQL parametresi olarak gönderilir ({0} => @p0), metne gömülmez.
-            await _db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", targetPath);
-
-            var sizeKb = new FileInfo(targetPath).Length / 1024;
-            AddAudit(actor, "Veritabanı Yedeği Alındı", $"{fileName} ({sizeKb} KB)");
-            await _db.SaveChangesAsync();
-
-            return EnterpriseResult.Ok($"Veritabanı yedeği alındı: Backups/{fileName} ({sizeKb} KB)");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Veritabanı yedeği alınamadı.");
-            return EnterpriseResult.Fail("Veritabanı yedeği alınamadı. Ayrıntılar uygulama loglarında.");
-        }
-    }
 
     public async Task<string> BuildExecutiveCsvAsync(AuditActor actor)
     {

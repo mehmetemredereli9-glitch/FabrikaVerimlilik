@@ -1,4 +1,5 @@
 using FabrikaVerimlilik.Data;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,8 +24,8 @@ public class ReportsController : Controller
     public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, string? line, string? shift)
     {
         var filter = ShiftReportFilter.Create(from, to, line, shift, this.Clock().FactoryToday());
-        ViewBag.OeeTarget = await OeeTarget.LoadAsync(_db);
-        return View(await _reports.BuildAsync(filter));
+        var oeeTarget = await OeeTarget.LoadAsync(_db);
+        return View(new ReportsViewModel(await _reports.BuildAsync(filter), oeeTarget));
     }
 
     public async Task<IActionResult> ExportCsv(DateOnly? from, DateOnly? to, string? line, string? shift)

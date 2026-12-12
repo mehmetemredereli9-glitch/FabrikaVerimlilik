@@ -1,6 +1,7 @@
 using System.Text;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -37,11 +38,10 @@ public sealed class FacilitiesController : PortalControllerBase
             else if (st == "pasif") query = query.Where(x => !x.IsActive);
         }
 
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
-        ViewBag.City = string.IsNullOrWhiteSpace(city) ? "T\u00fcm\u00fc" : city.Trim();
-        ViewBag.Cities = cities;
-        return View(query.OrderBy(x => x.Id).ToList());
+        return View(new BranchesViewModel(query.OrderBy(x => x.Id).ToList(), search ?? string.Empty,
+            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim(),
+            string.IsNullOrWhiteSpace(city) ? "Tümü" : city.Trim(),
+            cities));
     }
 
     [HttpPost]
@@ -109,15 +109,14 @@ public sealed class FacilitiesController : PortalControllerBase
         }
 
         // Her hattın kaç vardiya kapanışında kullanıldığı: pasife almadan önce etkisini görmek için.
-        ViewBag.ClosureCounts = _db.ShiftClosures.AsNoTracking()
+        var closureCounts = _db.ShiftClosures.AsNoTracking()
             .GroupBy(c => c.LineCode)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToList()
             .GroupBy(x => ProductionLineCatalog.Normalize(x.Key))
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
-        ViewBag.Search = search ?? string.Empty;
-        ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim();
-        return View(query.OrderBy(l => l.Code).ToList());
+        return View(new StationsViewModel(query.OrderBy(l => l.Code).ToList(), closureCounts, search ?? string.Empty,
+            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim()));
     }
 
     [HttpPost]
