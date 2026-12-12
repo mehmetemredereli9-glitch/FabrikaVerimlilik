@@ -1,0 +1,25 @@
+@model List<FabrikaVerimlilik.Services.DashboardAlert>
+@{
+    var alarms = Model;
+}
+
+@* ================ Alarm merkezi: kritik uyarılar tek listede, en ağırı önce ================ *@
+<div class="card mb-3" id="alarmlar">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-alarm"></use></svg> Alarm merkezi</span>
+        <span class="badge text-bg-@(alarms.Count == 0 ? "success" : "danger")">@alarms.Count</span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        @if (alarms.Count == 0)
+        {
+            <li class="list-group-item text-success">Tüm göstergeler hedef sınırlar içinde.</li>
+        }
+        @foreach (var al in alarms)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center gap-2 fv-alarm fv-alarm-@al.Severity">
+                <div><div class="fw-semibold">@al.Title</div><div class="text-body-secondary">@al.Detail</div></div>
+                <a href="@al.ActionUrl" class="btn btn-sm btn-outline-secondary text-nowrap">@al.ActionText</a>
+            </li>
+        }
+    </ul>
+</div>

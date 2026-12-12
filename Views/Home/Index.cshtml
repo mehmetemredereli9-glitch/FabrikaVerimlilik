@@ -1,6 +1,9 @@
 @model FabrikaVerimlilik.Services.DashboardViewModel
 @using System.Globalization
 @using System.Text.Json
+@using Microsoft.Extensions.Options
+@inject IOptions<MachineOptions> MachineSettings
+@inject MachineStateStore Machines
 @{
     ViewData["Title"] = "Dashboard / OEE Kontrol Merkezi";
     var tr = new CultureInfo("tr-TR");
@@ -9,6 +12,29 @@
     string OeeBadge(double v) => FabrikaVerimlilik.Services.OeeTarget.BadgeClass(v, Model.OeeTarget);
     var periodLabel = Model.PeriodDays == 1 ? "Bugün" : $"Son {Model.PeriodDays} gün";
     var hasData = Model.Overall.ClosedShifts > 0;
+
+    var isAdmin = User.IsInRole(AppRoles.Admin);
+    var isEngineer = User.IsInRole(AppRoles.Engineer);
+    var isWorker = !isAdmin && !isEngineer;
+    var myLine = ViewData["MyLine"] as string;
+    var mine = Model.Lines.FirstOrDefault(l => l.LineCode == myLine);
+
+    var states = MachineSettings.Value.Enabled
+        ? MachineSettings.Value.EffectiveLines.Select(line => (Line: line, State: Machines.Get(line))).ToList()
+        : [];
+    // Duran makine ve kopan PLC bağlantısı dönem uyarılarının önüne geçer.
+    var alarms = new List<DashboardAlert>();
+    if (MachineSettings.Value.Enabled && !Machines.Connected)
+    {
+        alarms.Add(new("danger", "PLC bağlantısı yok", "Makine verisi alınamıyor; duruşları elle girin.", "/Portal/DowntimeAnalysis", "Duruş gir"));
+    }
+    alarms.AddRange(states.Where(x => x.State is { Running: false })
+        .Select(x => new DashboardAlert("danger", $"{x.Line} duruyor", x.State!.StatusText, "/Portal/DowntimeAnalysis", "Kayıtlar")));
+    alarms.AddRange(Model.Alerts);
+    alarms = alarms.OrderBy(a => a.Severity switch { "danger" => 0, "warning" => 1, _ => 2 }).ToList();
+
+    // Alt bölümün sırası role göre: mühendis önce problemleri, yönetici önce performansı görür.
+    var blocks = isEngineer ? new[] { "_Problems", "_Trend" } : ["_Trend", "_Problems"];
 
     // Grafik ve simülatör verisi tek JSON nesnesi. JsonSerializer varsayılan olarak <, >, & ve '
     // karakterlerini kaçırır; bu yüzden <script type="application/json"> bloğuna güvenle yazılabilir.
@@ -50,65 +76,94 @@
     </div>
 </div>
 
-@* ---------------- Uyarılar ---------------- *@
-<div class="card mb-3 border-0 shadow-sm">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
-        <span class="fw-semibold small text-uppercase text-muted">Operasyonel Uyarılar</span>
-        <span class="badge bg-dark">@Model.Alerts.Count</span>
-    </div>
-    <div class="card-body py-2">
-        @if (Model.Alerts.Count == 0)
+
+@* ================ Üst: fabrika durumu ve hızlı işlemler ================ *@
+<div class="card mb-3">
+    <div class="card-body d-flex flex-wrap align-items-center gap-3">
+        @if (MachineSettings.Value.Enabled)
         {
-            <div class="text-success small py-1">Tüm göstergeler hedef sınırlar içinde.</div>
+            <div class="fv-stat"><span class="fv-stat-label">Çalışan makine</span><span class="fv-stat-value text-success" data-live-key="running">@states.Count(x => x.State is { Running: true })</span></div>
+            <div class="fv-stat"><span class="fv-stat-label">Duran makine</span><span class="fv-stat-value text-danger" data-live-key="stopped">@states.Count(x => x.State is { Running: false })</span></div>
         }
-        else
-        {
-            <div class="row g-2">
-                @foreach (var al in Model.Alerts)
-                {
-                    <div class="col-md-6">
-                        <div class="alert alert-@al.Severity mb-0 py-2 px-3 d-flex justify-content-between align-items-center gap-2">
-                            <div class="small">
-                                <div class="fw-bold">@al.Title</div>
-                                <div>@al.Detail</div>
-                            </div>
-                            <a href="@al.ActionUrl" class="btn btn-sm btn-light border text-nowrap">@al.ActionText</a>
-                        </div>
-                    </div>
-                }
-            </div>
-        }
+        <div class="fv-stat"><span class="fv-stat-label">Aktif vardiya</span><span class="fv-stat-value">@ShiftCalendar.Containing(Clock.UtcNowDateTime()).Name</span></div>
+        <div class="fv-stat">
+            <span class="fv-stat-label">PLC bağlantısı</span>
+            <span class="fv-stat-value">
+                @if (!MachineSettings.Value.Enabled) { <span class="badge text-bg-secondary">Kapalı</span> }
+                else if (Machines.Connected) { <span class="badge text-bg-success" data-live-key="plc">Bağlı</span> }
+                else { <span class="badge text-bg-danger" data-live-key="plc">Bağlantı yok</span> }
+            </span>
+        </div>
+        <div class="ms-lg-auto d-flex flex-wrap gap-2" role="group" aria-label="Hızlı işlemler">
+            @if (!isWorker)
+            {
+                <a class="btn btn-primary btn-sm" asp-controller="ShiftClosures" asp-action="ShiftClosures"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-lock"></use></svg> Vardiya kapat</a>
+            }
+            <a class="btn btn-outline-primary btn-sm" asp-controller="Operations" asp-action="DowntimeAnalysis"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-alarm"></use></svg> Duruş gir</a>
+            <a class="btn btn-outline-primary btn-sm" asp-controller="Operations" asp-action="Tasks"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-tasks"></use></svg> Görev oluştur</a>
+        </div>
     </div>
 </div>
 
+@if (isWorker)
+{
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>Hattım@(myLine is null ? "" : $": {myLine}")</span>
+            <div class="btn-group" role="group" aria-label="Hattımı seç">
+                @foreach (var l in Model.Lines)
+                {
+                    <a asp-action="Index" asp-route-line="@l.LineCode" asp-route-days="@Model.PeriodDays"
+                       class="btn btn-sm @(l.LineCode == myLine ? "btn-primary" : "btn-outline-primary")" aria-current="@(l.LineCode == myLine ? "true" : null)">@l.LineCode</a>
+                }
+            </div>
+        </div>
+        <div class="card-body">
+            @if (mine is null)
+            {
+                <span class="small text-muted">Kendi hattınızı seçin; seçim bu cihazda hatırlanır.</span>
+            }
+            else
+            {
+                <div class="d-flex flex-wrap gap-4 align-items-center">
+                    <div class="fv-stat"><span class="fv-stat-label">OEE (@periodLabel)</span><span class="fv-stat-value"><span class="badge @OeeBadge(mine.Totals.Oee.Oee)">@Pct(mine.Totals.Oee.Oee)</span></span></div>
+                    <div class="fv-stat"><span class="fv-stat-label">Duruş</span><span class="fv-stat-value">@mine.Totals.DowntimeMinutes dk</span></div>
+                    <div class="fv-stat"><span class="fv-stat-label">Fire</span><span class="fv-stat-value">@mine.Totals.ScrapUnits adet</span></div>
+                    <a class="btn btn-outline-secondary btn-sm ms-auto" asp-controller="Operations" asp-action="DowntimeAnalysis" asp-route-line="@mine.LineCode">Hattımın kayıtları</a>
+                </div>
+            }
+        </div>
+    </div>
+}
+
 @* ---------------- OEE kartları ---------------- *@
 <div class="row g-3 mb-3">
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm h-100">
+    <div class="col-6 col-xl-3">
+        <div class="card fv-kpi fv-kpi-main h-100">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="text-muted small fw-semibold">NET OEE</span>
+                    <span class="small fw-semibold">NET OEE</span>
                     <span class="badge @(hasData ? OeeBadge(o.Oee) : "bg-secondary")">Hedef %@Model.OeeTarget.ToString("0.#", tr)</span>
                 </div>
-                <div class="fs-2 fw-bold text-dark" data-live-key="oee">@(hasData ? Pct(o.Oee) : "—")</div>
-                <div class="small text-muted mt-1">Kullanılabilirlik × Performans × Kalite</div>
+                <div class="fv-kpi-value" data-live-key="oee">@(hasData ? Pct(o.Oee) : "—")</div>
+                <div class="small mt-1">Kullanılabilirlik × Performans × Kalite</div>
             </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm h-100">
+    <div class="col-6 col-xl-3">
+        <div class="card fv-kpi h-100">
             <div class="card-body">
                 <div class="text-muted small fw-semibold mb-1">KULLANILABİLİRLİK</div>
-                <div class="fs-2 fw-bold text-primary" data-live-key="availability">@(hasData ? Pct(o.Availability) : "—")</div>
+                <div class="fv-kpi-value text-primary" data-live-key="availability">@(hasData ? Pct(o.Availability) : "—")</div>
                 <div class="small text-muted mt-1">Duruş: <strong>@Model.Overall.DowntimeMinutes dk</strong> / @Model.Overall.PlannedMinutes dk planlı</div>
             </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm h-100">
+    <div class="col-6 col-xl-3">
+        <div class="card fv-kpi h-100">
             <div class="card-body">
                 <div class="text-muted small fw-semibold mb-1">PERFORMANS</div>
-                <div class="fs-2 fw-bold text-info" data-live-key="performance">@(hasData ? Pct(o.Performance) : "—")</div>
+                <div class="fv-kpi-value text-info" data-live-key="performance">@(hasData ? Pct(o.Performance) : "—")</div>
                 @{
                     // Performansın paydası: duruş dışındaki çalışma süresinde ideal hızla üretilebilecek adet.
                     var ov = Model.Overall;
@@ -118,16 +173,34 @@
             </div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card border-0 shadow-sm h-100">
+    <div class="col-6 col-xl-3">
+        <div class="card fv-kpi h-100">
             <div class="card-body">
                 <div class="text-muted small fw-semibold mb-1">KALİTE</div>
-                <div class="fs-2 fw-bold text-success" data-live-key="quality">@(hasData ? Pct(o.Quality) : "—")</div>
+                <div class="fv-kpi-value text-success" data-live-key="quality">@(hasData ? Pct(o.Quality) : "—")</div>
                 <div class="small text-muted mt-1">Fire: <strong>@Model.Overall.ScrapUnits.ToString("N0", tr) adet</strong></div>
             </div>
         </div>
     </div>
 </div>
+
+@if (isEngineer)
+{
+    <partial name="_AlarmCenter" model="alarms" />
+}
+
+@* ================ Alt: canlı makineler, trend, hat performansı, Pareto, öncelikli aksiyonlar ================ *@
+<partial name="_MachineStatus" />
+
+@if (!isEngineer)
+{
+    <partial name="_AlarmCenter" model="alarms" />
+}
+
+@foreach (var block in blocks)
+{
+    <partial name="@block" model="Model" />
+}
 
 @* ---------------- Rol bazlı kartlar (yetkisiz kullanıcıya veri hiç gönderilmez) ---------------- *@
 <div class="row g-3 mb-3">
@@ -173,103 +246,6 @@
             </a>
         </div>
     }
-</div>
-
-@* ---------------- Trend ve hat tablosu ---------------- *@
-<partial name="_MachineStatus" />
-
-<div class="row g-3 mb-3">
-    <div class="col-xl-6">
-        <div class="card h-100">
-            <div class="card-header bg-white fw-semibold">Günlük OEE Trendi (@periodLabel)</div>
-            <div class="card-body">
-                @if (hasData)
-                {
-                    <canvas id="oeeTrendChart" height="120"></canvas>
-                }
-                else
-                {
-                    <div class="text-muted small text-center py-5">Bu dönemde vardiya kapanışı yok.</div>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="col-xl-6">
-        <div class="card h-100">
-            <div class="card-header bg-white fw-semibold">Hat Bazlı OEE</div>
-            <div class="table-responsive">
-                <table class="table table-hover mb-0 align-middle small text-nowrap">
-                    <thead>
-                        <tr><th>Hat</th><th>Vardiya</th><th>Duruş</th><th>Fire</th><th>Kull.</th><th>Perf.</th><th>Kalite</th><th class="text-end">OEE</th></tr>
-                    </thead>
-                    <tbody>
-                        @if (Model.Lines.Count == 0)
-                        {
-                            <tr><td colspan="8" class="text-center text-muted py-3">Bu dönemde kapanış yok.</td></tr>
-                        }
-                        @foreach (var line in Model.Lines)
-                        {
-                            var t = line.Totals;
-                            <tr>
-                                <td class="fw-semibold">@line.LineCode</td>
-                                <td data-live-key="line-@line.LineCode-shifts">@t.ClosedShifts</td>
-                                <td>@t.DowntimeMinutes dk</td>
-                                <td>@t.ScrapUnits ad</td>
-                                <td>@Pct(t.Oee.Availability)</td>
-                                <td>@Pct(t.Oee.Performance)</td>
-                                <td>@Pct(t.Oee.Quality)</td>
-                                <td class="text-end"><span class="badge @OeeBadge(t.Oee.Oee)" data-live-key="line-@line.LineCode">@Pct(t.Oee.Oee)</span></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
-
-@* ---------------- Pareto ve öncelikli görevler ---------------- *@
-<div class="row g-3 mb-3">
-    <div class="col-lg-7">
-        <div class="card h-100">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <span class="fw-semibold">Duruş Nedenleri Pareto Analizi</span>
-                <a asp-controller="Operations" asp-action="DowntimeAnalysis" class="btn btn-outline-primary btn-sm">Duruş Kayıtları</a>
-            </div>
-            <div class="card-body">
-                @if (Model.DowntimePareto.Count > 0)
-                {
-                    <canvas id="paretoChart" height="120"></canvas>
-                    <div class="small text-muted mt-2">Çubuk: nedene göre toplam duruş (dk) • Çizgi: kümülatif pay. Çizginin %80'i geçtiği yere kadarki nedenler kayıpların büyük kısmını oluşturur (80/20 kuralı).</div>
-                }
-                else
-                {
-                    <div class="text-muted small text-center py-5">Henüz duruş kaydı yok.</div>
-                }
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-5">
-        <div class="card h-100">
-            <div class="card-header bg-white fw-semibold">Öncelikli Açık Aksiyonlar</div>
-            <ul class="list-group list-group-flush small">
-                @if (Model.PriorityTasks.Count == 0)
-                {
-                    <li class="list-group-item text-muted">Açık aksiyon yok.</li>
-                }
-                @foreach (var task in Model.PriorityTasks)
-                {
-                    <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
-                        <div>
-                            <div class="fw-semibold">@task.Code • @task.Title</div>
-                            <div class="text-muted">@task.LineCode • @task.Category • etki: @task.Impact</div>
-                        </div>
-                        <span class="badge bg-warning text-dark">@task.Status</span>
-                    </li>
-                }
-            </ul>
-        </div>
-    </div>
 </div>
 
 @* ---------------- Ne olurdu? (what-if) simülatörü ---------------- *@

@@ -22,9 +22,9 @@
     --bs-secondary-color: #64748b;
     --bs-border-color: #e5e7eb;
     --bs-border-radius: .55rem;
-    --bs-border-radius-lg: .8rem;
-    --bs-primary: #2563eb;
-    --bs-primary-rgb: 37, 99, 235;
+    --bs-border-radius-lg: .75rem;
+    --bs-primary: #1e3a8a;
+    --bs-primary-rgb: 30, 58, 138;
     --bs-link-color: #2563eb;
     --bs-link-color-rgb: 37, 99, 235;
     --bs-link-hover-color: #1d4ed8;
@@ -48,6 +48,7 @@
     --bs-border-color: #1f2a3d;
     --bs-tertiary-bg: #111a2e;
     --bs-secondary-bg: #131d33;
+    --bs-primary-rgb: 96, 165, 250;
     --bs-link-color: #60a5fa;
     --bs-link-color-rgb: 96, 165, 250;
     --bs-link-hover-color: #93c5fd;
@@ -255,9 +256,9 @@ summary.card-header { cursor: pointer; }
 
 .btn { --bs-btn-font-weight: 500; border-radius: .5rem; }
 .btn-primary {
-    --bs-btn-bg: #2563eb; --bs-btn-border-color: #2563eb;
-    --bs-btn-hover-bg: #1d4ed8; --bs-btn-hover-border-color: #1d4ed8;
-    --bs-btn-active-bg: #1e40af; --bs-btn-active-border-color: #1e40af;
+    --bs-btn-bg: #1e3a8a; --bs-btn-border-color: #1e3a8a;
+    --bs-btn-hover-bg: #1e40af; --bs-btn-hover-border-color: #1e40af;
+    --bs-btn-active-bg: #172554; --bs-btn-active-border-color: #172554;
 }
 .form-control, .form-select { border-radius: .5rem; }
 .form-control:focus, .form-select:focus { border-color: #93c5fd; box-shadow: 0 0 0 .2rem rgba(37, 99, 235, .15); }
@@ -371,3 +372,16 @@ summary.card-header { cursor: pointer; }
     .fv-content { padding: 0; }
     .card { box-shadow: none; }
 }
+
+/* ---------- MES gösterge paneli ---------- */
+.fv-stat { display: flex; flex-direction: column; }
+.fv-stat-label { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--bs-secondary-color); }
+.fv-stat-value { font-size: 1.05rem; font-weight: 700; }
+.fv-kpi-value { font-size: clamp(1.75rem, 3.5vw, 2.5rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.fv-kpi-main { --bs-card-bg: #1e3a8a; --bs-card-color: #fff; --bs-card-border-color: #1e3a8a; }
+.fv-kpi-main .fv-kpi-value { font-size: clamp(2.1rem, 4.5vw, 3.2rem); }
+[data-bs-theme="dark"] .fv-kpi-main { --bs-card-bg: #1e40af; --bs-card-border-color: #3b82f6; }
+.fv-alarm { border-left: 4px solid var(--bs-secondary); }
+.fv-alarm-danger { border-left-color: var(--bs-danger); }
+.fv-alarm-warning { border-left-color: var(--bs-warning); }
+.fv-alarm-info { border-left-color: var(--bs-info); }
