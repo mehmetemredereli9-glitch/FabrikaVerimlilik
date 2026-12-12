@@ -71,6 +71,7 @@ namespace FabrikaVerimlilik.Models.Enterprise
         public LineCostBreakdownItem[] LineCosts { get; set; } = Array.Empty<LineCostBreakdownItem>();
         /// <summary>Aksiyon ve devir teslim formlarındaki hat seçimi.</summary>
         public List<string> ActiveLines { get; set; } = new();
+        public FabrikaVerimlilik.Services.BackupOverview? Backup { get; set; }
     }
 
     public sealed class LineCostBreakdownItem

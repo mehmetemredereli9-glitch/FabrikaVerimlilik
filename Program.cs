@@ -20,6 +20,16 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
+// Felaket kurtarma: "yedek-ac <yedek> <hedef>" yedeği SHA-256 doğrulayıp (şifreliyse çözüp) açar ve çıkar.
+// Anahtar komut satırına yazılmaz, Backup__EncryptionKey ortam değişkeninden okunur (docs/FELAKET-KURTARMA.md).
+if (args is ["yedek-ac", var backupPath, var restorePath])
+{
+    FabrikaVerimlilik.Services.Backup.BackupFiles.Open(backupPath, restorePath,
+        Environment.GetEnvironmentVariable("Backup__EncryptionKey"));
+    Console.WriteLine($"Yedek doğrulandı ve açıldı: {restorePath}");
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Fabrika saati: veritabanı UTC tutar, ekran / rapor / vardiya sınırları bu saat dilimine göre (bkz. FactoryTime).
@@ -194,6 +204,9 @@ builder.Services.AddScoped<EnterpriseGovernanceService>();
 builder.Services.AddScoped<CorrectiveActionService>();
 builder.Services.AddScoped<ShiftHandoverService>();
 builder.Services.AddScoped<DatabaseBackupService>();
+// Otomatik yedek (Backup:Enabled, varsayılan kapalı; herkese açık demoda her zaman kapalı).
+if (FabrikaVerimlilik.Services.Backup.BackupOptions.AutomaticEnabled(builder.Configuration))
+    builder.Services.AddHostedService<FabrikaVerimlilik.Services.Backup.BackupWorker>();
 builder.Services.AddScoped<LeaveService>();
 builder.Services.AddScoped<ShiftClosureService>();
 builder.Services.AddScoped<RecordDeletionService>();
@@ -201,7 +214,8 @@ builder.Services.AddScoped<OperationRecordService>();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database")
     .AddCheck<MachineHealthCheck>("machines")
-    .AddCheck<ErpHealthCheck>("erp");
+    .AddCheck<ErpHealthCheck>("erp")
+    .AddCheck<FabrikaVerimlilik.Services.Backup.BackupHealthCheck>("backup");
 
 // ERP entegrasyonu (bkz. README → ERP entegrasyonu):
 //  • Gelen: ERP iş emirlerini PUT /api/v1/erp/work-orders/{no} ile gönderir (Erp:InboundApiKey).

@@ -10,9 +10,10 @@
 //
 // Çalıştırma:   dotnet run --project tools/PlcSimulator            (normal: arada bir duruş)
 //               dotnet run --project tools/PlcSimulator -- --fast  (demo: sık ve kısa duruşlar)
+//               dotnet run --project tools/PlcSimulator -- --user ad:şifre  (kullanıcı girişini denemek için)
 //
 // Uyarı: Yalnızca kendi bilgisayarında / test ağında kullanın. Şifreli uç noktaların yanında şifresiz ("None")
-// uç nokta da açıktır, kullanıcı anonimdir ve her istemci sertifikası kabul edilir; gerçek bir PLC değildir.
+// uç nokta da açıktır, anonim bağlantıya izin verilir ve her istemci sertifikası kabul edilir; gerçek bir PLC değildir.
 
 #pragma warning disable CS0618 // OPC UA kütüphanesinin 1.5 hattındaki eski işaretli yardımcıları (bkz. README)
 
@@ -23,6 +24,8 @@ using Opc.Ua.Configuration;
 var fast = args.Contains("--fast");
 var port = args.SkipWhile(a => a != "--port").Skip(1).Select(int.Parse).FirstOrDefault(4840);
 var endpoint = $"opc.tcp://localhost:{port}";
+var login = args.SkipWhile(a => a != "--user").Skip(1).FirstOrDefault()?.Split(':', 2);
+var (user, password) = login is [var name, var secret] ? (name, secret) : (null, null);
 
 var lines = new[]
 {
@@ -38,20 +41,23 @@ var application = new ApplicationInstance
 };
 
 var pkiRoot = Path.Combine(AppContext.BaseDirectory, "pki");
-await application
+var security = application
     .Build("urn:FabrikaVerimlilik:PlcSimulator:App", "uri:FabrikaVerimlilik")
     .AsServer(new[] { endpoint })
     .AddSignAndEncryptPolicies()
     .AddSignPolicies()
     .AddUnsecurePolicyNone()
-    .AddUserTokenPolicy(UserTokenType.Anonymous)
+    .AddUserTokenPolicy(UserTokenType.Anonymous);
+if (user is not null)
+    security.AddUserTokenPolicy(UserTokenType.UserName);
+await security
     .AddSecurityConfiguration("CN=FabrikaVerimlilik PLC Simulator", pkiRoot)
     .SetAutoAcceptUntrustedCertificates(true)
     .Create();
 
 await application.CheckApplicationInstanceCertificates(false);
 
-var server = new SimulatorServer(lines);
+var server = new SimulatorServer(lines, user, password);
 try
 {
     await application.Start(server);

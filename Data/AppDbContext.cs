@@ -84,6 +84,14 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ShiftClosureRecord>()
             .HasIndex(c => new { c.LineCode, c.ShiftDate, c.ShiftNo });
 
+        // Tarih aralığı filtreleri ve "en yeni üstte" listeleri (rapor, pano, liste ekranları).
+        modelBuilder.Entity<ShiftClosureRecord>().HasIndex(c => c.ShiftDate);
+        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => r.CreatedAt);
+        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => new { r.LineCode, r.CreatedAt }); // vardiya kapanış önerisi
+        modelBuilder.Entity<AttendanceRecord>().HasIndex(a => new { a.WorkDate, a.Code });
+        modelBuilder.Entity<LeaveRequestRecord>().HasIndex(l => l.StartDate);
+        modelBuilder.Entity<AuditLogRecord>().HasIndex(a => a.CreatedAt);
+
         // --- ERP entegrasyonu ---
         // İş emri numarası ERP ile ortak anahtar: bir kez.
         modelBuilder.Entity<WorkOrder>().HasIndex(w => w.OrderNo).IsUnique();

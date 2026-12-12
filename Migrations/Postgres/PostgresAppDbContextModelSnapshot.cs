@@ -210,6 +210,8 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     b.HasKey("Id");
 
+                    b.HasIndex("WorkDate", "Code");
+
                     b.ToTable("AttendanceRecords");
                 });
 
@@ -249,6 +251,8 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
 
                     b.ToTable("AuditLogs");
                 });
@@ -431,6 +435,8 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     b.HasKey("Id");
 
+                    b.HasIndex("StartDate");
+
                     b.ToTable("LeaveRequestRecords");
                 });
 
@@ -505,7 +511,11 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedAt");
+
                     b.HasIndex("ShiftClosureId");
+
+                    b.HasIndex("LineCode", "CreatedAt");
 
                     b.ToTable("OperationTaskRecords");
                 });
@@ -685,6 +695,8 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ShiftDate");
 
                     b.HasIndex("WorkOrderNo");
 

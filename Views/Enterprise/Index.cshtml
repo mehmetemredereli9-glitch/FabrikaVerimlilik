@@ -1,8 +1,6 @@
 @model FabrikaVerimlilik.Models.Enterprise.EnterpriseControlViewModel
 @using System.Globalization
 @using FabrikaVerimlilik.Services
-@using Microsoft.EntityFrameworkCore
-@inject FabrikaVerimlilik.Data.AppDbContext Db
 @{
     ViewData["Title"] = "Kurumsal Kontrol Merkezi";
     var tr = new CultureInfo("tr-TR");
@@ -17,7 +15,7 @@
         </div>
         <div class="d-flex gap-2">
             <a asp-controller="Enterprise" asp-action="ExportCostCsv" class="btn btn-outline-primary btn-sm">Maliyet CSV İndir</a>
-            @if (Db.Database.IsSqlite())
+            @if (Model.Backup!.CanBackup)
             {
                 <form asp-controller="Enterprise" asp-action="BackupDatabase" method="post" class="d-inline">
                     @Html.AntiForgeryToken()
@@ -26,7 +24,35 @@
             }
             else
             {
-                <span class="small text-muted align-self-center">PostgreSQL: ekrandan yedek alınmaz, yedek <code>pg_dump</code> ile alınır (README).</span>
+                <span class="small text-danger align-self-center">PostgreSQL: <code>pg_dump</code> PATH'te bulunamadı, yedek alınmıyor.</span>
+            }
+        </div>
+    </div>
+
+    @{
+        var backup = Model.Backup!;
+        string When(DateTime? utc) => utc is { } value ? value.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm", tr) : "yok";
+    }
+    <div class="card mb-3 @(backup.RpoBreached ? "border-danger" : "border-success")" id="backup-status">
+        <div class="card-body py-2 small">
+            <div class="d-flex flex-wrap gap-4 align-items-center">
+                <strong>Yedek ve Felaket Kurtarma</strong>
+                <span>Son otomatik yedek: <strong>@When(backup.LastAutomaticUtc)</strong>@(backup.AutomaticEnabled ? "" : " (otomatik yedek kapalı)")</span>
+                <span>Son başarılı geri yükleme testi: <strong>@When(backup.Status.LastSuccessfulTest?.RunUtc)</strong></span>
+                <span class="badge @(backup.RpoBreached ? "text-bg-danger" : "text-bg-success")">
+                    RPO 15 dk: @(backup.RpoBreached ? "AŞILDI" : "uygun") (son yedek @When(backup.LastBackupUtc))
+                </span>
+                <span class="badge @(backup.RtoMet switch { true => "text-bg-success", false => "text-bg-danger", _ => "text-bg-secondary" })">
+                    RTO 1 saat: @(backup.RtoMet switch { true => "uygun", false => "AŞILDI", _ => "ölçülmedi" })
+                </span>
+            </div>
+            @if (backup.Status.LastTest is { Success: false } failed)
+            {
+                <div class="text-danger mt-1">Son geri yükleme testi (@When(failed.RunUtc)) başarısız: @failed.Detail</div>
+            }
+            @if (backup.Status.Warning is { } warning)
+            {
+                <div class="text-danger mt-1">@warning</div>
             }
         </div>
     </div>
