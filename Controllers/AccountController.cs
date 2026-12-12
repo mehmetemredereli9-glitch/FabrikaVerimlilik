@@ -20,14 +20,20 @@ public class AccountController : Controller
     private readonly UserAuthService _auth;
     private readonly AuditTrail _audit;
     private readonly IWebHostEnvironment _env;
+    private readonly IConfiguration _config;
 
-    public AccountController(AppDbContext db, UserAuthService auth, AuditTrail audit, IWebHostEnvironment env)
+    public AccountController(AppDbContext db, UserAuthService auth, AuditTrail audit, IWebHostEnvironment env, IConfiguration config)
     {
         _db = db;
         _auth = auth;
         _audit = audit;
         _env = env;
+        _config = config;
     }
+
+    /// <summary>Hızlı demo girişi: geliştirmede hep açık; canlı ortamda yalnızca herkese açık demo sunucusunda (Demo:QuickLogin=true).</summary>
+    public static bool QuickLoginEnabled(IWebHostEnvironment env, IConfiguration config) =>
+        env.IsDevelopment() || config.GetValue<bool>("Demo:QuickLogin");
 
     // ----------------------------------------------------------------------------------
     // Giriş
@@ -95,8 +101,8 @@ public class AccountController : Controller
     }
 
     /// <summary>
-    /// Demo için tek tıkla giriş. Şifre sormadığı için YALNIZCA Development ortamında çalışır;
-    /// canlı ortamda bu adres hiç yokmuş gibi 404 döner.
+    /// Demo için tek tıkla giriş. Şifre sormadığı için YALNIZCA Development ortamında ya da
+    /// Demo:QuickLogin=true verilmiş demo sunucusunda çalışır; gerçek kurulumda bu adres hiç yokmuş gibi 404 döner.
     /// </summary>
     [AllowAnonymous]
     [HttpPost]
@@ -104,7 +110,7 @@ public class AccountController : Controller
     [EnableRateLimiting("login")]
     public async Task<IActionResult> QuickLogin(string? preset)
     {
-        if (!_env.IsDevelopment())
+        if (!QuickLoginEnabled(_env, _config))
             return NotFound();
 
         var userName = preset switch

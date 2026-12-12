@@ -1,4 +1,5 @@
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
+@inject Microsoft.Extensions.Configuration.IConfiguration Config
 @{
     Layout = null;
 }
@@ -90,10 +91,10 @@
                     <button type="submit" class="btn btn-primary w-100 fw-semibold py-2">Sisteme Giriş Yap</button>
                 </form>
 
-                @if (Env.IsDevelopment())
+                @if (FabrikaVerimlilik.Controllers.AccountController.QuickLoginEnabled(Env, Config))
                 {
                 <div class="border-top pt-3">
-                    <div class="small fw-semibold text-muted mb-2">Tek Tıkla Demo Girişi <span class="badge bg-warning text-dark ms-1">Yalnızca geliştirme ortamı</span></div>
+                    <div class="small fw-semibold text-muted mb-2">Tek Tıkla Demo Girişi <span class="badge bg-warning text-dark ms-1">@(Env.IsDevelopment() ? "Yalnızca geliştirme ortamı" : "Herkese açık demo")</span></div>
                     <div class="d-grid gap-2">
                         <form method="post" asp-action="QuickLogin">
                             @Html.AntiForgeryToken()
