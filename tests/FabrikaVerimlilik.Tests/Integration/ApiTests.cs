@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FabrikaVerimlilik.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace FabrikaVerimlilik.Tests.Integration;
 
@@ -97,6 +98,32 @@ public class ApiTests : IClassFixture<TestAppFactory>
         // Kilitli vardiya ikinci kez kapatılamaz: 409 Conflict.
         var again = await client.PostAsJsonAsync("/api/v1/shift-closures", Closure("API-ENG-01", "HAT-02"));
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Revision_WithStaleVersion_Gets409_AndFirstRevisionSurvives()
+    {
+        var client = _factory.CreateClientAs(AppRoles.Engineer);
+        var created = await client.PostAsJsonAsync("/api/v1/shift-closures", Closure("API-OCC-01", "HAT-02"));
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>(Json)).GetProperty("id").GetInt32();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var closures = scope.ServiceProvider.GetRequiredService<ShiftClosureService>();
+            await closures.SetLockAsync(id, false, "Üretim adedi yanlış girilmiş", new AuditActor("Test Admin (T-001)", "Fabrika Müdürü"));
+        }
+
+        // İki istemci de aynı sürümü okur.
+        var read = (await client.GetFromJsonAsync<JsonElement>($"/api/v1/shift-closures/{id}", Json)).GetProperty("revision").GetInt32();
+        object Revise(int produced) => new { shiftCode = "API-OCC-01", lineCode = "HAT-02", plannedUnits = 480, producedUnits = produced, revision = read };
+
+        var first = await client.PostAsJsonAsync("/api/v1/shift-closures", Revise(450));
+        var second = await client.PostAsJsonAsync("/api/v1/shift-closures", Revise(400));
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal("application/problem+json", second.Content.Headers.ContentType?.MediaType);
+        var saved = await client.GetFromJsonAsync<JsonElement>($"/api/v1/shift-closures/{id}", Json);
+        Assert.Equal(450, saved.GetProperty("producedUnits").GetInt32());
     }
 
     [Fact]

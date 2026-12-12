@@ -61,7 +61,8 @@ public sealed class ShiftClosuresApiController : ControllerBase
         return closure is null ? NotFound() : ShiftClosureDto.From(closure);
     }
 
-    /// <summary>Vardiyayı kapatır ve kilitler. Kilitli bir kapanış tekrar gönderilirse 409 döner.</summary>
+    /// <summary>Vardiyayı kapatır ve kilitler. Kilitli bir kapanış tekrar gönderilirse 409 döner.
+    /// Kilidi açılmış kaydın revizyonunda okunan sürüm (revision) gönderilir; eksik ya da eskiyse 409.</summary>
     [HttpPost]
     [Consumes("application/json")]
     [ProducesResponseType<ShiftClosureDto>(StatusCodes.Status201Created)]
@@ -72,7 +73,8 @@ public sealed class ShiftClosuresApiController : ControllerBase
     {
         var result = await _closures.CloseShiftAsync(
             new CloseShiftRequest(request.ShiftCode, request.ShiftName, request.LineCode, request.PlannedUnits,
-                request.ProducedUnits, request.ScrapUnits, request.DowntimeMinutes, request.Notes, request.ShiftDate, request.ShiftNo),
+                request.ProducedUnits, request.ScrapUnits, request.DowntimeMinutes, request.Notes, request.ShiftDate, request.ShiftNo,
+                request.Revision),
             AuditActor.From(User));
 
         if (!result.Success)

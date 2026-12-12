@@ -625,6 +625,10 @@ namespace FabrikaVerimlilik.Migrations
                     b.Property<int>("ProducedUnits")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("ScrapUnits")
                         .HasColumnType("INTEGER");
 

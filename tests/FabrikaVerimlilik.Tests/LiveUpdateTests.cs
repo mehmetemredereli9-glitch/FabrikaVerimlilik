@@ -37,8 +37,12 @@ public class LiveUpdateTests : IDisposable
     private async Task<ShiftClosureResult> CloseAsync(int shiftNo = 3, DateOnly? day = null)
     {
         await using var db = Context();
+        var date = day ?? Day;
+        var revision = await db.ShiftClosures.AsNoTracking()
+            .Where(c => c.LineCode == "HAT-02" && c.ShiftDate == date && c.ShiftNo == shiftNo)
+            .Select(c => (int?)c.Revision).FirstOrDefaultAsync();
         return await new ShiftClosureService(db, new AuditTrail(db))
-            .CloseShiftAsync(new CloseShiftRequest(null, null, "HAT-02", 480, 440, 5, 30, null, day ?? Day, shiftNo), Actor);
+            .CloseShiftAsync(new CloseShiftRequest(null, null, "HAT-02", 480, 440, 5, 30, null, date, shiftNo, revision), Actor);
     }
 
     [Fact]

@@ -17,19 +17,20 @@ public sealed class AttendanceController : PortalControllerBase
     {
     }
 
-    public IActionResult Attendance(string? search, string? status, string? branch)
+    public IActionResult Attendance(string? search, string? status, string? branch, int page = 1)
     {
-        var all = _db.AttendanceRecords.ToList();
+        var all = _db.AttendanceRecords.AsNoTracking();
         var branches = new[] { "Merkez Fabrika", "Montaj Tesisi", "Lojistik & Sevkiyat Merkezi" }
-            .Concat(all.Select(x => x.Branch)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+            .Concat(all.Select(x => x.Branch).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
 
-        IEnumerable<AttendanceRecord> query = all;
+        var query = all;
 
         // Operatör yalnızca kendi giriş-çıkış kayıtlarını görür.
         if (IsWorker)
         {
             var own = CurrentEmployeeCode();
-            query = own is null ? Enumerable.Empty<AttendanceRecord>() : query.Where(x => Normalize(x.Code) == Normalize(own));
+            var ownNorm = Normalize(own);
+            query = query.Where(x => own != null && ListFilter.Normalize(x.Code) == ownNorm);
         }
         query = query.Search(search, x => x.Code, x => x.EmployeeName, x => x.ShiftName, x => x.Branch);
         query = query.WhereEquals(branch, x => x.Branch);
@@ -39,24 +40,25 @@ public sealed class AttendanceController : PortalControllerBase
         ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
         ViewBag.Branch = string.IsNullOrWhiteSpace(branch) ? "T\u00fcm\u00fc" : branch.Trim();
         ViewBag.Branches = branches;
-        return View(query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToList());
+        (var items, ViewBag.Pager) = query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPage(page);
+        return View(items);
     }
 
-    public IActionResult LateArrivals(string? search, string? status, string? branch)
+    public IActionResult LateArrivals(string? search, string? status, string? branch, int page = 1)
     {
-        var all = _db.AttendanceRecords.ToList()
-            .Where(x => Normalize(x.Status) == "ge\u00e7 kalma" || Normalize(x.Status) == "erken \u00e7\u0131k\u0131\u015f" || Normalize(x.Status) == "bekleniyor")
-            .ToList();
+        var deviations = new[] { "ge\u00e7 kalma", "erken \u00e7\u0131k\u0131\u015f", "bekleniyor" };
+        var all = _db.AttendanceRecords.AsNoTracking().Where(x => deviations.Contains(ListFilter.Normalize(x.Status)));
         var branches = new[] { "Merkez Fabrika", "Montaj Tesisi" }
-            .Concat(all.Select(x => x.Branch)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+            .Concat(all.Select(x => x.Branch).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
 
-        IEnumerable<AttendanceRecord> query = all;
+        var query = all;
 
         // Operatör yalnızca kendi giriş-çıkış kayıtlarını görür.
         if (IsWorker)
         {
             var own = CurrentEmployeeCode();
-            query = own is null ? Enumerable.Empty<AttendanceRecord>() : query.Where(x => Normalize(x.Code) == Normalize(own));
+            var ownNorm = Normalize(own);
+            query = query.Where(x => own != null && ListFilter.Normalize(x.Code) == ownNorm);
         }
         query = query.Search(search, x => x.Code, x => x.EmployeeName, x => x.Branch);
         query = query.WhereEquals(branch, x => x.Branch);
@@ -66,7 +68,8 @@ public sealed class AttendanceController : PortalControllerBase
         ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "T\u00fcm\u00fc" : status.Trim();
         ViewBag.Branch = string.IsNullOrWhiteSpace(branch) ? "T\u00fcm\u00fc" : branch.Trim();
         ViewBag.Branches = branches;
-        return View(query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToList());
+        (var items, ViewBag.Pager) = query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPage(page);
+        return View(items);
     }
 
     [HttpPost]

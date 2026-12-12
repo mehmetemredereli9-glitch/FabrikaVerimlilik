@@ -13,6 +13,7 @@
     var lineSelect = document.getElementById('fvShiftLine');
     var downtimeInput = document.getElementById('fvDowntime');
     var scrapInput = document.getElementById('fvScrap');
+    var revisionInput = document.getElementById('fvRevision');
     var hint = document.getElementById('fvLossHint');
     var orderHint = document.getElementById('fvWorkOrderHint');
     var submit = form.querySelector('button[type="submit"]');
@@ -40,6 +41,7 @@
     function refresh() {
         if (!dateInput.value || !shiftSelect.value || !lineSelect.value) return;
         var current = ++requestNo;
+        revisionInput.value = ''; // önceki seçimin sürümü gönderilmesin
         var query = '?line=' + encodeURIComponent(lineSelect.value) +
             '&date=' + encodeURIComponent(dateInput.value) +
             '&shift=' + encodeURIComponent(shiftSelect.value);
@@ -49,6 +51,7 @@
             .then(function (s) {
                 if (current !== requestNo) return; // daha yeni bir seçim yapıldı
                 submit.disabled = false;
+                revisionInput.value = s.revision === null ? '' : s.revision;
                 setOrder(s.workOrder);
 
                 if (s.notStarted) {

@@ -18,15 +18,15 @@ public sealed class PersonnelController : PortalControllerBase
     }
 
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult Personnel(string? search, string? status, string? team, string? role)
+    public IActionResult Personnel(string? search, string? status, string? team, string? role, int page = 1)
     {
-        var allEmployees = _db.EmployeeRecords.ToList();
+        var allEmployees = _db.EmployeeRecords.AsNoTracking();
         var teams = new[] { "A Ekibi", "B Ekibi", "C Ekibi", "Vardiya Liderleri", "Bak\u0131m Ekibi" }
-            .Concat(allEmployees.Select(x => x.TeamName)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+            .Concat(allEmployees.Select(x => x.TeamName).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
         var roles = new[] { "Operat\u00f6r", "Vardiya M\u00fchendisi", "\u00dcretim \u015eefi", "Bak\u0131m Teknisyeni", "Kalite Kontrol Uzman\u0131", "Hat Lideri", "Depo & Lojistik" }
-            .Concat(allEmployees.Select(x => x.Role)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+            .Concat(allEmployees.Select(x => x.Role).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
 
-        IEnumerable<EmployeeRecord> query = allEmployees;
+        var query = allEmployees;
         query = query.Search(search, x => x.FullName, x => x.Code, x => x.Role, x => x.TeamName, x => x.Branch);
         query = query.WhereEquals(team, x => x.TeamName);
         query = query.WhereEquals(role, x => x.Role);
@@ -43,7 +43,8 @@ public sealed class PersonnelController : PortalControllerBase
         ViewBag.Role = string.IsNullOrWhiteSpace(role) ? "T\u00fcm\u00fc" : role.Trim();
         ViewBag.Teams = teams;
         ViewBag.Roles = roles;
-        return View(query.OrderBy(x => x.Id).ToList());
+        (var items, ViewBag.Pager) = query.OrderBy(x => x.Id).ToPage(page);
+        return View(items);
     }
 
     [HttpPost]
@@ -88,6 +89,7 @@ public sealed class PersonnelController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
+    [BlockedInPublicDemo(DemoAccountCardsOnly = true)]
     public IActionResult TogglePersonnel(int id)
     {
         var item = _db.EmployeeRecords.FirstOrDefault(x => x.Id == id);
@@ -106,23 +108,16 @@ public sealed class PersonnelController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult Teams(string? search, string? line)
     {
-        var all = _db.ShiftTeams.ToList();
+        var all = _db.ShiftTeams.AsNoTracking();
         var lines = ActiveLineCodes().Append("T\u00fcm Hatlar")
-            .Concat(all.Select(x => x.LineAssigned)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+            .Concat(all.Select(x => x.LineAssigned).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
 
-        IEnumerable<ShiftTeam> query = all;
+        var query = all;
         query = query.Search(search, x => x.Code, x => x.Name, x => x.Leader, x => x.LineAssigned);
         if (!string.IsNullOrWhiteSpace(line) && !IsAll(line))
         {
             var ln = Normalize(line);
-            if (ln == "t\u00fcm hatlar")
-            {
-                query = query.Where(x => Normalize(x.LineAssigned) == "t\u00fcm hatlar");
-            }
-            else
-            {
-                query = query.Where(x => Normalize(x.LineAssigned) == ln);
-            }
+            query = query.Where(x => ListFilter.Normalize(x.LineAssigned) == ln);
         }
 
         ViewBag.Search = search ?? string.Empty;

@@ -1,0 +1,23 @@
+@* Liste ekranlarının sayfa çubuğu. Controller ViewBag.Pager verir; mevcut filtre parametreleri korunur. *@
+@{
+    var pager = ViewBag.Pager as FabrikaVerimlilik.Services.PageInfo;
+    string PageUrl(int page) => Context.Request.Path + QueryString.Create(Context.Request.Query
+        .Where(q => !string.Equals(q.Key, "page", StringComparison.OrdinalIgnoreCase))
+        .Append(new("page", page.ToString())));
+}
+@if (pager is { TotalPages: > 1 })
+{
+    <nav class="d-flex justify-content-between align-items-center gap-2 mt-2 d-print-none" aria-label="Sayfalama">
+        <span class="small text-muted">Toplam @pager.TotalCount kayıt · Sayfa @pager.Page / @pager.TotalPages</span>
+        <div class="d-flex gap-1">
+            @if (pager.Page > 1)
+            {
+                <a class="btn btn-outline-secondary btn-sm" href="@PageUrl(pager.Page - 1)">Önceki</a>
+            }
+            @if (pager.Page < pager.TotalPages)
+            {
+                <a class="btn btn-outline-secondary btn-sm" href="@PageUrl(pager.Page + 1)">Sonraki</a>
+            }
+        </div>
+    </nav>
+}

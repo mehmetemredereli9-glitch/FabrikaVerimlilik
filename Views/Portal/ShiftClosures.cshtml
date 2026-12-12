@@ -44,6 +44,8 @@
         <form method="post" action="/Portal/CloseShift" class="row g-2 align-items-end" id="fvCloseShiftForm"
               data-loss-suggest="/Portal/ShiftClosureSuggestion">
             @Html.AntiForgeryToken()
+            @* Revizyonda okunan sürüm; shift-closure.js seçilen vardiyaya göre doldurur. *@
+            <input type="hidden" id="fvRevision" name="revision" />
             <div class="col-md-2">
                 <label class="form-label small mb-1" for="fvShiftDate">Vardiya Günü</label>
                 <input type="date" id="fvShiftDate" name="shiftDate" class="form-control form-control-sm" required
@@ -252,6 +254,7 @@
         </table>
     </div>
 </div>
+<partial name="_Pager" />
 
 <div class="card mt-3 print-sign-box">
     <div class="card-body">

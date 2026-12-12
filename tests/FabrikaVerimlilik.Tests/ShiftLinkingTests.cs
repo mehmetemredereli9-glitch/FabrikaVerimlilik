@@ -48,7 +48,11 @@ public class ShiftLinkingTests : IDisposable
     private async Task<ShiftClosureResult> CloseAsync(CloseShiftRequest request)
     {
         await using var db = _database.CreateContext();
-        return await new ShiftClosureService(db, new AuditTrail(db)).CloseShiftAsync(request, Actor);
+        // Form gibi: varsa kaydın güncel sürümünü okuyup isteğe koyar.
+        var revision = await db.ShiftClosures.AsNoTracking()
+            .Where(c => c.LineCode == request.LineCode && c.ShiftDate == request.ShiftDate && c.ShiftNo == request.ShiftNo)
+            .Select(c => (int?)c.Revision).FirstOrDefaultAsync();
+        return await new ShiftClosureService(db, new AuditTrail(db)).CloseShiftAsync(request with { Revision = revision }, Actor);
     }
 
     private async Task<ShiftLossSuggestion> SuggestAsync(int? ownClosureId = null)

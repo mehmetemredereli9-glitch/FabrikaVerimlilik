@@ -43,6 +43,9 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
     /// <summary>Verilirse uygulamanın tüm log satırları buraya toplanır (ör. "şifre loga yazılıyor mu?" testi).</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string>? CapturedLogs { get; init; }
 
+    /// <summary>Verilirse uygulamanın DbContext'ine eklenir (ör. giden SQL'i yakalamak için).</summary>
+    public Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? Interceptor { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -66,7 +69,8 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>((sp, o) => o.UseSqlite($"Data Source={_dbPath}")
-                .AddInterceptors(sp.GetRequiredService<ErpOutboxInterceptor>(), sp.GetRequiredService<LiveUpdateInterceptor>()));
+                .AddInterceptors(sp.GetRequiredService<ErpOutboxInterceptor>(), sp.GetRequiredService<LiveUpdateInterceptor>())
+                .AddInterceptors(Interceptor is null ? [] : [Interceptor]));
 
             // Antiforgery ve oturum çerezlerini şifreleyen anahtarlar test süresince yalnızca bellekte tutulur.
             // Varsayılan davranış anahtarı kullanıcının ev dizinine (~/.aspnet/DataProtection-Keys) yazmaktır;

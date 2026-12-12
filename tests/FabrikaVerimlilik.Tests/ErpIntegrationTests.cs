@@ -43,8 +43,11 @@ public class ErpIntegrationTests : IDisposable
     private async Task<ShiftClosureResult> CloseAsync(int shiftNo = 1, int produced = 440, int scrap = 5, bool outbox = true, string line = "HAT-02")
     {
         await using var db = Context(outbox);
+        var revision = await db.ShiftClosures.AsNoTracking()
+            .Where(c => c.LineCode == line && c.ShiftDate == Day && c.ShiftNo == shiftNo)
+            .Select(c => (int?)c.Revision).FirstOrDefaultAsync();
         return await new ShiftClosureService(db, new AuditTrail(db, _clock), _clock)
-            .CloseShiftAsync(new CloseShiftRequest(null, null, line, 480, produced, scrap, 30, null, Day, shiftNo), Engineer);
+            .CloseShiftAsync(new CloseShiftRequest(null, null, line, 480, produced, scrap, 30, null, Day, shiftNo, revision), Engineer);
     }
 
     private async Task<List<ErpOutboxMessage>> OutboxAsync()
@@ -518,6 +521,10 @@ public class ErpIntegrationTests : IDisposable
             await new ShiftClosureService(db, new AuditTrail(db, _clock), _clock)
                 .SetLockAsync(closed.ClosureId!.Value, false, "Sayaç yanlış okunmuş, düzeltilecek", Engineer);
 
+        int read;
+        await using (var db = _database.CreateContext())
+            read = (await db.ShiftClosures.AsNoTracking().SingleAsync()).Revision;
+
         // Kaydetme anında başka bir işlem aynı vardiyanın 2. mesajını yazmış olsun.
         await using var racing = _database.CreateContext(
             new ErpOutboxInterceptor(Options.Create(_options), _clock),
@@ -532,7 +539,7 @@ public class ErpIntegrationTests : IDisposable
                 other.SaveChanges();
             }));
         var result = await new ShiftClosureService(racing, new AuditTrail(racing, _clock), _clock)
-            .CloseShiftAsync(new CloseShiftRequest(null, null, "HAT-02", 480, 400, 5, 30, null, Day, 1), Engineer);
+            .CloseShiftAsync(new CloseShiftRequest(null, null, "HAT-02", 480, 400, 5, 30, null, Day, 1, read), Engineer);
 
         Assert.False(result.Success);
         Assert.True(result.IsConflict);

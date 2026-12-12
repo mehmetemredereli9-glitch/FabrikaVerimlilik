@@ -37,7 +37,11 @@ public class ShiftClosureServiceTests : IDisposable
     {
         await using var db = _database.CreateContext();
         var service = new ShiftClosureService(db, new AuditTrail(db));
-        return await service.CloseShiftAsync(request, Actor);
+        // Form gibi: varsa kaydın güncel sürümünü okuyup isteğe koyar.
+        var revision = await db.ShiftClosures.AsNoTracking()
+            .Where(c => c.ShiftCode == request.ShiftCode && c.LineCode == request.LineCode)
+            .Select(c => (int?)c.Revision).FirstOrDefaultAsync();
+        return await service.CloseShiftAsync(request with { Revision = revision }, Actor);
     }
 
     // ------------------------------------------------------------------

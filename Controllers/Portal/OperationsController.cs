@@ -22,9 +22,9 @@ public sealed class OperationsController : PortalControllerBase
         _records = records;
     }
 
-    public async Task<IActionResult> Tasks(string? search, string? status, string? line)
+    public IActionResult Tasks(string? search, string? status, string? line, int page = 1)
     {
-        var list = await _records.QueryAsync(new OperationRecordFilter(TaskOnly, search, null, line, status));
+        (var list, ViewBag.Pager) = _records.Query(new OperationRecordFilter(TaskOnly, search, null, line, status)).ToPage(page);
         SetFilterBag(search, status, line, category: null);
         return View(list);
     }
@@ -44,9 +44,10 @@ public sealed class OperationsController : PortalControllerBase
     public async Task<IActionResult> ToggleTask(int id) =>
         Done(await _records.ToggleStatusAsync(id, AuditActor.From(User)), nameof(Tasks));
 
-    public async Task<IActionResult> DowntimeAnalysis(string? search, string? status, string? category, string? line, DateOnly? from, DateOnly? to)
+    public IActionResult DowntimeAnalysis(string? search, string? status, string? category, string? line, DateOnly? from, DateOnly? to, int page = 1)
     {
-        var list = await _records.QueryAsync(new OperationRecordFilter(OperationRecordService.LossCategories, search, category, line, status, from, to));
+        var query = _records.Query(new OperationRecordFilter(OperationRecordService.LossCategories, search, category, line, status, from, to));
+        (var list, ViewBag.Pager) = query.ToPage(page);
         SetFilterBag(search, status, line, category);
         ViewBag.From = from?.ToString("yyyy-MM-dd") ?? string.Empty;
         ViewBag.To = to?.ToString("yyyy-MM-dd") ?? string.Empty;

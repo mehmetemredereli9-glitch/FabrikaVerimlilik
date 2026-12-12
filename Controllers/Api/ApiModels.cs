@@ -43,15 +43,16 @@ public sealed record OeeSummaryDto(DateOnly From, DateOnly To, string? LineCode,
 /// <param name="Oee">Kullanılabilirlik, performans, kalite ve OEE yüzdeleri.</param>
 /// <param name="IsLocked">true: kayıt kilitli, değiştirilemez.</param>
 /// <param name="Notes">Kapanış notu.</param>
+/// <param name="Revision">Kaydın sürümü; revizyon isteğinde geri gönderilir.</param>
 public sealed record ShiftClosureDto(
     int Id, string ShiftCode, string ShiftName, DateOnly ShiftDate, int ShiftNo, string LineCode, DateTime ClosedAt, string ClosedBy,
-    int PlannedUnits, int ProducedUnits, int ScrapUnits, int DowntimeMinutes, OeeDto Oee, bool IsLocked, string Notes)
+    int PlannedUnits, int ProducedUnits, int ScrapUnits, int DowntimeMinutes, OeeDto Oee, bool IsLocked, string Notes, int Revision)
 {
     public static ShiftClosureDto From(ShiftClosureRecord c) => new(
         c.Id, c.ShiftCode, c.ShiftName, c.ShiftDate, c.ShiftNo, c.LineCode, DateTime.SpecifyKind(c.ClosedAt, DateTimeKind.Utc), c.ClosedBy,
         c.PlannedUnits, c.ProducedUnits, c.ScrapUnits, c.DowntimeMinutes,
         OeeDto.From(ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits)),
-        c.IsLocked, c.Notes);
+        c.IsLocked, c.Notes, c.Revision);
 }
 
 /// <summary>Vardiya kapanışı isteği. İş kuralları (hat aktif mi, fire üretimi aşıyor mu...) ShiftClosureService'te.</summary>
@@ -95,4 +96,10 @@ public sealed class CloseShiftApiRequest
 
     [StringLength(500)]
     public string? Notes { get; init; }
+
+    /// <summary>
+    /// Kilidi açılmış kaydı revize ederken zorunlu: kaydı okuduğunuzdaki revision değeri. Arada kayıt değiştiyse
+    /// 409 döner. Yeni kapanışta boş bırakılır.
+    /// </summary>
+    public int? Revision { get; init; }
 }

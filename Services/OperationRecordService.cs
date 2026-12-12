@@ -69,12 +69,14 @@ public sealed class OperationRecordService
     // Sorgu ve CSV
     // ------------------------------------------------------------------
 
-    public async Task<List<OperationTaskRecord>> QueryAsync(OperationRecordFilter filter)
+    public Task<List<OperationTaskRecord>> QueryAsync(OperationRecordFilter filter) => Query(filter).ToListAsync();
+
+    /// <summary>Filtrelenmiş ve sıralanmış sorgu; ekran bunu sayfalar, CSV tamamını çeker.</summary>
+    public IQueryable<OperationTaskRecord> Query(OperationRecordFilter filter)
     {
         var query = _db.OperationTaskRecords.AsNoTracking().AsQueryable();
 
-        // Tarih filtresi veritabanında (fabrika takvimindeki günler, UTC sınırlarla); metin filtreleri Türkçe
-        // karşılaştırma için bellekte (ListFilter).
+        // Tarih filtresi fabrika takvimindeki günlere göre, UTC sınırlarla.
         if (filter.From is { } from)
         {
             var startUtc = FactoryTime.DayStartUtc(from);
@@ -86,15 +88,14 @@ public sealed class OperationRecordService
             query = query.Where(r => r.CreatedAt < endUtc);
         }
 
-        var categories = filter.Categories.Select(ListFilter.Normalize).ToHashSet();
-        return (await query.ToListAsync())
+        var categories = filter.Categories.Select(ListFilter.Normalize).ToArray();
+        return query
             .Where(r => categories.Contains(ListFilter.Normalize(r.Category)))
             .Search(filter.Search, r => r.Code, r => r.Title, r => r.Owner, r => r.LineCode)
             .WhereEquals(filter.Category, r => r.Category)
             .WhereEquals(filter.Line, r => r.LineCode)
             .WhereEquals(filter.Status, r => r.Status)
-            .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
-            .ToList();
+            .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id);
     }
 
     public static string ToCsv(IEnumerable<OperationTaskRecord> records)

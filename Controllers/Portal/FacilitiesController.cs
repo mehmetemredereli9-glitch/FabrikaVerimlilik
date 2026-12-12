@@ -23,11 +23,11 @@ public sealed class FacilitiesController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult Branches(string? search, string? status, string? city)
     {
-        var all = _db.BranchLocations.ToList();
+        var all = _db.BranchLocations.AsNoTracking();
         var cities = new[] { "Adana", "Mersin", "Gaziantep", "\u0130stanbul", "Kocaeli" }
-            .Concat(all.Select(x => x.City)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+            .Concat(all.Select(x => x.City).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
 
-        IEnumerable<BranchLocation> query = all;
+        var query = all;
         query = query.Search(search, x => x.Code, x => x.Name, x => x.City, x => x.Manager);
         query = query.WhereEquals(city, x => x.City);
         if (!string.IsNullOrWhiteSpace(status) && !IsAll(status))
@@ -98,7 +98,7 @@ public sealed class FacilitiesController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     public IActionResult Stations(string? search, string? status)
     {
-        IEnumerable<ProductionLine> query = _db.ProductionLines.AsNoTracking().OrderBy(l => l.Code).ToList();
+        IQueryable<ProductionLine> query = _db.ProductionLines.AsNoTracking();
 
         query = query.Search(search, x => x.Code, x => x.Name);
         if (!string.IsNullOrWhiteSpace(status) && !IsAll(status))
@@ -117,7 +117,7 @@ public sealed class FacilitiesController : PortalControllerBase
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
         ViewBag.Search = search ?? string.Empty;
         ViewBag.Status = string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim();
-        return View(query.ToList());
+        return View(query.OrderBy(l => l.Code).ToList());
     }
 
     [HttpPost]

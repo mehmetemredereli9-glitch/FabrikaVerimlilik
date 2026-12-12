@@ -33,7 +33,7 @@ public class AccountController : Controller
 
     /// <summary>Hızlı demo girişi: geliştirmede hep açık; canlı ortamda yalnızca herkese açık demo sunucusunda (Demo:QuickLogin=true).</summary>
     public static bool QuickLoginEnabled(IWebHostEnvironment env, IConfiguration config) =>
-        env.IsDevelopment() || config.GetValue<bool>("Demo:QuickLogin");
+        env.IsDevelopment() || BlockedInPublicDemoAttribute.IsPublicDemo(config);
 
     // ----------------------------------------------------------------------------------
     // Giriş
@@ -90,7 +90,7 @@ public class AccountController : Controller
         await SignInUserAsync(user);
 
         // İlk giriş ya da admin tarafından sıfırlanmış şifre: önce şifre değiştirilmeli.
-        if (user.MustChangePassword)
+        if (MustForcePasswordChange(user))
             return RedirectToAction(nameof(ChangePassword));
 
         // Open redirect koruması: sadece kendi sitemizdeki adreslere yönlendir.
@@ -146,6 +146,7 @@ public class AccountController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [EnableRateLimiting("login")] // mevcut şifreyi deneme yanılmayla bulmaya karşı
+    [BlockedInPublicDemo]
     public async Task<IActionResult> ChangePassword(string? currentPassword, string? newPassword, string? confirmPassword)
     {
         var userName = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -212,7 +213,7 @@ public class AccountController : Controller
             new(AppClaims.SecurityStamp, user.SecurityStamp)
         };
 
-        if (user.MustChangePassword)
+        if (MustForcePasswordChange(user))
             claims.Add(new Claim(AppClaims.MustChangePassword, "true"));
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
@@ -230,6 +231,10 @@ public class AccountController : Controller
                 $"{user.UserName} kullanıcısı {method} giriş yaptı.");
         }
     }
+
+    // Demoda şifre değiştirmek kapalı; zorunlu kılınsaydı şifreyle giren ziyaretçi o ekranda takılırdı.
+    private bool MustForcePasswordChange(AuthenticatedUser user) =>
+        user.MustChangePassword && !BlockedInPublicDemoAttribute.IsPublicDemo(_config);
 
     private string DisplayName()
     {
