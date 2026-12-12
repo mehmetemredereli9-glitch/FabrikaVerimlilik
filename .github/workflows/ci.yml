@@ -119,6 +119,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      # Yedek testi pg_dump / pg_restore ister; sürümü sunucuyla aynı olmalı.
+      - name: PostgreSQL 17 istemci araçları
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
       - name: PostgreSQL testleri
         env:
           FV_TEST_POSTGRES: "Host=localhost;Username=postgres;Password=ci-postgres;Database=postgres"
@@ -148,6 +155,11 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/Account/Login)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/Portal/AuditLogs)" = "302"
           echo "### Temiz kurulum: /health Healthy, giriş sayfası 200, korumalı sayfa 302 (girişe yönlendirme)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: İmajda PostgreSQL yedek araçları var mı?
+        run: |
+          docker run --rm --entrypoint pg_dump fabrikaverimlilik-mes:ci --version
+          docker run --rm --entrypoint pg_restore fabrikaverimlilik-mes:ci --version
 
       - name: Uygulama logları
         if: always()

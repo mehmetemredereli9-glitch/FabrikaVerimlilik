@@ -30,15 +30,18 @@ süreleri buna dahil değildir; bunlar tatbikatla ölçülür.
 - Yerel disk gidince yedek de gider: canlı kurulumda `Backup__RemoteDirectory` başka bir makineyi göstermelidir.
 - Sunucu dışı kopya için S3 / Azure yolu: [README → Yedekleme](../README.md#yedekleme-ve-felaket-kurtarma).
 
-Dosya adları UTC'dir: `FabrikaVerimlilik_oto_20261212_101500Z.db.enc`. Yanında `.sha256` (bütünlük) ve SQLite için
+Dosya adları UTC'dir: `FabrikaVerimlilik_oto_20261212_101500Z.db.enc`. Yanında `.sha256` (bütünlük) 
 `.rows.json` (satır sayıları) bulunur.
 
 ## Otomatik geri yükleme testi
 
 Günde bir kez en yeni yedek geçici klasöre açılır: SHA-256, şifre çözme, `PRAGMA integrity_check`, satır sayıları.
-Sonuç denetim izine ve ekrana yazılır. **PostgreSQL'de gerçek geri yükleme otomatik denenmez** (ayrı veritabanı
-ister); yalnızca SHA-256 ve `pg_restore --list` doğrulanır ve ekranda "başarılı test" sayılmaz. PostgreSQL için aylık
-elle tatbikat zorunludur.
+Sonuç denetim izine ve ekrana yazılır.
+
+PostgreSQL'de yedek aynı sunucuda geçici bir veritabanına (`fv_geri_test_…`) gerçekten geri yüklenir, satır sayıları
+yedek anındaki anlık görüntüyle karşılaştırılır ve veritabanı silinir. Bunun için bağlantı kullanıcısının **CREATEDB**
+yetkisi olmalıdır (`ALTER ROLE fabrika CREATEDB;`); yoksa test "başarısız" görünür. Büyük veritabanında bu test sunucuya
+günde bir kez ek yük bindirir.
 
 ## Geri yükleme: SQLite
 
@@ -73,7 +76,14 @@ elle tatbikat zorunludur.
 5. Uygulamayı başlatıp SQLite adım 7'deki kontrolleri yapın.
 
 Otomatik PostgreSQL yedeği için uygulamanın çalıştığı makinede `pg_dump` (sunucuyla aynı ya da daha yeni sürüm)
-PATH'te olmalıdır. Depodaki Docker imajında **yoktur**; yoksa yedek alınmaz ve bu hem loglanır hem ekranda yazar.
+PATH'te olmalıdır. Depodaki Docker imajında PostgreSQL 17 araçları vardır; bulunamazsa yedek alınmaz ve bu hem loglanır
+hem ekranda yazar.
+
+## Tatbikat kaydı
+
+| Tarih | Kapsam | Süre | Sonuç |
+|---|---|---|---|
+| 12.12.2026 | SQLite, geliştirici makinesi, demo verisi (0,3 MB): `yedek-ac` → dosya değişimi → `/health` Healthy | 1,4 sn | Başarılı. İnsan adımları, sunucu hazırlama ve gerçek veri boyutu dahil değil. |
 
 ## Sorumlular
 

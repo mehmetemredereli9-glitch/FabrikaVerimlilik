@@ -66,6 +66,36 @@ public class PostgresTests
 {
     private static readonly AuditActor Engineer = new("Test Mühendisi (T-001)", "Vardiya Mühendisi");
 
+    [PostgresFact]
+    public async Task Backup_IsReallyRestoredIntoATemporaryDatabase_AndRowCountsMatch()
+    {
+        await using var database = await PostgresDatabase.CreateAsync();
+        var folder = Directory.CreateTempSubdirectory("fv-pg-").FullName;
+        try
+        {
+            await using var db = database.CreateContext();
+            await db.Database.MigrateAsync();
+            await DbInitializer.InitializeAsync(db, NullLogger.Instance, seedDemoOperations: true);
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:BackupDirectory"] = folder,
+                ["ConnectionStrings:Postgres"] = database.ConnectionString,
+                ["Backup:EncryptionKey"] = "pg-test-anahtari"
+            }).Build();
+            var service = new DatabaseBackupService(db, new AuditTrail(db), null!,
+                NullLogger<DatabaseBackupService>.Instance, configuration);
+
+            await service.CreateAutomaticBackupAsync();
+            var result = await service.RunRestoreTestAsync();
+
+            Assert.True(result!.Success, result.Detail);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     [Fact]
     public void ProviderSetting_SelectsPostgresContext_WithoutConnecting()
     {
