@@ -58,6 +58,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 - [Veritabanı ve geçişler](#veritabanı-ve-geçişler)
 - [Proje yapısı](#proje-yapısı)
 - [Tasarım kararları](#tasarım-kararları--design-decisions)
+- [Üretim hazırlığı](#üretim-hazırlığı)
 - [Bilinen sınırlar](#bilinen-sınırlar)
 - [Bakım: güvenlik ve paket güncelleme](#bakım-güvenlik-ve-paket-güncelleme)
 
@@ -582,6 +583,22 @@ Her kararın bir getirisi ve bir bedeli var. Kapsam dışı bırakılanlar ayrı
 | **Kurulum verisi ERP'ye gönderilmez** (`SuppressIntegrationEvents`) | Geçmiş / örnek kapanışlar "yeni olay" değildir; ERP eski vardiyalarla dolmaz, canlı bildirim de gitmez. | Kurulumda yazılan geçmiş ERP'de hiç görünmez; gerekirse ayrı bir aktarım gerekir. |
 | **Kapanış OEE ile birlikte kilitlenir** | Raporlar yalnızca onaylanmış veriyi sayar; her düzeltme gerekçeli ve izlenebilir olur. | Küçük bir hata için bile kilit açıp yeniden kapatmak gerekir; kilidi açık kayıt o sırada raporlarda görünmez. |
 | **Denetim izi SHA-256 ile zincirlenir** | Geçmiş bir kaydın sonradan değiştirilmesi fark edilir. | Denetim yazmaları sıraya girer (süreç içi kilit). Zincir anahtarsız olduğu için baştan yazmayı yakalamak dışarıda saklanan çapaya bağlıdır. |
+
+## Üretim hazırlığı
+
+Dürüst durum: uygulama **henüz bir fabrikada kullanılmadı**.
+
+| Yapıldı (testli ya da yerelde denendi) | Pilot bekliyor (doğrulanmadı) |
+|---|---|
+| Kapanış, OEE, rapor, analitik, yetki matrisi, MFA | Gerçek kullanıcılarla 30 günlük kullanım |
+| OPC UA bağlantısı simülatörle uçtan uca | Gerçek PLC, etiket eşlemesi, sertifika değişimi |
+| ERP sözleşmesi ve outbox sahte ERP ile | SAP / Logo adaptörü ve ana veri eşleştirmesi |
+| Yedekleme, geri yükleme tatbikatı (yerel) | Fabrika sunucusunda yedek hedefi ve tatbikat |
+| Yük testi (tek makine, küçük veri) | Gerçek veri hacmi ve ağında performans |
+| Güvenlik önlemleri ve öz değerlendirme | Ağ ayrımı, sızma testi, KVKK süreçleri |
+
+Belgeler: [PLC devreye alma](docs/PLC-DEVREYE-ALMA.md) · [ERP entegrasyonu](docs/ERP-ENTEGRASYON.md) ·
+[Pilot planı](docs/PILOT-PLANI.md) · [Güvenlik](docs/GUVENLIK.md) · [Felaket kurtarma](docs/FELAKET-KURTARMA.md)
 
 ## Bilinen sınırlar
 
