@@ -85,6 +85,28 @@ public partial class PublicDemoLockTests
         Assert.Equal(demo, before.SequenceEqual(await SnapshotAsync(factory)));
     }
 
+    // Demoda filtre işlemi çalıştırmadan ana sayfaya yönlendirir; gerçek kurulumda işlem kendi ekranına döner.
+    [Theory]
+    [InlineData("/Enterprise", "/Enterprise/BackupDatabase", true)]
+    [InlineData("/Enterprise", "/Enterprise/BackupDatabase", false)]
+    [InlineData("/Enterprise", "/Enterprise/SaveThresholds", true)]
+    [InlineData("/Enterprise", "/Enterprise/SaveThresholds", false)]
+    [InlineData("/Portal/ShiftClosures", "/Portal/CleanupDuplicateClosures", true)]
+    [InlineData("/Portal/ShiftClosures", "/Portal/CleanupDuplicateClosures", false)]
+    [InlineData("/Portal/ShiftClosures", "/Portal/BulkToggleShiftLock", true)]
+    [InlineData("/Portal/ShiftClosures", "/Portal/BulkToggleShiftLock", false)]
+    public async Task AdminDataOperations_AreBlocked_OnlyInPublicDemo(string formUrl, string url, bool demo)
+    {
+        using var factory = Factory(demo);
+        var client = factory.CreateClientAs("Admin");
+
+        var response = await PostAsync(client, formUrl, url,
+            ("mode", "all"), ("reason", "test gerekçesi"), ("minimumOeeTarget", "80"), ("maxScrapThreshold", "50"));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(demo, response.Headers.Location!.OriginalString == "/");
+    }
+
     // null: kartı pasife alıp/açma; "Personnel": kartı silme.
     [Theory]
     [InlineData(null, true, true)]

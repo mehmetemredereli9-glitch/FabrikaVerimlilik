@@ -144,6 +144,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> CleanupDuplicateClosures()
     {
         var duplicateCount = DatabaseMaintenance.CountDuplicateShiftClosures(_db);
@@ -212,6 +213,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> BulkToggleShiftLock(string mode, string? line, string? lockState, int[]? selectedIds, string? reason)
     {
         // Kapsam, kilit yönü, gerekçe ve denetim kaydı ShiftClosureService.SetLocksAsync'te (testli).

@@ -124,7 +124,9 @@ public class AccountController : Controller
             return View(nameof(Login), new LoginViewModel(Error: "Demo kullanıcısı veritabanında bulunamadı."));
         }
 
-        await SignInUserAsync(user, method: "geliştirme ortamı hızlı demo girişiyle");
+        await SignInUserAsync(user, method: BlockedInPublicDemoAttribute.IsPublicDemo(_config)
+            ? "herkese açık demo hızlı girişiyle"
+            : "geliştirme ortamı hızlı demo girişiyle");
         return RedirectToAction("Index", "Home");
     }
 

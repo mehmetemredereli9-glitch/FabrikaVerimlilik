@@ -1,4 +1,5 @@
 @model ErpPageViewModel
+@inject IConfiguration Config
 @using System.Globalization
 @using FabrikaVerimlilik.Models.Entities
 @{
@@ -34,7 +35,7 @@
             <small class="text-muted">ERP'den gelen iş emirleri, ilerlemeleri ve ERP'ye giden üretim teyitleri (outbox kuyruğu)</small>
         </div>
         <div class="d-flex gap-2 flex-wrap">
-            <span class="badge @(Model.Overview.InboundEnabled ? "text-bg-success" : "text-bg-secondary")">Gelen (iş emri API): @(Model.Overview.InboundEnabled ? "Açık" : "Kapalı")</span>
+            <span class="badge @(Model.Overview.InboundEnabled || FabrikaVerimlilik.Services.InProcessSimulators.Enabled(Config) ? "text-bg-success" : "text-bg-secondary")">@(FabrikaVerimlilik.Services.InProcessSimulators.Enabled(Config) ? "Gelen: demo simülatörü (iş emirleri açılışta yüklenir)" : "Gelen (iş emri API): " + (Model.Overview.InboundEnabled ? "Açık" : "Kapalı"))</span>
             <span class="badge @(Model.Overview.OutboundEnabled ? "text-bg-success" : "text-bg-secondary")">Giden (üretim teyidi): @(Model.Overview.OutboundEnabled ? "Açık" : "Kapalı")</span>
         </div>
     </div>

@@ -73,6 +73,7 @@ public sealed class EnterpriseController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> SaveThresholds(string? minimumOeeTarget, int maxScrapThreshold,
         int maxDowntimeThresholdMinutes, string? hourlyDowntimeCostTry, string? unitScrapCostTry)
     {
@@ -89,6 +90,7 @@ public sealed class EnterpriseController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [BlockedInPublicDemo]
     public async Task<IActionResult> BackupDatabase()
     {
         return Show(await _backup.CreateDatabaseBackupAsync(CurrentActor()));
