@@ -1,5 +1,6 @@
 using FabrikaVerimlilik.Services;
 using FabrikaVerimlilik.Data;
+using FabrikaVerimlilik.Controllers;
 using FabrikaVerimlilik.Controllers.Api;
 using FabrikaVerimlilik.Hubs;
 using Microsoft.AspNetCore.Authentication;
@@ -221,6 +222,15 @@ builder.Services.AddHttpClient<IErpClient, ErpHttpClient>((services, http) =>
 if (builder.Configuration.GetValue<bool>($"{ErpOptions.Section}:Enabled"))
     builder.Services.AddHostedService<ErpOutboxDispatcher>();
 
+// Herkese açık demo: sahte ERP ve sahte makine uygulamanın içinde (bkz. Services/Demo). Gerçek kurulumda kapalı.
+var inProcessSimulators = InProcessSimulators.Enabled(builder.Configuration);
+if (inProcessSimulators)
+{
+    builder.Services.AddSingleton<DemoErpState>();
+    if (builder.Configuration.GetValue<bool>($"{ErpOptions.Section}:Enabled"))
+        builder.Services.AddHostedService<DemoErpSeeder>();
+}
+
 // Makine bağlantısı (OPC UA): varsayılan kapalı. Açmak için Machines:Enabled=true (bkz. README → Makine bağlantısı).
 // Kapalıyken de durum deposu ve kayıt kuralları kayıtlıdır (dashboard kartı "kapalı" der, testler kuralları çalıştırır).
 builder.Services.Configure<MachineOptions>(builder.Configuration.GetSection(MachineOptions.Section));
@@ -228,7 +238,10 @@ builder.Services.AddSingleton<MachineStateStore>();
 builder.Services.AddScoped<MachineDowntimeRecorder>();
 if (builder.Configuration.GetValue<bool>($"{MachineOptions.Section}:Enabled"))
 {
-    builder.Services.AddSingleton<IMachineConnector, OpcUaMachineConnector>();
+    if (inProcessSimulators)
+        builder.Services.AddSingleton<IMachineConnector, DemoMachineConnector>();
+    else
+        builder.Services.AddSingleton<IMachineConnector, OpcUaMachineConnector>();
     builder.Services.AddHostedService<MachineMonitorService>();
 }
 builder.Services.AddScoped<DashboardService>();
@@ -287,7 +300,10 @@ if (!app.Environment.IsDevelopment())
     if (!allowHttp)
     {
         app.UseHsts();               // tarayıcıya "bu siteye hep HTTPS ile gel" der
-        app.UseHttpsRedirection();   // http:// isteklerini https:// adresine yönlendirir
+        // http:// isteklerini https:// adresine yönlendirir. Uygulama içi sahte ERP'ye kendi kendine yapılan
+        // istek konteynerin içinde HTTP'dir; yönlendirilmez (InProcessSimulators açıkken).
+        app.UseWhen(context => !(inProcessSimulators && context.Request.Path == InProcessSimulators.ConfirmationPath),
+            branch => branch.UseHttpsRedirection());
     }
 }
 
@@ -307,7 +323,7 @@ app.Use(async (context, next) =>
     // JavaScript yok (onclick / <script>...</script>); kütüphaneler wwwroot/lib altında, CDN kullanılmaz.
     // Böylece bir alana HTML/JS enjekte edilse bile tarayıcı onu çalıştırmaz (XSS'e karşı ikinci savunma hattı).
     // style-src 'unsafe-inline': Bootstrap/Chart.js'in style özniteliği kullanımı için; stil enjeksiyonu kod çalıştıramaz.
-    // Swagger arayüzü (yalnızca geliştirmede açılır) kendi gömülü betiklerini kullandığı için bu kuralın dışında.
+    // Swagger arayüzü (geliştirmede ve demoda açılır) kendi gömülü betiklerini kullandığı için bu kuralın dışında.
     if (!context.Request.Path.StartsWithSegments("/swagger"))
     {
         headers["Content-Security-Policy"] =
@@ -356,12 +372,23 @@ app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
-// API belgesi oturum ister; Swagger arayüzü yalnızca geliştirmede (canlıda API yüzeyi ilan edilmez).
-app.MapOpenApi().RequireAuthorization();
-if (app.Environment.IsDevelopment())
+if (inProcessSimulators)
+    app.MapDemoErp();
+
+// API belgesi oturum ister; Swagger arayüzü geliştirmede açıktır (gerçek kurulumda API yüzeyi ilan edilmez).
+// Herkese açık demoda ikisi de girişsiz açılır, ama arayüzden yalnızca GET denenebilir (salt okunur).
+var publicDemo = BlockedInPublicDemoAttribute.IsPublicDemo(app.Configuration);
+var openApi = app.MapOpenApi();
+if (publicDemo)
+    openApi.AllowAnonymous();
+else
+    openApi.RequireAuthorization();
+if (app.Environment.IsDevelopment() || publicDemo)
 {
     app.UseSwaggerUI(options =>
     {
+        if (!app.Environment.IsDevelopment())
+            options.SupportedSubmitMethods(Swashbuckle.AspNetCore.SwaggerUI.SubmitMethod.Get);
         options.SwaggerEndpoint("/openapi/v1.json", "FabrikaVerimlilik MES API v1");
         options.RoutePrefix = "swagger";
         options.DocumentTitle = "FabrikaVerimlilik MES API";

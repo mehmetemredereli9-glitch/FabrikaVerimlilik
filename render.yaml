@@ -5,10 +5,10 @@
 #    boş başlar ve demo verisiyle (son 30 günün vardiya / duruş kayıtları) yeniden kurulur.
 #    Ziyaretçilerin yaptığı değişiklikler bir sonraki açılışta silinir.
 #  • Giriş sayfasındaki tek tıkla demo girişi açıktır (Demo__QuickLogin). Gerçek kurulumda bu satır OLMAMALI.
-#  • ERP ve OPC UA (makine) bağlantıları kapalıdır; demo hiçbir dış sisteme bağlanmaz.
+#  • ERP ve makine simülatörleri uygulamanın içinde çalışır (Demo__InProcessSimulators); demo hiçbir dış sisteme bağlanmaz.
 #  • Demo hesaplarının şifresi Render tarafından rastgele üretilir (generateValue); depoda şifre yoktur.
 #    Ziyaretçiler şifreyle değil, hızlı giriş kartlarıyla girer.
-#  • Ortam Production: geliştirme anahtarları, Swagger arayüzü ve ayrıntılı hata sayfası kapalıdır.
+#  • Ortam Production: geliştirme anahtarları ve ayrıntılı hata sayfası kapalıdır. Swagger salt okunur açıktır (yalnızca GET).
 #  • HTTPS'i Render sonlandırır; ASPNETCORE_FORWARDEDHEADERS_ENABLED uygulamanın isteği HTTPS olarak
 #    görmesini sağlar, böylece oturum çerezleri Secure kalır (Security__AllowHttp gerekmez).
 services:
@@ -33,7 +33,16 @@ services:
         generateValue: true
       - key: Demo__QuickLogin
         value: "true"
+      # Sahte ERP ve sahte makine uygulamanın içinde çalışır; gerçek kurulumda bu satır OLMAMALI.
+      - key: Demo__InProcessSimulators
+        value: "true"
       - key: Erp__Enabled
-        value: "false"
+        value: "true"
+      - key: Erp__BaseUrl
+        value: http://localhost:8080
+      - key: Erp__OutboundApiKey
+        generateValue: true
       - key: Machines__Enabled
-        value: "false"
+        value: "true"
+      - key: Machines__PollSeconds
+        value: "3"

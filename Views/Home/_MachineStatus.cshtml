@@ -2,6 +2,7 @@
 @using Microsoft.Extensions.Options
 @inject IOptions<MachineOptions> MachineSettings
 @inject MachineStateStore Machines
+@inject IConfiguration Config
 @*
     Makine durumu kartı (OPC UA). Yalnızca Machines:Enabled=true iken görünür. İlk değerler sunucudan gelir;
     sonrasında live.js her okumada (SignalR "machines" olayı) kartı yerinde günceller.
@@ -13,7 +14,7 @@
     <div class="card mb-3 fv-machines" id="fvMachines">
         <div class="card-header bg-white d-flex align-items-center gap-2 flex-wrap">
             <span class="fw-semibold">Makine durumu</span>
-            <span class="text-body-secondary small">OPC UA · her @MachineSettings.Value.PollSeconds sn</span>
+            <span class="text-body-secondary small">@(InProcessSimulators.Enabled(Config) ? "Demo simülatörü" : "OPC UA") · her @MachineSettings.Value.PollSeconds sn</span>
             <span class="ms-auto badge @(Machines.Connected ? "text-bg-success" : "text-bg-warning")" data-machine-conn>
                 @(Machines.Connected ? "Bağlı" : "Bağlantı yok")
             </span>
