@@ -161,7 +161,8 @@ document.addEventListener('click', function (e) {
     var button = e.target instanceof Element ? e.target.closest('[data-step]') : null;
     if (!button) return;
     var input = document.getElementById(button.getAttribute('data-target'));
-    input.value = Math.max(Number(input.min) || 0, (Number(input.value) || 0) + Number(button.getAttribute('data-step')));
+    var next = Math.max(Number(input.min) || 0, (Number(input.value) || 0) + Number(button.getAttribute('data-step')));
+    input.value = input.max ? Math.min(Number(input.max), next) : next;
 });
 
 // Tablolarda kolon seçimi: 5 ve daha çok sütunlu tablolara "Sütunlar" menüsü eklenir; gizlenen sütunlar
@@ -183,7 +184,7 @@ document.addEventListener('click', function (e) {
                 Array.from(table.rows).forEach(function (row) {
                     if (row.cells.length !== head.length) return; // "kayıt yok" gibi birleşik satırlar
                     Array.from(row.cells).forEach(function (cell, i) {
-                        cell.classList.toggle('d-none', hidden.indexOf(head[i].textContent.trim()) !== -1);
+                        cell.classList.toggle('fv-col-hidden', hidden.indexOf(head[i].textContent.trim()) !== -1);
                     });
                 });
             }

@@ -1,3 +1,4 @@
+using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
 using FabrikaVerimlilik.Services;
 using Microsoft.EntityFrameworkCore;
@@ -37,6 +38,17 @@ public class OperationRecordServiceTests : IDisposable
     {
         await using var db = _database.CreateContext();
         return await action(new OperationRecordService(db, new AuditTrail(db)));
+    }
+
+    [Fact]
+    public void Query_ShiftFilter_TranslatesForPostgres()
+    {
+        using var db = new PostgresAppDbContext(new DbContextOptionsBuilder<PostgresAppDbContext>().UseNpgsql("Host=localhost").Options);
+
+        // Sunucuya bağlanmadan sorgu SQL'e çevrilir; çevrilemeyen bir ifade burada hata verir.
+        var sql = new OperationRecordService(db, new AuditTrail(db)).Query(new OperationRecordFilter(Loss, Shift: 2)).ToQueryString();
+
+        Assert.Contains("date_part", sql);
     }
 
     [Theory]

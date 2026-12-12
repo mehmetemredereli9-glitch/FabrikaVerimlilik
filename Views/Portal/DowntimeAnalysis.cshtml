@@ -96,7 +96,7 @@
             <div class="col-md-3 d-flex gap-1 flex-wrap">
                 <button type="submit" class="btn btn-dark btn-sm">Filtrele</button>
                 <a href="/Portal/DowntimeAnalysis" class="btn btn-outline-secondary btn-sm">Sıfırla</a>
-                <a href="/Portal/ExportDowntimeCsv?search=@Uri.EscapeDataString(currentSearch)&category=@Uri.EscapeDataString(currentCategory)&line=@Uri.EscapeDataString(currentLine)&status=@Uri.EscapeDataString(currentStatus)&from=@currentFrom&to=@currentTo&shift=@Context.Request.Query["shift"]" class="btn btn-outline-success btn-sm">CSV İndir</a>
+                <a href="/Portal/ExportDowntimeCsv?search=@Uri.EscapeDataString(currentSearch)&category=@Uri.EscapeDataString(currentCategory)&line=@Uri.EscapeDataString(currentLine)&status=@Uri.EscapeDataString(currentStatus)&from=@currentFrom&to=@currentTo&shift=@Uri.EscapeDataString(Context.Request.Query["shift"].ToString())" class="btn btn-outline-success btn-sm">CSV İndir</a>
             </div>
         </form>
     </div>

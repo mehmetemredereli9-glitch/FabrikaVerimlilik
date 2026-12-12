@@ -36,7 +36,7 @@ public sealed class OperationsController : PortalControllerBase
         var lines = await ProductionLineCatalog.ActiveCodesAsync(_db);
         var from = this.Clock().FactoryToday().AddDays(-1);
         var recent = _records.Query(new OperationRecordFilter(OperationRecordService.LossCategories, From: from)).Take(8).ToList();
-        return View(new OperatorViewModel(lines.Order(StringComparer.Ordinal).ToList(), line ?? Request.Cookies["fv-line"], recent));
+        return View(new OperatorViewModel(lines.Order(StringComparer.Ordinal).ToList(), line ?? Request.Cookies[LineCookie.Name], recent));
     }
 
     [HttpPost]
@@ -49,6 +49,7 @@ public sealed class OperationsController : PortalControllerBase
             new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, string.Empty),
             OperationRecordService.LossCategories, AuditActor.From(User));
         Flash(result);
+        if (result.Success) LineCookie.Remember(HttpContext, ProductionLineCatalog.Normalize(lineCode));
         return RedirectToAction(nameof(Operator), new { line = lineCode });
     }
 
@@ -100,7 +101,7 @@ public sealed class OperationsController : PortalControllerBase
         var list = await _records.QueryAsync(new OperationRecordFilter(OperationRecordService.LossCategories, search, category, line, status, from, to, shift));
 
         LogAudit("Raporlama", "Duruş & Fire CSV İndirildi",
-            $"Kayıt sayısı: {list.Count}{(from is null && to is null ? string.Empty : $" | {from:dd.MM.yyyy} - {to:dd.MM.yyyy}")}");
+            $"Kayıt sayısı: {list.Count}{(from is null && to is null ? string.Empty : $" | {from:dd.MM.yyyy} - {to:dd.MM.yyyy}")}{(shift is null ? string.Empty : $" | {shift}. vardiya")}");
         await _db.SaveChangesAsync();
 
         return File(CsvText.ToExcelBytes(OperationRecordService.ToCsv(list)), CsvText.ContentType, $"Durus_Fire_Analiz_{this.Clock().FactoryNow():yyyyMMdd_HHmm}.csv");

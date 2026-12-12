@@ -405,3 +405,6 @@ summary.card-header { cursor: pointer; }
     --bs-btn-active-bg: #1e3a8a; --bs-btn-active-border-color: #1e3a8a;
 }
 [data-bs-theme="dark"] .btn-outline-primary { --bs-btn-color: #93c5fd; --bs-btn-border-color: #3b82f6; }
+
+/* Kullanıcının gizlediği sütunlar yalnızca ekranda gizlenir; çıktı (devir föyü) eksiksiz basılır. */
+@media screen { .fv-col-hidden { display: none !important; } }

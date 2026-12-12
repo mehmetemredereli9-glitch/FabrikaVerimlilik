@@ -2,11 +2,12 @@
 @model OperatorViewModel
 @{
     ViewData["Title"] = "Operatör Ekranı";
-    var line = Model.Lines.Contains(Model.SelectedLine ?? "") ? Model.SelectedLine : Model.Lines.FirstOrDefault();
+    // Hat bilinmiyorsa hiçbiri seçili gelmez: kayıt yanlış hatta düşmesin, operatör dokunup seçsin.
+    var line = Model.Lines.Contains(Model.SelectedLine ?? "") ? Model.SelectedLine : null;
     var forms = new[]
     {
-        (Category: "Duruş", Heading: "Duruş gir", Unit: "Süre (dakika)", Value: 5, Reasons: new[] { "Kalıp sıkışması", "Malzeme bekleme", "Sensör arızası", "Hidrolik basınç düşük", "Konveyör arızası", "Diğer duruş" }),
-        (Category: "Fire", Heading: "Fire gir", Unit: "Adet", Value: 1, Reasons: new[] { "Ölçü hatası", "Yüzey çiziği", "Kaynak hatası", "Montaj hatası", "Malzeme kusuru", "Diğer fire" })
+        (Category: "Duruş", Heading: "Duruş gir", Unit: "Süre (dakika)", Value: 5, Max: OperationRecordService.MaxDowntimeMinutes, Reasons: new[] { "Kalıp sıkışması", "Malzeme bekleme", "Sensör arızası", "Hidrolik basınç düşük", "Konveyör arızası", "Diğer duruş" }),
+        (Category: "Fire", Heading: "Fire gir", Unit: "Adet", Value: 1, Max: OperationRecordService.MaxImpact, Reasons: new[] { "Ölçü hatası", "Yüzey çiziği", "Kaynak hatası", "Montaj hatası", "Malzeme kusuru", "Diğer fire" })
     };
 }
 
@@ -45,7 +46,7 @@
                             <label class="fv-stat-label" for="@(f.Category)-n">@f.Unit</label>
                             <div class="input-group">
                                 <button type="button" class="btn btn-outline-secondary" data-step="-1" data-target="@(f.Category)-n" aria-label="Azalt">−</button>
-                                <input id="@(f.Category)-n" type="number" name="impactMinutesOrQty" class="form-control text-center" value="@f.Value" min="1" max="100000" inputmode="numeric" required />
+                                <input id="@(f.Category)-n" type="number" name="impactMinutesOrQty" class="form-control text-center" value="@f.Value" min="1" max="@f.Max" inputmode="numeric" required />
                                 <button type="button" class="btn btn-outline-secondary" data-step="1" data-target="@(f.Category)-n" aria-label="Artır">+</button>
                             </div>
                         </div>
