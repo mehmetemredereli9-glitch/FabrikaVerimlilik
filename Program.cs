@@ -31,11 +31,10 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<ILiveUpdatePublisher, SignalRLiveUpdatePublisher>();
 builder.Services.AddScoped<LiveUpdateInterceptor>();
 
-builder.Services.AddDbContext<AppDbContext>((services, options) => options
-    .UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection") ?? "Data Source=FabrikaVerimlilik.db")
-    .AddInterceptors(
-        services.GetRequiredService<ErpOutboxInterceptor>(),
-        services.GetRequiredService<LiveUpdateInterceptor>()));
+// Sağlayıcı (SQLite ya da PostgreSQL) Database:Provider ayarından seçilir (bkz. Data/DatabaseSetup).
+builder.Services.AddAppDatabase(builder.Configuration, (services, options) => options.AddInterceptors(
+    services.GetRequiredService<ErpOutboxInterceptor>(),
+    services.GetRequiredService<LiveUpdateInterceptor>()));
 
 // Geliştirmede uygulama http://localhost üzerinden de açılabildiği için "SameAsRequest";
 // canlı ortamda cookie'ler yalnızca HTTPS üzerinden gönderilir.

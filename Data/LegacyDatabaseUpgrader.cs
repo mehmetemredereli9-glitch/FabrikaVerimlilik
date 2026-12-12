@@ -25,6 +25,9 @@ public static class LegacyDatabaseUpgrader
 
     public static void UpgradeIfNeeded(AppDbContext db, ILogger logger)
     {
+        if (!db.Database.IsSqlite())
+            return; // köprü yalnızca eski SQLite dosyaları içindir
+
         var allMigrations = db.Database.GetMigrations().ToList();
         var baseline = allMigrations.FirstOrDefault(m => m.EndsWith(BaselineMigrationSuffix, StringComparison.Ordinal))
             ?? throw new InvalidOperationException(

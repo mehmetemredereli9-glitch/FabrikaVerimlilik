@@ -10,6 +10,12 @@ namespace FabrikaVerimlilik.Data;
 public class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options)
+        : this((DbContextOptions)options)
+    {
+    }
+
+    /// <summary>Sağlayıcıya özgü alt sınıf (<see cref="PostgresAppDbContext"/>) kendi seçenek tipiyle buradan geçer.</summary>
+    protected AppDbContext(DbContextOptions options)
         : base(options)
     {
         // Liste aramaları SQL'de çalışır; SQLite'ın lower()'ı Türkçe harfleri bilmediği için C# kuralı
@@ -115,11 +121,13 @@ public class AppDbContext : DbContext
     }
 
     private static readonly ValueConverter<DateTime, DateTime> UtcConverter = new(
-        v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : v,
+        v => v.Kind == DateTimeKind.Local ? v.ToUniversalTime() : DateTime.SpecifyKind(v, DateTimeKind.Utc),
         v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
 
     private static readonly ValueConverter<DateTime?, DateTime?> NullableUtcConverter = new(
-        v => v.HasValue && v.Value.Kind == DateTimeKind.Local ? v.Value.ToUniversalTime() : v,
+        v => v.HasValue
+            ? v.Value.Kind == DateTimeKind.Local ? v.Value.ToUniversalTime() : DateTime.SpecifyKind(v.Value, DateTimeKind.Utc)
+            : v,
         v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
     public DbSet<BranchLocation> BranchLocations => Set<BranchLocation>();

@@ -21,8 +21,8 @@ public static class DatabaseMaintenance
     public static int CountDuplicateShiftClosures(AppDbContext db)
     {
         return db.Database.SqlQueryRaw<int>(@"
-            SELECT COALESCE(SUM(cnt - 1), 0) AS Value
-            FROM (SELECT COUNT(*) AS cnt FROM ShiftClosures GROUP BY ShiftCode, LineCode HAVING COUNT(*) > 1)")
+            SELECT CAST(COALESCE(SUM(cnt - 1), 0) AS integer) AS ""Value""
+            FROM (SELECT COUNT(*) AS cnt FROM ""ShiftClosures"" GROUP BY ""ShiftCode"", ""LineCode"" HAVING COUNT(*) > 1) AS dup")
             .AsEnumerable()
             .Single();
     }
@@ -35,8 +35,8 @@ public static class DatabaseMaintenance
     public static int RemoveDuplicateShiftClosures(AppDbContext db)
     {
         return db.Database.ExecuteSqlRaw(@"
-            DELETE FROM ShiftClosures
-            WHERE Id NOT IN (SELECT MAX(Id) FROM ShiftClosures GROUP BY ShiftCode, LineCode);");
+            DELETE FROM ""ShiftClosures""
+            WHERE ""Id"" NOT IN (SELECT MAX(""Id"") FROM ""ShiftClosures"" GROUP BY ""ShiftCode"", ""LineCode"");");
     }
 
     /// <summary>
@@ -50,7 +50,7 @@ public static class DatabaseMaintenance
             return false;
 
         db.Database.ExecuteSqlRaw(
-            "CREATE UNIQUE INDEX IF NOT EXISTS " + UniqueIndexName + " ON ShiftClosures (ShiftCode, LineCode);");
+            "CREATE UNIQUE INDEX IF NOT EXISTS \"" + UniqueIndexName + "\"" + " ON \"ShiftClosures\" (\"ShiftCode\", \"LineCode\");");
         return true;
     }
 }

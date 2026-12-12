@@ -100,6 +100,30 @@ jobs:
             exit 1
           fi
 
+  postgres:
+    name: PostgreSQL entegrasyon testleri
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: PostgreSQL testleri
+        env:
+          FV_TEST_POSTGRES: "Host=localhost;Username=postgres;Password=ci-postgres;Database=postgres"
+        run: dotnet test tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj -c Release --filter "FullyQualifiedName~PostgresTests"
+
   docker:
     name: Docker imajı - temiz kurulum ve güvenlik taraması
     runs-on: ubuntu-latest

@@ -34,6 +34,9 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
 
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"fv-test-{Guid.NewGuid():N}.db");
 
+    /// <summary>Verilirse uygulama SQLite yerine bu PostgreSQL veritabanıyla açılır (bkz. PostgresTests).</summary>
+    public string? PostgresConnection { get; init; }
+
     /// <summary>Verilirse uygulamanın saati bu olur (FakeTimeProvider ile gece yarısı gibi anları sabitlemek için).</summary>
     public TimeProvider? Clock { get; init; }
 
@@ -49,6 +52,11 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        if (PostgresConnection is not null)
+        {
+            builder.UseSetting("Database:Provider", "Postgres");
+            builder.UseSetting("ConnectionStrings:Postgres", PostgresConnection);
+        }
         foreach (var (key, value) in Settings ?? new Dictionary<string, string?>())
             builder.UseSetting(key, value);
 
@@ -65,12 +73,15 @@ public sealed class TestAppFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            // Gerçek veritabanı kaydını tamamen kaldırıp geçici dosyayı bağla.
-            services.RemoveAll<DbContextOptions<AppDbContext>>();
-            services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
-            services.AddDbContext<AppDbContext>((sp, o) => o.UseSqlite($"Data Source={_dbPath}")
-                .AddInterceptors(sp.GetRequiredService<ErpOutboxInterceptor>(), sp.GetRequiredService<LiveUpdateInterceptor>())
-                .AddInterceptors(Interceptor is null ? [] : [Interceptor]));
+            if (PostgresConnection is null)
+            {
+                // Gerçek veritabanı kaydını tamamen kaldırıp geçici dosyayı bağla.
+                services.RemoveAll<DbContextOptions<AppDbContext>>();
+                services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
+                services.AddDbContext<AppDbContext>((sp, o) => o.UseSqlite($"Data Source={_dbPath}")
+                    .AddInterceptors(sp.GetRequiredService<ErpOutboxInterceptor>(), sp.GetRequiredService<LiveUpdateInterceptor>())
+                    .AddInterceptors(Interceptor is null ? [] : [Interceptor]));
+            }
 
             // Antiforgery ve oturum çerezlerini şifreleyen anahtarlar test süresince yalnızca bellekte tutulur.
             // Varsayılan davranış anahtarı kullanıcının ev dizinine (~/.aspnet/DataProtection-Keys) yazmaktır;

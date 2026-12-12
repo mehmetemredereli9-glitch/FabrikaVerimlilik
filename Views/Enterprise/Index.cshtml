@@ -1,6 +1,8 @@
 @model FabrikaVerimlilik.Models.Enterprise.EnterpriseControlViewModel
 @using System.Globalization
 @using FabrikaVerimlilik.Services
+@using Microsoft.EntityFrameworkCore
+@inject FabrikaVerimlilik.Data.AppDbContext Db
 @{
     ViewData["Title"] = "Kurumsal Kontrol Merkezi";
     var tr = new CultureInfo("tr-TR");
@@ -15,10 +17,17 @@
         </div>
         <div class="d-flex gap-2">
             <a asp-controller="Enterprise" asp-action="ExportCostCsv" class="btn btn-outline-primary btn-sm">Maliyet CSV İndir</a>
-            <form asp-controller="Enterprise" asp-action="BackupDatabase" method="post" class="d-inline">
-                @Html.AntiForgeryToken()
-                <button type="submit" class="btn btn-dark btn-sm">Veritabanı Yedeği Al</button>
-            </form>
+            @if (Db.Database.IsSqlite())
+            {
+                <form asp-controller="Enterprise" asp-action="BackupDatabase" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-dark btn-sm">Veritabanı Yedeği Al</button>
+                </form>
+            }
+            else
+            {
+                <span class="small text-muted align-self-center">PostgreSQL: ekrandan yedek alınmaz, yedek <code>pg_dump</code> ile alınır (README).</span>
+            }
         </div>
     </div>
 
