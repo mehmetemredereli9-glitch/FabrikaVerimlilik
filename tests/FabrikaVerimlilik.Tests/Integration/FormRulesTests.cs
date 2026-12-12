@@ -28,13 +28,16 @@ public partial class FormRulesTests : IClassFixture<TestAppFactory>
         return await client.GetStringAsync(post.Headers.Location);
     }
 
+    // Uygulama fabrika gününe bakar; CI sunucusu UTC olduğu için DateTime.Today gece yarısı civarında bir gün geride kalır.
+    private static DateOnly FactoryToday => DateOnly.FromDateTime(FactoryTime.ToLocal(DateTime.UtcNow));
+
     private static string Iso(DateOnly d) => d.ToString("yyyy-MM-dd");
 
     [Fact]
     public async Task LeaveRequest_OverlappingDates_AreRejected()
     {
         var client = _factory.CreateClientAs(AppRoles.Engineer);
-        var start = DateOnly.FromDateTime(DateTime.Today).AddDays(40);
+        var start = FactoryToday.AddDays(40);
 
         Dictionary<string, string> Leave(DateOnly from, DateOnly to) => new()
         {
@@ -54,7 +57,7 @@ public partial class FormRulesTests : IClassFixture<TestAppFactory>
     public async Task LeaveRequest_EndBeforeStart_IsRejected()
     {
         var client = _factory.CreateClientAs(AppRoles.Engineer);
-        var day = DateOnly.FromDateTime(DateTime.Today).AddDays(80);
+        var day = FactoryToday.AddDays(80);
 
         var html = await SubmitAsync(client, "/Portal/LeaveRequests", "/Portal/AddLeaveRequest", new()
         {
@@ -69,7 +72,7 @@ public partial class FormRulesTests : IClassFixture<TestAppFactory>
     public async Task Attendance_SecondRecordForSameDay_IsRejected_AndNameComesFromEmployeeCard()
     {
         var client = _factory.CreateClientAs(AppRoles.Engineer);
-        var day = DateOnly.FromDateTime(DateTime.Today).AddDays(-3);
+        var day = FactoryToday.AddDays(-3);
         Dictionary<string, string> Entry() => new()
         {
             ["code"] = "op-101", ["workDate"] = Iso(day), ["checkIn"] = "07:50", ["checkOut"] = "16:02", ["status"] = "Zamanında"
@@ -91,7 +94,7 @@ public partial class FormRulesTests : IClassFixture<TestAppFactory>
     {
         var html = await SubmitAsync(_factory.CreateClientAs(AppRoles.Engineer), "/Portal/Attendance", "/Portal/AddAttendance", new()
         {
-            ["code"] = "OP-104", ["workDate"] = Iso(DateOnly.FromDateTime(DateTime.Today)), ["checkIn"] = checkIn, ["checkOut"] = "-"
+            ["code"] = "OP-104", ["workDate"] = Iso(FactoryToday), ["checkIn"] = checkIn, ["checkOut"] = "-"
         });
 
         Assert.Contains(expected, html);
@@ -102,7 +105,7 @@ public partial class FormRulesTests : IClassFixture<TestAppFactory>
     {
         var html = await SubmitAsync(_factory.CreateClientAs(AppRoles.Engineer), "/Portal/Attendance", "/Portal/AddAttendance", new()
         {
-            ["code"] = "OP-104", ["workDate"] = Iso(DateOnly.FromDateTime(DateTime.Today).AddDays(1)), ["checkIn"] = "08:00"
+            ["code"] = "OP-104", ["workDate"] = Iso(FactoryToday.AddDays(1)), ["checkIn"] = "08:00"
         });
 
         Assert.Contains("ileri tarihli kayıt açılamaz", html);
