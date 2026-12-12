@@ -24,8 +24,58 @@ public sealed class MachineOptions
     /// <summary>Sinyallerin bulunduğu OPC UA ad alanı (namespace) adresi.</summary>
     public string NamespaceUri { get; set; } = MachineSignals.NamespaceUri;
 
+    /// <summary>true ise OPC UA aboneliği (subscription) kullanılır; varsayılan periyodik okuma.</summary>
+    public bool UseSubscription { get; set; }
+
+    /// <summary>Boşsa anonim bağlanılır.</summary>
+    public string? Username { get; set; }
+
+    /// <summary>Loglanmaz. appsettings yerine ortam değişkeni (Machines__Password) ya da secret deposu kullanın.</summary>
+    public string? Password { get; set; }
+
+    public MachineSecurityOptions Security { get; set; } = new();
+
+    /// <summary>Açılışta denetlenir: Development dışında şifresiz (None) bağlantıya izin verilmez.</summary>
+    public string? SecurityError(bool isDevelopment) =>
+        !isDevelopment && Security.Mode == MachineSecurityMode.None
+            ? "Machines:Security:Mode=None yalnızca Development ortamında kullanılabilir (Sign ya da SignAndEncrypt seçin)."
+            : null;
+
     public IReadOnlyList<string> EffectiveLines =>
         Lines is { Length: > 0 } ? Lines : new[] { "HAT-01", "HAT-02", "HAT-03" };
+}
+
+public enum MachineSecurityMode { None, Sign, SignAndEncrypt }
+
+/// <summary>OPC UA bağlantı güvenliği (appsettings "Machines:Security").</summary>
+public sealed class MachineSecurityOptions
+{
+    public MachineSecurityMode Mode { get; set; } = MachineSecurityMode.SignAndEncrypt;
+
+    /// <summary>true: tanınmayan sunucu sertifikası da kabul edilir. Yalnızca geliştirme / simülatör.</summary>
+    public bool AutoAcceptUntrustedCertificates { get; set; }
+
+    /// <summary>Sertifika klasörlerinin kökü (own, trusted, issuer, rejected). Göreli yol uygulama klasörüne göredir.</summary>
+    public string PkiPath { get; set; } = "pki";
+
+    /// <summary>Güvenilen sunucu sertifikaları; boşsa {PkiPath}/trusted.</summary>
+    public string? TrustedPath { get; set; }
+
+    /// <summary>Reddedilen sertifikalar; boşsa {PkiPath}/rejected.</summary>
+    public string? RejectedPath { get; set; }
+}
+
+/// <summary>PLC'nin zaman damgası geçerliyse o, değilse sunucu zamanı.</summary>
+public static class SourceClock
+{
+    private static readonly TimeSpan MaxAhead = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan MaxBehind = TimeSpan.FromHours(24);
+
+    /// <summary>Boş, gelecekte ya da bir günden eski damga (ayarsız PLC saati) kullanılmaz.</summary>
+    public static DateTime Resolve(DateTime? sourceUtc, DateTime nowUtc) =>
+        sourceUtc is { } source && source - nowUtc <= MaxAhead && nowUtc - source <= MaxBehind
+            ? DateTime.SpecifyKind(source, DateTimeKind.Utc)
+            : nowUtc;
 }
 
 /// <summary>
@@ -60,7 +110,7 @@ public static class MachineSignals
 }
 
 /// <summary>Bir hattın tek okumadaki durumu.</summary>
-public sealed record MachineSnapshot(string LineCode, bool Running, long ProducedCount, int StopReason);
+public sealed record MachineSnapshot(string LineCode, bool Running, long ProducedCount, int StopReason, DateTime? SourceTimeUtc = null);
 
 /// <summary>Makinelerden veri okuyan bağlantı (OPC UA). Testlerde sahte uygulama kullanılır.</summary>
 public interface IMachineConnector : IAsyncDisposable
@@ -91,7 +141,8 @@ public sealed class MachineStateStore
     public MachineLineState? Update(MachineSnapshot snapshot, DateTime nowUtc)
     {
         var previous = Get(snapshot.LineCode);
-        var since = previous is not null && previous.Running == snapshot.Running ? previous.SinceUtc : nowUtc;
+        var since = previous is not null && previous.Running == snapshot.Running ? previous.SinceUtc
+            : SourceClock.Resolve(snapshot.SourceTimeUtc, nowUtc);
         _lines[snapshot.LineCode] = new MachineLineState(snapshot.LineCode, snapshot.Running, snapshot.ProducedCount,
             snapshot.StopReason, nowUtc, since);
         return previous;
