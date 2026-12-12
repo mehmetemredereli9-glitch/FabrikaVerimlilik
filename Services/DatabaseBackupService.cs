@@ -3,6 +3,7 @@ using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Services.Backup;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace FabrikaVerimlilik.Services;
 
@@ -133,16 +134,15 @@ public sealed class DatabaseBackupService
             }
             else
             {
-                await PostgresTools.DumpAsync(
-                    PostgresTools.Find("pg_dump") ?? throw new InvalidOperationException(PostgresTools.Missing),
-                    _configuration.GetConnectionString("Postgres")!, plain, ct);
+                var pgDump = PostgresTools.Find("pg_dump") ?? throw new InvalidOperationException(PostgresTools.Missing);
+                rows = JsonSerializer.Serialize(
+                    await PostgresTools.DumpWithRowCountsAsync(pgDump, PostgresConnection, plain, ct));
             }
 
             if (encrypt)
                 BackupFiles.Encrypt(plain, sealedFile, options.EncryptionKey!);
             File.Move(encrypt ? sealedFile : plain, target);
-            if (rows is not null)
-                await File.WriteAllTextAsync(target + BackupFiles.RowsSuffix, rows, ct);
+            await File.WriteAllTextAsync(target + BackupFiles.RowsSuffix, rows, ct);
             BackupFiles.WriteHash(target);
         }
         finally
@@ -153,6 +153,8 @@ public sealed class DatabaseBackupService
 
         return (target, CopyToRemote(target, options));
     }
+
+    private string PostgresConnection => _configuration.GetConnectionString("Postgres")!;
 
     private string? CopyToRemote(string backup, BackupOptions options)
     {
@@ -227,27 +229,28 @@ public sealed class DatabaseBackupService
         {
             var restored = Path.Combine(work, "restore");
             BackupFiles.Open(latest.Path, restored, BackupOptions.From(_configuration).EncryptionKey);
+            SortedDictionary<string, long> rows;
+            var check = "integrity_check ok";
             if (name.Contains(".dump", StringComparison.Ordinal))
             {
                 var pgRestore = PostgresTools.Find("pg_restore")
-                    ?? throw new InvalidOperationException("pg_restore PATH'te yok, arşiv doğrulanamadı.");
-                await PostgresTools.ListAsync(pgRestore, restored, ct);
-                // Gerçek geri yükleme ayrı bir sunucu veritabanı ister; yapılmadığı için başarı sayılmaz.
-                (success, detail) = (false, "PostgreSQL: yalnızca SHA-256 ve arşiv listesi doğrulandı; geri yükleme elle denenmeli.");
+                    ?? throw new InvalidOperationException("pg_restore PATH'te yok, geri yükleme denenemedi.");
+                rows = await PostgresTools.RestoreToTemporaryAsync(pgRestore, PostgresConnection, restored, ct);
+                check = "geçici veritabanına pg_restore ok";
             }
             else
             {
-                var rows = await InspectSqliteAsync(restored, ct);
-                var expected = JsonSerializer.Deserialize<SortedDictionary<string, long>>(
-                    await File.ReadAllTextAsync(latest.Path + BackupFiles.RowsSuffix, ct))!;
-                var different = expected.Where(e => !rows.TryGetValue(e.Key, out var count) || count != e.Value)
-                    .Select(e => e.Key).ToList();
-                if (different.Count > 0)
-                    throw new InvalidDataException($"Satır sayısı tutmuyor: {string.Join(", ", different)}");
-                if (rows.GetValueOrDefault("SystemUsers") == 0)
-                    throw new InvalidDataException("Geri yüklenen veritabanında hiç kullanıcı yok.");
-                (success, detail) = (true, $"integrity_check ok, {rows.Count} tablo, {rows.Values.Sum()} satır.");
+                rows = await InspectSqliteAsync(restored, ct);
             }
+            var expected = JsonSerializer.Deserialize<SortedDictionary<string, long>>(
+                await File.ReadAllTextAsync(latest.Path + BackupFiles.RowsSuffix, ct))!;
+            var different = expected.Where(e => !rows.TryGetValue(e.Key, out var count) || count != e.Value)
+                .Select(e => e.Key).ToList();
+            if (different.Count > 0)
+                throw new InvalidDataException($"Satır sayısı tutmuyor: {string.Join(", ", different)}");
+            if (rows.FirstOrDefault(r => r.Key.EndsWith("SystemUsers", StringComparison.Ordinal)).Value == 0)
+                throw new InvalidDataException("Geri yüklenen veritabanında hiç kullanıcı yok.");
+            (success, detail) = (true, $"{check}, {rows.Count} tablo, {rows.Values.Sum()} satır.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

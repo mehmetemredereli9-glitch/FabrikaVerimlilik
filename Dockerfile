@@ -16,6 +16,13 @@ RUN dotnet publish FabrikaVerimlilik.csproj -c Release -o /app/publish --no-rest
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
+# PostgreSQL yedeği için pg_dump / pg_restore. Sürüm sunucudan (postgres:17) eski olamaz; bu yüzden PGDG deposu.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-common ca-certificates \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-17 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Veritabanı, yedekler ve oturum anahtarları kalıcı volume'da (/app/data) tutulur.
 RUN mkdir -p /app/data/backups /app/data/keys && chown -R $APP_UID /app/data
 COPY --from=build /app/publish .
