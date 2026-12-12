@@ -44,7 +44,8 @@ public static class DbInitializer
         await db.Database.MigrateAsync();
 
         // WAL: okuma ve yazma birbirini beklemez; ayar veritabanı dosyasında kalıcıdır.
-        await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL;");
+        if (db.Database.IsSqlite())
+            await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL;");
 
         // Zaman damgalarını UTC'ye çeviren geçiş, özetin içindeki zamanı değiştirdiği için zinciri sıfırlar;
         // zincir burada en eski kayıttan yeniden kurulur ve bu bir denetim kaydıyla duyurulur.

@@ -11,6 +11,9 @@
 #   PowerShell:  $env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://aspire-dashboard:18889"
 #                docker compose --profile izleme up --build
 #
+# PostgreSQL (isteğe bağlı): varsayılan SQLite yerine; migration'lar açılışta uygulanır.
+#   PowerShell:  $env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; $env:FV_DB_PROVIDER="Postgres"; docker compose --profile postgres up --build
+#
 # Security__AllowHttp=true yalnızca bu yerel demo içindir (HTTPS olmadan oturum çerezi gönderilebilsin).
 # Gerçek kurulumda uygulama, TLS'i sonlandıran bir ters vekil sunucunun (Nginx, Traefik, IIS...) arkasında
 # bu ayar OLMADAN çalıştırılmalıdır.
@@ -27,8 +30,32 @@ services:
       Seed__InitialPassword: ${FV_INITIAL_PASSWORD:?FV_INITIAL_PASSWORD ortam degiskenini en az 8 karakterle ayarlayin}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}   # boşsa izleme verisi gönderilmez
       OTEL_SERVICE_NAME: fabrikaverimlilik
+      Database__Provider: ${FV_DB_PROVIDER:-Sqlite}
+      # Yalnızca Database__Provider=Postgres iken kullanılır. Havuz ayarları Npgsql bağlantı dizesindedir.
+      ConnectionStrings__Postgres: "Host=postgres;Database=fabrika;Username=fabrika;Password=${FV_POSTGRES_PASSWORD:-fv-yerel-demo};Maximum Pool Size=50;Minimum Pool Size=1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false   # "postgres" profili kapalıyken yok sayılır
     volumes:
       - fv-data:/app/data
+    restart: unless-stopped
+
+  # Yalnızca "--profile postgres" ile başlar. Port dışarı açılmaz; yalnızca uygulama erişir.
+  postgres:
+    image: postgres:17
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: fabrika
+      POSTGRES_USER: fabrika
+      POSTGRES_PASSWORD: ${FV_POSTGRES_PASSWORD:-fv-yerel-demo}
+    volumes:
+      - fv-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fabrika -d fabrika"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 
   # Yalnızca "--profile izleme" ile başlar. Yerel geliştirme panosudur; kimlik doğrulaması kapalıdır, internete açmayın.
@@ -42,3 +69,4 @@ services:
 
 volumes:
   fv-data:
+  fv-postgres:

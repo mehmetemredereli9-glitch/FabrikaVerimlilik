@@ -32,6 +32,9 @@ public sealed class DatabaseBackupService
     /// </summary>
     public async Task<EnterpriseResult> CreateDatabaseBackupAsync(AuditActor actor)
     {
+        if (!_db.Database.IsSqlite())
+            return EnterpriseResult.Fail("Dosya tabanlı yedek yalnızca SQLite içindir. PostgreSQL yedeği pg_dump ile alınır (README → PostgreSQL).");
+
         try
         {
             // Docker'da kalıcı bir volume'a yönlendirilebilir (Storage:BackupDirectory); varsayılan uygulama klasörü.

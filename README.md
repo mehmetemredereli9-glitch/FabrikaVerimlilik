@@ -6,7 +6,7 @@
 
 ## English summary
 
-A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 10 and SQLite.
+A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 10 and SQLite (default) or PostgreSQL.
 
 - **Shift closing and OEE lock:** a locked record is final; correcting it goes through a revision flow (unlock with a reason, edit, lock again).
 - **Tamper-evident audit trail:** every entry is chained to the previous one with SHA-256.
@@ -18,7 +18,7 @@ A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 
 dotnet run    # requires the .NET 10 SDK, then open http://localhost:5277
 ```
 
-**548 automated tests** (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
+**554 automated tests** (4 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
 scans packages for vulnerabilities and verifies the Docker image on every push to `main` and every pull request.
 
 The rest of this README is in Turkish. See [design decisions](#tasarım-kararları--design-decisions).
@@ -34,7 +34,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → üretim, ERP'den gelen **iş emrine** sayılır ve teyit ERP'ye **kayıpsız** gider → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 548 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 554 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: makine durunca duruş kaydının kendiliğinden açılması ve canlı bildirim, ERP'den gelen iş emirleri, vardiya kapanışı ve OEE kilidi, üretim teyidinin ERP'ye gitmesi, ERP kapalıyken kuyrukta bekleyip kendiliğinden gönderilmesi, denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
@@ -384,7 +384,7 @@ Oturumsuz istek giriş sayfasına yönlendirilmez, `401` alır; tüm hatalar `ap
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**548 test**, iki katman:
+**554 test** (4'ü PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /
@@ -414,10 +414,10 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
 
 ## Veritabanı ve geçişler
 
-- EF Core 10 + SQLite (WAL modu). Bağlantı dizesi `appsettings.json` → `ConnectionStrings:DefaultConnection`.
+- EF Core 10 + SQLite (WAL modu, varsayılan) ya da PostgreSQL ([aşağıda](#postgresql)). SQLite bağlantı dizesi `appsettings.json` → `ConnectionStrings:DefaultConnection`.
 - Şema değişikliği:
   ```bash
-  dotnet ef migrations add <Ad>
+  dotnet ef migrations add <Ad> --context AppDbContext
   ```
   Uygulama açılışta bekleyen geçişleri kendisi uygular.
 - **Geçişler neden birleştirilmiyor (squash)?** Her geçiş, sahadaki bir veritabanının geçmişidir. Eski geçişler silinip
@@ -441,6 +441,31 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
 - Oturum anahtarı klasörü (`Storage:DataProtectionKeys`) yazılamıyorsa uygulama açılışta **net bir hata mesajıyla**
   durur; aksi halde form içeren her sayfa sebebi belirsiz 500 hatası verirdi.
 - Veritabanı dosyası depoya **girmez** (`.gitignore`); her kurulum kendi veritabanını oluşturur.
+
+### PostgreSQL
+
+Varsayılan SQLite'tır. PostgreSQL için ayarlar (`appsettings.json` ya da ortam değişkeni):
+
+```bash
+Database__Provider=Postgres
+ConnectionStrings__Postgres="Host=localhost;Database=fabrika;Username=fabrika;Password=...;Maximum Pool Size=50;Minimum Pool Size=1"
+```
+
+Docker ile: `FV_DB_PROVIDER=Postgres docker compose --profile postgres up --build` (PowerShell: `$env:FV_DB_PROVIDER="Postgres"`).
+
+- İki sağlayıcının **ayrı migration setleri** vardır; model aynıdır. Şema değişikliğinde ikisi de üretilir:
+  ```bash
+  dotnet ef migrations add <Ad> --context AppDbContext
+  dotnet ef migrations add <Ad> --context PostgresAppDbContext -o Migrations/Postgres
+  ```
+- Ekrandan yedek alma yalnızca SQLite içindir. PostgreSQL yedeği ve geri yüklemesi (otomatik değildir):
+  ```bash
+  pg_dump -Fc -h localhost -U fabrika -d fabrika -f fabrika.dump
+  pg_restore -h localhost -U fabrika -d fabrika --clean --if-exists fabrika.dump
+  ```
+- SQLite'taki veriler PostgreSQL'e **taşınmaz**; PostgreSQL boş veritabanıyla kurulur.
+- Testler: `FV_TEST_POSTGRES` (veritabanı oluşturma yetkili sunucu bağlantı dizesi) verilirse PostgreSQL testleri de çalışır,
+  verilmezse atlanır. CI bunları `postgres:17` servisiyle koşar.
 
 ## Proje yapısı
 
@@ -466,13 +491,13 @@ Her kararın bir getirisi ve bir bedeli var. Kapsam dışı bırakılanlar ayrı
 
 | Karar | Neden | Bedeli |
 |---|---|---|
-| **Veritabanı SQLite** | Ayrı sunucu gerektirmez: `dotnet run` ile kurulur, testler gerçek motorla bellekte çalışır. | Tek uygulama örneği için uygundur; çok sunuculu kurulumda PostgreSQL / SQL Server'a geçmek gerekir. |
+| **Varsayılan veritabanı SQLite, isteğe bağlı PostgreSQL** | SQLite ayrı sunucu gerektirmez: `dotnet run` ile kurulur, testler gerçek motorla bellekte çalışır; PostgreSQL ayarla seçilir. | İki migration seti birlikte tutulur. SQLite tek uygulama örneği için uygundur. |
 | **Outbox, kapanışla aynı `SaveChanges` içinde yazılır** (`ErpOutboxInterceptor`) | Ya kapanış ve mesaj birlikte kaydolur ya hiçbiri. Ekran, API ve toplu işlemler ayrıca kod yazmadan aynı kurala uyar. | Teyit anında gitmez, arka plan servisini bekler. EF değişiklik izleyicisini atlayan yazmalar (`ExecuteUpdate` / `ExecuteDelete`) mesaj üretmez. |
 | **Aynı vardiyanın mesajları sırayla gider** | Düzeltme ya da iptal, asıl teyidin önüne geçemez. | Başarısız bir mesaj, yönetici **Yeniden dene** ya da **Vazgeç** diyene kadar o vardiyanın sonraki mesajlarını bekletir. |
 | **`409` yalnızca aynı `Idempotency-Key` yanıtta varsa başarıdır** | Başka bir `409` (ör. iş emri ERP'de kapalı) başarı sayılsaydı teyit sessizce kaybolurdu. | ERP'nin yanıtta anahtarı geri yazması gerekir; yazmazsa gerçek bir tekrar da **Başarısız** görünür. |
 | **İş emrinde iyimser eşzamanlılık** (`WorkOrder.Revision`) | Kayıt kilitlemeden, eski ya da aynı anda gelen bir yazmanın yenisini ezmesi engellenir. | ERP sürüm numarasını doğru yönetmeli ve `409` alınca isteği yeniden değerlendirmelidir. |
 | **Vardiya kapanışında iyimser eşzamanlılık** (`ShiftClosureRecord.Revision`) | Kilidi açık kaydı iki kişi düzeltirse son kaydeden sessizce kazanmaz: form ve API okunan sürümü gönderir, eskiyse istek reddedilir (`409`). | API istemcisi revizyondan önce kaydı okuyup `revision` değerini göndermek zorundadır; reddedilen kullanıcı sayfayı yenileyip tekrar girer. |
-| **Liste filtreleri ve sayfalama SQL'de** (Türkçe harf kuralı SQLite fonksiyonu `tr_norm`) | Ekran açmak tüm tabloyu belleğe çekmez; büyük listeler 50 satırlık sayfalarla gelir, Türkçe büyük-küçük harf eşleşmesi aynı kalır. | `tr_norm` indeks kullanamaz, arama satırları tek tek tarar; çok büyük veride ayrı bir arama sütunu gerekir. Yazdırma ve "Tümünü Seç" yalnızca görünen sayfayı kapsar. |
+| **Liste filtreleri ve sayfalama SQL'de** (Türkçe harf kuralı veritabanı fonksiyonu `tr_norm`) | Ekran açmak tüm tabloyu belleğe çekmez; büyük listeler 50 satırlık sayfalarla gelir, Türkçe büyük-küçük harf eşleşmesi aynı kalır. | `tr_norm` indeks kullanamaz, arama satırları tek tek tarar; çok büyük veride ayrı bir arama sütunu gerekir. Yazdırma ve "Tümünü Seç" yalnızca görünen sayfayı kapsar. |
 | **Ekranlara tipli view model** (`Models/ViewModels`, `ViewBag` yok) | Yanlış ad ya da tip ekranda sessizce boş kalmaz, derlemede hata verir; her ekranın neye ihtiyacı olduğu tek yerde görünür. | Ekrana yeni bir alan eklemek için view model, controller ve view birlikte değişir. |
 | **Demoda simülatörler uygulama içinde** (`Demo:InProcessSimulators`) | Ücretsiz sunucuda ikinci servis gerekmeden outbox, yeniden deneme, otomatik duruş ve makine kartı canlı görünür. | Sahte ERP'nin sözleşmesi `tools/ErpSimulator`'da bir kez daha durur; OPC UA katmanı demoda çalışmaz. |
 | **Kurulum verisi ERP'ye gönderilmez** (`SuppressIntegrationEvents`) | Geçmiş / örnek kapanışlar "yeni olay" değildir; ERP eski vardiyalarla dolmaz, canlı bildirim de gitmez. | Kurulumda yazılan geçmiş ERP'de hiç görünmez; gerekirse ayrı bir aktarım gerekir. |
@@ -483,6 +508,8 @@ Her kararın bir getirisi ve bir bedeli var. Kapsam dışı bırakılanlar ayrı
 
 Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı ve sıradaki adımlardır:
 
+- **PostgreSQL:** ekrandan yedek / geri yükleme yoktur (`pg_dump`), SQLite verisi otomatik taşınmaz, sıralama kuralı veritabanının
+  collation ayarına bağlıdır.
 - **Makine bağlantısı gerçek PLC'de denenmedi;** simülatörle uçtan uca çalışır. Okuma periyodiktir (abonelik değil)
   ve yalnızca duruş / sayaç / neden sinyallerini okur; hız, sıcaklık gibi proses verileri ve makine tarafında
   zaman damgalı duruş geçmişi kapsam dışıdır.
@@ -498,8 +525,8 @@ Bu bir portföy projesi; aşağıdakiler bilerek kapsam dışında bırakıldı 
 - **Vardiya devir onayı** iki farklı yetkili gerektirir; tek yöneticili kurulumda devir onaylanamaz.
 - **Denetim zinciri anahtarsızdır;** dışarıda saklanan çapa ile kurcalama tespit edilir, ama çapanın dış sisteme
   otomatik gönderimi yoktur (ayrıntı Güvenlik bölümünde).
-- **Tek uygulama örneği için tasarlandı:** SQLite + süreç içi kilit (denetim zinciri, eşzamanlı kapanış) tek sunucuda
-  doğrudur. Birden çok örnek / yüksek erişilebilirlik için PostgreSQL / SQL Server ve veritabanı seviyesinde kilit
+- **Tek uygulama örneği için tasarlandı:** süreç içi kilit (denetim zinciri, eşzamanlı kapanış) tek sunucuda
+  doğrudur. Birden çok örnek / yüksek erişilebilirlik için (PostgreSQL desteklense de) veritabanı seviyesinde kilit
   (ör. `SELECT ... FOR UPDATE` ya da advisory lock) gerekir; iş kuralları servislerde olduğu için değişiklik veri
   katmanıyla sınırlı kalır. Canlı ekran da tek örnek içindir: birden çok örnekte SignalR için ortak bir ileti
   katmanı (Redis backplane ya da Azure SignalR) gerekir.
