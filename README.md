@@ -37,9 +37,9 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 | **Kanıt** | 603 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
-![Demo: makine durunca duruş kaydının kendiliğinden açılması ve canlı bildirim, ERP'den gelen iş emirleri, vardiya kapanışı ve OEE kilidi, üretim teyidinin ERP'ye gitmesi, ERP kapalıyken kuyrukta bekleyip kendiliğinden gönderilmesi, denetim izi, koyu tema ve telefon görünümü](docs/demo.gif)
+![Demo: rol bazlı giriş, gösterge paneli ve alarm merkezi, menü, ERP iş emirleri, vardiya kapanışı, operatör ekranından duruş girişi, filtreler, raporlar, Kullanım Rehberi ve koyu tema](docs/demo.gif)
 
-<sub>45 saniyelik tur: OPC UA ile makine durur → duruş kaydı açılır, ekrana canlı düşer → ERP'den iş emri gelir → kapanış formu iş emrini ve makine duruşlarını hazır getirir → OEE hesaplanıp kilitlenir → üretim teyidi ERP'ye gider → ERP kapalıyken teyit kuyrukta bekler, ERP açılınca kendiliğinden gider → denetim izi. Görüntüler uygulamanın ve sahte ERP'nin gerçek ekranlarıdır (demo verisi). Yüksek çözünürlüklü video: [docs/demo.mp4](docs/demo.mp4).</sub>
+<sub>50 saniyelik tur: giriş → gösterge paneli ve alarm merkezi → menü → ERP iş emirleri → vardiya kapanışı → operatör ekranından duruş kaydı → filtre ve kolon seçimi → raporlar → Kullanım Rehberi → koyu tema. Görüntüler uygulamanın gerçek ekranlarıdır (demo verisi, simülatör makineler). Yüksek çözünürlüklü video: [docs/demo.mp4](docs/demo.mp4).</sub>
 
 ---
 
