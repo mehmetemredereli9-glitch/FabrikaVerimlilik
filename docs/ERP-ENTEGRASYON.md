@@ -53,13 +53,13 @@ birimi. Eşleşmeyen kayıt adaptörde reddedilir (422), varsayılan bir değere
 | Adaptörün yanıtı | MES ne yapar | Adaptör ne zaman kullanmalı |
 |---|---|---|
 | `2xx` | Gönderildi | ERP teyidi kaydetti |
-| `409` + gövdede aynı `Idempotency-Key` | Başarı (tekrar) | Bu anahtar **aynı değerlerle** daha önce işlendi |
+| `409` + gövdede aynı `Idempotency-Key` | Başarı (tekrar) | Bu anahtar daha önce işlendi |
 | `400` / `404` / `422` / anahtarsız `409` | **Başarısız**: elle "Yeniden dene" ya da gerekçeyle "Vazgeç" | İş kuralı hatası: malzeme yok, sipariş kapalı, dönem kapalı |
 | `5xx`, `429`, `401`, `403`, zaman aşımı | Artan aralıkla 12 deneme (~5,5 saat), sonra Başarısız | Geçici hata |
 
-**Aynı anahtar farklı değerlerle gelirse adaptör `409` değil `422` dönmelidir** (iyi adet, fire, plan, duruş, iş emri
-karşılaştırılır). Bu, MES yedekten döndükten sonra kapanış farklı girildiğinde olur; `409` dönülürse fark sessizce
-kaybolur. Yönetici mesajdan **Vazgeç**er, kapanışın kilidini açıp yeniden kapatır: sıra 2 (düzeltme) gider.
+ERP'ye giden anahtar `hat/vardiya:sıra:özet` biçimindedir; özet iş değerlerinden üretilir. Adaptör teyidi **hat + vardiya**
+başına yazmalı; aynı vardiya için yeni anahtarla gelen teyit öncekinin **yerine geçmelidir**. MES yedekten döndükten
+sonra farklı girilen kapanış böylece sıra yine 1 olsa da ERP'ye ulaşır.
 
 Adaptör `Idempotency-Key` değerini ERP belge numarasıyla birlikte **kalıcı** saklamalıdır; çift teyit stoğu bozar.
 Hata cümlesi `ProblemDetails.title` alanında dönerse ERP ekranında görünür. Aynı vardiyanın mesajları sırayla gider.

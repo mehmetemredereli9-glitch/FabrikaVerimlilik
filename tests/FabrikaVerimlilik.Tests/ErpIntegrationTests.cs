@@ -72,18 +72,6 @@ public class ErpIntegrationTests : IDisposable
     // ------------------------------------------------------------------ Outbox (MES → ERP)
 
     [Fact]
-    public void DemoErp_SameKeyWithDifferentValues_IsRejected_NotTreatedAsDuplicate()
-    {
-        var state = new DemoErpState();
-        static JsonElement Body(int good, string messageId) =>
-            JsonSerializer.SerializeToElement(new { messageId, goodQuantity = good, scrapQuantity = 5 });
-
-        Assert.Equal(200, state.Accept("HAT-01/VRD-20261209-1:1", Body(400, "a")));
-        Assert.Equal(409, state.Accept("HAT-01/VRD-20261209-1:1", Body(400, "b"))); // yeniden giriş, aynı değerler
-        Assert.Equal(422, state.Accept("HAT-01/VRD-20261209-1:1", Body(390, "c")));
-    }
-
-    [Fact]
     public async Task Closing_QueuesAProductionConfirmation_InTheSameSave()
     {
         Assert.True((await CloseAsync(produced: 440, scrap: 5)).Success);
@@ -609,6 +597,24 @@ public class ErpIntegrationTests : IDisposable
 
     // ------------------------------------------------------------------ HTTP sözleşmesi
 
+    /// <summary>Yedekten dönüş: sıra yeniden 1'den başlar; anahtar yalnızca değerler aynıysa aynı kalmalı.</summary>
+    [Fact]
+    public async Task ReenteredClosure_GetsANewWireKeyOnlyWhenValuesDiffer()
+    {
+        async Task<string> WireKeyAsync(int good)
+        {
+            var handler = new StubHandler();
+            var client = new ErpHttpClient(new HttpClient(handler) { BaseAddress = new Uri("http://erp.test") }, Options.Create(new ErpOptions()));
+            var payload = System.Text.Json.JsonSerializer.Serialize(new { messageId = Guid.NewGuid(), goodQuantity = good });
+            await client.SendAsync(new ErpOutgoingMessage(Guid.NewGuid(), "HAT-02/VRD-1:1", "t", payload), default);
+            return handler.Request!.Headers.GetValues("Idempotency-Key").Single();
+        }
+
+        var sent = await WireKeyAsync(400);
+        Assert.Equal(sent, await WireKeyAsync(400));    // aynı değerler: ERP tekrarı tanır
+        Assert.NotEqual(sent, await WireKeyAsync(390)); // farklı değerler: ERP "zaten aldım" diyemez
+    }
+
     [Fact]
     public async Task HttpClient_SendsTheContractHeaders()
     {
@@ -623,7 +629,7 @@ public class ErpIntegrationTests : IDisposable
         var request = handler.Request!;
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal("http://erp.test/api/production-confirmations", request.RequestUri!.ToString());
-        Assert.Equal("HAT-02/VRD-1:1", request.Headers.GetValues("Idempotency-Key").Single());
+        Assert.StartsWith("HAT-02/VRD-1:1:", request.Headers.GetValues("Idempotency-Key").Single());
         Assert.Equal(id.ToString(), request.Headers.GetValues("X-Message-Id").Single());
         Assert.Equal("Bearer gizli-anahtar", request.Headers.Authorization!.ToString());
         Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);

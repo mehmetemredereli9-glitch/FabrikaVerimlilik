@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -51,7 +52,8 @@ public sealed class ErpHttpClient(HttpClient http, IOptions<ErpOptions> options)
         {
             Content = new StringContent(message.Payload, Encoding.UTF8, "application/json")
         };
-        request.Headers.Add("Idempotency-Key", message.IdempotencyKey);
+        var key = WireKey(message);
+        request.Headers.Add("Idempotency-Key", key);
         request.Headers.Add("X-Message-Id", message.MessageId.ToString());
         request.Headers.Add("X-Message-Type", message.Type);
         if (!string.IsNullOrWhiteSpace(settings.OutboundApiKey))
@@ -60,7 +62,7 @@ public sealed class ErpHttpClient(HttpClient http, IOptions<ErpOptions> options)
         try
         {
             using var response = await http.SendAsync(request, cancellationToken);
-            return await MapAsync(response, message.IdempotencyKey, cancellationToken);
+            return await MapAsync(response, message.IdempotencyKey, cancellationToken); // yankılanan anahtar bunu içerir
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -68,6 +70,21 @@ public sealed class ErpHttpClient(HttpClient http, IOptions<ErpOptions> options)
             return new ErpSendResult(ErpSendOutcome.Transient, Shorten(ex.Message));
         }
     }
+
+    /// <summary>
+    /// ERP'ye giden anahtar: kuyruk anahtarı + iş değerlerinin özeti. Yedekten dönüşte sıra numarası yeniden 1'den
+    /// başlar; farklı girilen kapanış aynı anahtarla gitseydi ERP "zaten aldım" (409) deyip eskisini tutardı.
+    /// </summary>
+    private static string WireKey(ErpOutgoingMessage message)
+    {
+        using var json = JsonDocument.Parse(message.Payload);
+        var values = string.Join('|', BusinessFields.Select(name => json.RootElement.TryGetProperty(name, out var v) ? v.ToString() : ""));
+        return $"{message.IdempotencyKey}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(values)))[..8]}";
+    }
+
+    // messageId / occurredAt yeniden girişte değişir; özete girmez.
+    private static readonly string[] BusinessFields =
+        { "type", "workOrderNo", "goodQuantity", "scrapQuantity", "plannedQuantity", "downtimeMinutes" };
 
     private static async Task<ErpSendResult> MapAsync(HttpResponseMessage response, string idempotencyKey, CancellationToken cancellationToken)
     {

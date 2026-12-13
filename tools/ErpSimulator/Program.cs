@@ -59,14 +59,6 @@ app.MapPost("/api/production-confirmations", async (HttpRequest request) =>
     var received = Received.From(key, body);
     if (!state.Confirmations.TryAdd(key, received))
     {
-        // Aynı anahtar farklı değerlerle: 409 denirse MES "gönderildi" sayar ve fark sessizce kaybolur.
-        var first = state.Confirmations[key];
-        if (first with { At = received.At } != received)
-        {
-            Out.Error($"Teyit REDDEDİLDİ (422): {key} · daha önce farklı değerlerle alındı");
-            return Results.Problem(title: "Bu anahtar farklı değerlerle daha önce alındı; ERP'deki kayıt değişmedi", statusCode: 422);
-        }
-
         Interlocked.Increment(ref state.Duplicates);
         Out.Info($"Tekrar gelen teyit tanındı: {key} (409, ikinci kez işlenmedi)");
         return Results.Conflict(new { title = "Bu teyit zaten alındı", idempotencyKey = key });
