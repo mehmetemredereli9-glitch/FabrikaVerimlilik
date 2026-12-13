@@ -1,3 +1,4 @@
+using System.Globalization;
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -39,16 +40,21 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
                 continue; // durum değişmedi, vardiya da aynı
 
             var open = await OpenRecordAsync(snapshot.LineCode, cancellationToken);
+
+            // Duruş vardiya sınırlarını aştıysa (uzun kesinti dahil) her vardiyaya ayrı kayıt: hiçbiri vardiyasından uzun olmaz.
+            var until = snapshot.Running ? store.Get(snapshot.LineCode)!.SinceUtc : now;
+            while (open is not null && ShiftCalendar.Containing(open.CreatedAt).EndUtc is var boundary && boundary < until
+                   && Close(open, boundary, now))
+            {
+                open = Open(snapshot, boundary, continuedReason: open.Title);
+                changes++;
+            }
+
             if (!snapshot.Running && open is null)
             {
                 if (previous is { Running: false })
                     continue; // süren duruşun kaydı yok (ör. kayıt silindi): yeniden açılmaz
                 Open(snapshot, store.Get(snapshot.LineCode)!.SinceUtc);
-                changes++;
-            }
-            else if (!snapshot.Running && open!.CreatedAt < shiftStart && Close(open, shiftStart, now))
-            {
-                Open(snapshot, shiftStart, continued: true);
                 changes++;
             }
             else if (snapshot.Running && open is not null && Close(open, store.Get(snapshot.LineCode)!.SinceUtc, now))
@@ -71,14 +77,17 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
             .OrderByDescending(r => r.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-    private void Open(MachineSnapshot snapshot, DateTime nowUtc, bool continued = false)
+    // continuedReason: vardiya sınırında bölünen kaydın başlığı; devam kaydı aynı nedeni taşır.
+    private OperationTaskRecord Open(MachineSnapshot snapshot, DateTime nowUtc, string? continuedReason = null)
     {
         var reason = MachineSignals.ReasonText(snapshot.StopReason);
         var record = new OperationTaskRecord
         {
-            Code = $"MKN-{snapshot.LineCode.Replace("-", string.Empty)}-{FactoryTime.ToFactoryLocal(nowUtc):HHmmss}",
+            // Devam kaydı gün de taşır: aynı sınır saati her gün yinelenir.
+            Code = $"MKN-{snapshot.LineCode.Replace("-", string.Empty)}-{FactoryTime.ToFactoryLocal(nowUtc).ToString(continuedReason is null ? "HHmmss" : "MMddHH", CultureInfo.InvariantCulture)}",
             Category = OperationRecordService.CategoryDowntime,
-            Title = $"{reason} (makine)" + (continued ? MachineSignals.ContinuationSuffix : string.Empty),
+            Title = continuedReason is null ? $"{reason} (makine)"
+                : continuedReason.Replace(MachineSignals.ContinuationSuffix, string.Empty) + MachineSignals.ContinuationSuffix,
             LineCode = snapshot.LineCode,
             ImpactMinutesOrQty = 0,
             Owner = MachineSignals.Owner,
@@ -88,6 +97,7 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
         db.OperationTaskRecords.Add(record);
         audit.Add(Actor, AuditModule, "Makine Duruşu Açıldı",
             $"{record.Code} ({record.LineCode}) | Neden: {reason} (kod {snapshot.StopReason}) | Sayaç: {snapshot.ProducedCount}");
+        return record;
     }
 
     private bool Close(OperationTaskRecord record, DateTime endUtc, DateTime nowUtc)

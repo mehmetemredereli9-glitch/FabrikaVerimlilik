@@ -32,12 +32,22 @@
                 </select>
             </div>
             <div class="col-md-2">
-                <label class="form-label small mb-1">Kayıp Nedeni</label>
-                <input type="text" name="title" class="form-control form-control-sm" placeholder="Neden açıklaması" required />
+                <label class="form-label small mb-1" for="fvReason">Duruş Nedeni</label>
+                <select name="reasonCode" id="fvReason" class="form-select form-select-sm" data-fv-reason required>
+                    <option value="">Seçin</option>
+                    @foreach (var r in DowntimeReasons.All)
+                    {
+                        <option value="@r.Code">@r.Label</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="fvNote">Not</label>
+                <input type="text" name="title" id="fvNote" class="form-control form-control-sm" placeholder="Fire için zorunlu" />
             </div>
             <div class="col-md-1">
                 <label class="form-label small mb-1" for="fvLossClass">Sınıf</label>
-                <select name="lossClass" id="fvLossClass" class="form-select form-select-sm" title="Yalnızca duruş için. Otomatik: neden metninden">
+                <select name="lossClass" id="fvLossClass" class="form-select form-select-sm" title="Yalnızca duruş için. Otomatik: nedenden">
                     <option value="">Otomatik</option>
                     @foreach (var c in LossClasses.All)
                     {
@@ -141,7 +151,7 @@
                     <tr>
                         <td class="text-nowrap small">@item.CreatedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm")</td>
                         <td class="fw-semibold">@item.Code</td>
-                        <td><span class="badge @badgeClass">@item.Category</span><div class="small text-muted">@item.LossClass</div></td>
+                        <td><span class="badge @badgeClass">@item.Category</span><div class="small text-muted">@DowntimeReasons.Label(item.ReasonCode)</div><div class="small text-muted">@item.LossClass</div></td>
                         <td>@item.Title</td>
                         <td>@item.LineCode</td>
                         <td>@item.ImpactMinutesOrQty</td>
@@ -193,8 +203,18 @@
                             </select>
                         </div>
                         <div class="col-md-8">
-                            <label class="form-label small">Açıklama</label>
-                            <input type="text" name="title" class="form-control form-control-sm" value="@item.Title" required />
+                            <label class="form-label small">Not / açıklama</label>
+                            <input type="text" name="title" class="form-control form-control-sm" value="@(item.Title == DowntimeReasons.Label(item.ReasonCode) ? "" : item.Title)" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Duruş nedeni</label>
+                            <select name="reasonCode" class="form-select form-select-sm">
+                                <option value="">Otomatik (nottan)</option>
+                                @foreach (var r in DowntimeReasons.All)
+                                {
+                                    <option value="@r.Code" selected="@(item.ReasonCode == r.Code)">@r.Label</option>
+                                }
+                            </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small">Duruş sınıfı</label>

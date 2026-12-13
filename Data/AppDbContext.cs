@@ -248,6 +248,8 @@ public class AppDbContext : DbContext
                     // Kayıp sınıfı: operatör, makine ve tohum verisi aynı noktadan sınıflanır.
                     r.LossClass = r.CategoryKey != ListFilter.Normalize(OperationRecordService.CategoryDowntime) ? string.Empty
                         : r.LossClass.Length > 0 ? r.LossClass : LossClasses.Classify(r.Title);
+                    r.ReasonCode = r.CategoryKey != ListFilter.Normalize(OperationRecordService.CategoryDowntime) ? string.Empty
+                        : r.ReasonCode.Length > 0 ? r.ReasonCode : DowntimeReasons.FromText(r.Title);
                     break;
                 case AuditLogRecord a:
                     a.UserKey = ListFilter.Normalize(a.UserName);

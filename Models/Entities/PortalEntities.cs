@@ -105,6 +105,9 @@ public class OperationTaskRecord
     /// </summary>
     public string LossClass { get; set; } = string.Empty;
 
+    /// <summary>Duruş nedeni kodu (<see cref="FabrikaVerimlilik.Services.DowntimeReasons"/>); Pareto buna göre gruplanır. Title yalnızca nottur.</summary>
+    public string ReasonCode { get; set; } = string.Empty;
+
     /// <summary>Kaydın oluşturulma anı (UTC): dashboard ve raporlar dönemi, vardiya kapanışı vardiyayı buna göre bulur.</summary>
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

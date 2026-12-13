@@ -33,7 +33,7 @@ public sealed class BrowserTests(AppFixture app) : IClassFixture<AppFixture>
         await page.GotoAsync("/Portal/Operator");
         var form = page.Locator("form:has(input[name=category][value='Duruş'])");
         await form.Locator("input[name=lineCode] + label").First.ClickAsync();
-        await form.Locator("input[name=title] + label").First.ClickAsync();
+        await form.Locator("input[name=reasonCode] + label").First.ClickAsync();
         await form.Locator("button[type=submit]").ClickAsync();
         await Expect(page.Locator(".alert-success")).ToBeVisibleAsync();
     });

@@ -516,6 +516,10 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("SearchKey")
                         .IsRequired()
                         .HasColumnType("text");

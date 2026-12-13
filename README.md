@@ -34,7 +34,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 |---|---|
 | **Kimin için** | 3 vardiyalı, birden çok üretim hattı olan bir fabrikada **vardiya mühendisi**, **üretim müdürü** ve **operatör**. |
 | **Ana senaryo** | Makine durunca duruş kaydı **OPC UA üzerinden kendiliğinden açılır** (operatör de elle girebilir) → vardiya sonunda mühendis gün + vardiyayı seçer, kayıplar kayıtlardan **otomatik gelir** → OEE hesaplanır ve kapanış **kilitlenir** → üretim, ERP'den gelen **iş emrine** sayılır ve teyit ERP'ye **kayıpsız** gider → müdür dashboard'da ve raporda izler. Kilitli veriye dokunmak **gerekçe** ister; her değişiklik önceki / yeni değerleriyle **hash zincirli denetim izinde**. |
-| **Kanıt** | 603 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
+| **Kanıt** | 650'yi aşkın otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
 ![Demo: rol bazlı giriş, OPC UA ile canlı OEE, alarm merkezi, operatör ekranı, MTBF/MTTR ve SPC, ERP mesaj kuyruğu, şifreli yedek, MFA ve güvenlik denetim izi](docs/demo.gif)
@@ -251,7 +251,9 @@ iki kez cezalandırılmaz (standart OEE tanımı).
 Üretim & OEE Raporu ekranında:
 
 - **Kayıp dağılımı:** her duruş neden metninden *Arıza*, *Planlı* ya da *Malzeme / Organizasyon* sınıfına ayrılır
-  (formda değiştirilebilir). **MTBF / MTTR yalnızca arızaları sayar.**
+  (formda değiştirilebilir). **MTBF / MTTR yalnızca arızaları ve yalnızca kapanmış vardiyaları sayar;**
+  MTBF = (planlanan süre − malzeme / organizasyon beklemesi − arıza duruşu) / arıza sayısı.
+- **Duruş nedeni kodlu:** kayıt formları nedeni listeden seçer, serbest metin yalnızca nottur; Pareto koda göre gruplar.
 - **SPC, hat başına:** OEE için tekil değer kartı (σ = MR̄ / 1,128), fire oranı için p kartı (değişken limit). Western
   Electric kuralları (1 nokta 3σ dışında; 3'ün 2'si 2σ, 5'in 4'ü 1σ dışında; 8 nokta aynı tarafta) kural adıyla işaretlenir.
   Limitler bir başlangıç döneminden hesaplanıp sabitlenebilir (aşama I / aşama II).
@@ -484,7 +486,7 @@ Yük testi sonuçları ve sınırları: [docs/PERFORMANS.md](docs/PERFORMANS.md)
 dotnet test tests/FabrikaVerimlilik.Tests
 ```
 
-**603 test** (5'i PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
+**650'yi aşkın test** (5'i PostgreSQL ister, bağlantı verilmezse atlanır), iki katman:
 
 - **Birim / servis testleri** (gerçek motorla, bellekte SQLite): OEE formülü, vardiya kilidi ve revizyon,
   rapor toplamları, duruş / fire kayıt kuralları ve dönem filtresi, vardiya takvimi ve saat dilimi (gece yarısı /

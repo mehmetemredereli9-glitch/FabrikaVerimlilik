@@ -14,7 +14,8 @@ public sealed record OperationRecordInput(
     int ImpactMinutesOrQty,
     string? Owner,
     string? Status = null,
-    string? LossClass = null); // yalnızca duruş; boşsa neden metninden sınıflanır
+    string? LossClass = null, // yalnızca duruş; boşsa neden kodundan / metninden sınıflanır
+    string? ReasonCode = null); // yalnızca duruş; boşsa metinden eşlenir
 
 /// <summary>Liste ve CSV filtresi. Tarihler dahil (bitiş gününün tamamı).</summary>
 public sealed record OperationRecordFilter(
@@ -217,6 +218,13 @@ public sealed class OperationRecordService
         var owner = string.IsNullOrWhiteSpace(input.Owner) ? actor.DisplayName : input.Owner.Trim();
         var validLines = await ProductionLineCatalog.ActiveCodesAsync(_db, cancellationToken);
 
+        var isDowntime = category == CategoryDowntime;
+        var reason = isDowntime ? DowntimeReasons.Find(input.ReasonCode) : null;
+        if (isDowntime && reason is null && !string.IsNullOrWhiteSpace(input.ReasonCode))
+            return "Geçersiz duruş nedeni.";
+        if (title.Length == 0 && reason is not null)
+            title = reason.Label; // not yazılmadıysa açıklama nedenin adıdır
+
         var error = Validate(code, category, status, title, line, input.ImpactMinutesOrQty, owner, allowedCategories, validLines);
         if (error is not null)
             return error;
@@ -227,11 +235,19 @@ public sealed class OperationRecordService
         if (duplicate)
             return $"'{code}' kodlu kayıt zaten mevcut. Benzersiz bir kod girin.";
 
-        // Kayıp sınıfı: seçildiyse o; neden ve tür değişmediyse eskisi; yoksa neden metninden.
-        var lossClass = category != CategoryDowntime ? string.Empty
-            : LossClasses.Parse(input.LossClass)
-              ?? (!isNew && record.Category == category && record.Title == title && record.LossClass.Length > 0
-                  ? record.LossClass : LossClasses.Classify(title));
+        // Neden kodu: seçildiyse o; neden ve tür değişmediyse eskisi; yoksa metinden.
+        var unchanged = !isNew && record.Category == category && record.Title == title;
+        var reasonCode = !isDowntime ? string.Empty
+            : reason?.Code ?? (unchanged && record.ReasonCode.Length > 0 ? record.ReasonCode : DowntimeReasons.FromText(title));
+
+        // Kayıp sınıfı: seçildiyse o; neden değişmediyse eskisi; yoksa seçilen nedenin sınıfı, o da yoksa metinden.
+        var chosen = LossClasses.Parse(input.LossClass);
+        var reasonChanged = !isNew && record.ReasonCode != reasonCode;
+        if (reasonChanged && chosen == record.LossClass)
+            chosen = null; // formda eski sınıf seçili geldi; yeni nedenin sınıfı geçerli
+        var lossClass = !isDowntime ? string.Empty
+            : chosen ?? (unchanged && !reasonChanged && record.LossClass.Length > 0 ? record.LossClass
+                : reason is null || reason.Code == DowntimeReasons.Other ? LossClasses.Classify(title) : reason.LossClass);
 
         // Kilitli bir vardiya kapanışında sayılmış kayıp sessizce değiştirilemez: kapanıştaki toplam ile kayıtlar ayrışır.
         if (!isNew && record.ShiftClosureId is { } closureId &&
@@ -256,6 +272,7 @@ public sealed class OperationRecordService
         record.ImpactMinutesOrQty = input.ImpactMinutesOrQty;
         record.Owner = owner;
         record.LossClass = lossClass;
+        record.ReasonCode = reasonCode;
         return null;
     }
 

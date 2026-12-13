@@ -70,6 +70,21 @@ public class MachineTests : IDisposable
         Assert.EndsWith(MachineSignals.ContinuationSuffix, records[1].Title);
     }
 
+    /// <summary>17:00'de başlayan duruş, hiç okuma gelmeden ertesi gün 09:00'da biter: üç vardiya.</summary>
+    [Fact]
+    public async Task LongOutage_GetsOneRecordPerShift_NoneLongerThanItsShift()
+    {
+        _clock.Advance(TimeSpan.FromHours(1));
+        await ApplyAsync(Stopped());
+        _clock.Advance(TimeSpan.FromHours(16));
+        await ApplyAsync(Running());
+
+        var records = await MachineRecordsAsync();
+        Assert.Equal(new[] { 420, 480, 60 }, records.Select(r => r.ImpactMinutesOrQty));
+        Assert.All(records, r => Assert.Equal("Kapandı", r.Status));
+        Assert.Equal(3, records.Select(r => r.Code).Distinct().Count());
+    }
+
     [Fact]
     public async Task OngoingStop_IsNotLockedIntoAClosure()
     {

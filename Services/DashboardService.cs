@@ -130,7 +130,7 @@ public sealed class DashboardService
         var downtimeTasks = await _db.OperationTaskRecords.AsNoTracking()
             .Where(t => t.CreatedAt >= periodStartUtc && t.CategoryKey == "duruş")
             .OrderBy(t => t.Id) // Pareto'da eşit süreli nedenler kayıt sırasıyla kalır
-            .Select(t => new OperationTaskRecord { Title = t.Title, ImpactMinutesOrQty = t.ImpactMinutesOrQty })
+            .Select(t => new OperationTaskRecord { Title = t.Title, ReasonCode = t.ReasonCode, ImpactMinutesOrQty = t.ImpactMinutesOrQty })
             .ToListAsync();
         var pareto = BuildPareto(downtimeTasks);
 
@@ -192,8 +192,8 @@ public sealed class DashboardService
     public static List<ParetoItem> BuildPareto(IEnumerable<OperationTaskRecord> downtimeTasks)
     {
         var grouped = downtimeTasks
-            .GroupBy(t => string.IsNullOrWhiteSpace(t.Title) ? "(Açıklamasız)" : t.Title.Trim(), StringComparer.CurrentCultureIgnoreCase)
-            .Select(g => (Reason: g.Key, Minutes: g.Sum(t => Math.Max(0, t.ImpactMinutesOrQty))))
+            .GroupBy(t => t.ReasonCode.Length > 0 ? t.ReasonCode : DowntimeReasons.FromText(t.Title))
+            .Select(g => (Reason: DowntimeReasons.Label(g.Key), Minutes: g.Sum(t => Math.Max(0, t.ImpactMinutesOrQty))))
             .Where(x => x.Minutes > 0)
             .OrderByDescending(x => x.Minutes)
             .ToList();

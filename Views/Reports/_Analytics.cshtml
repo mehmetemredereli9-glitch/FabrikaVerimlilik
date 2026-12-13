@@ -18,16 +18,16 @@
     {
         <div class="table-responsive">
             <table class="table table-sm mb-0">
-                <thead><tr><th>Hat</th><th class="text-end">Arıza</th><th class="text-end">Arıza duruşu (dk)</th><th class="text-end">Planlanan (dk)</th><th class="text-end">MTBF (dk)</th><th class="text-end">MTTR (dk)</th></tr></thead>
+                <thead><tr><th>Hat</th><th class="text-end">Arıza</th><th class="text-end">Arıza duruşu (dk)</th><th class="text-end">Planlanan (dk)</th><th class="text-end">Bekleme (dk)</th><th class="text-end">MTBF (dk)</th><th class="text-end">MTTR (dk)</th></tr></thead>
                 <tbody>
                     @foreach (var r in Model.Reliability)
                     {
-                        <tr><td>@r.LineCode</td><td class="text-end">@r.Failures</td><td class="text-end">@r.DowntimeMinutes</td><td class="text-end">@r.PlannedMinutes</td><td class="text-end">@Num(r.Mtbf)</td><td class="text-end">@Num(r.Mttr)</td></tr>
+                        <tr><td>@r.LineCode</td><td class="text-end">@r.Failures</td><td class="text-end">@r.DowntimeMinutes</td><td class="text-end">@r.PlannedMinutes</td><td class="text-end">@r.WaitingMinutes</td><td class="text-end">@Num(r.Mtbf)</td><td class="text-end">@Num(r.Mttr)</td></tr>
                     }
                 </tbody>
             </table>
         </div>
-        <div class="card-footer small text-muted">Yalnızca "Arıza" sınıfındaki duruşlar sayılır (planlı ve malzeme / organizasyon duruşları değil). MTBF = (planlanan − arıza duruşu) / arıza; MTTR = arıza duruşu / arıza. Yalnızca duruş kaydı girilen arızalar sayılır; toplam, vardiya kapanışındaki duruştan az olabilir.</div>
+        <div class="card-footer small text-muted">Yalnızca "Arıza" sınıfındaki duruşlar sayılır (planlı ve malzeme / organizasyon duruşları değil). MTBF = (planlanan − malzeme / organizasyon beklemesi − arıza duruşu) / arıza; yalnızca kapanmış vardiyalar sayılır; MTTR = arıza duruşu / arıza. Yalnızca duruş kaydı girilen arızalar sayılır; toplam, vardiya kapanışındaki duruştan az olabilir.</div>
     }
 </div>
 

@@ -61,4 +61,32 @@ public class AnalyticsTests
         Assert.Equal(2.0, rows[0].Rate);
         Assert.Equal(0, rows[1].Rate);
     }
+
+    [Fact]
+    public async Task Mtbf_CountsOnlyStopsOfClosedShifts_AndDeductsWaiting()
+    {
+        using var database = new TestDatabase();
+        var day = new DateOnly(2026, 12, 9);
+        await using (var db = database.CreateContext())
+        {
+            db.ShiftClosures.Add(new ShiftClosureRecord { ShiftCode = "VRD-20261209-1", LineCode = "HAT-01", ShiftDate = day, ShiftNo = 1, IsLocked = true, BreakMinutes = 30 });
+            // 1. vardiya kapalı: 30 dk arıza + 50 dk malzeme bekleme. 2. vardiya henüz kapanmadı: 200 dk arıza.
+            db.OperationTaskRecords.AddRange(
+                Stop("DUR-1", "Sensör arızası", 30, ShiftCalendar.Of(day, 1).StartUtc.AddHours(1)),
+                Stop("DUR-2", "Malzeme bekleme", 50, ShiftCalendar.Of(day, 1).StartUtc.AddHours(2)),
+                Stop("DUR-3", "Sensör arızası", 200, ShiftCalendar.Of(day, 2).StartUtc.AddHours(1)));
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = database.CreateContext();
+        var report = await new ShiftReportService(read).BuildAsync(ShiftReportFilter.Create(day, day, null, null, day));
+        var line = Assert.Single((await Analytics.BuildAsync(read, report)).Reliability!);
+
+        Assert.Equal(1, line.Failures);
+        Assert.Equal(30, line.DowntimeMinutes);
+        Assert.Equal(450 - 50 - 30, line.Mtbf); // (planlanan − bekleme − arıza) / 1
+    }
+
+    private static OperationTaskRecord Stop(string code, string title, int minutes, DateTime createdAt) =>
+        new() { Code = code, Category = "Duruş", Title = title, LineCode = "HAT-01", ImpactMinutesOrQty = minutes, CreatedAt = createdAt };
 }

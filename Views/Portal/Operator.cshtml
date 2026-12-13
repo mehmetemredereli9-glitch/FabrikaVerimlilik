@@ -6,8 +6,10 @@
     var line = Model.Lines.Contains(Model.SelectedLine ?? "") ? Model.SelectedLine : null;
     var forms = new[]
     {
-        (Category: "Duruş", Heading: "Duruş gir", Unit: "Süre (dakika)", Value: 5, Max: OperationRecordService.MaxDowntimeMinutes, Reasons: new[] { "Kalıp sıkışması", "Malzeme bekleme", "Sensör arızası", "Hidrolik basınç düşük", "Konveyör arızası", "Diğer duruş" }),
-        (Category: "Fire", Heading: "Fire gir", Unit: "Adet", Value: 1, Max: OperationRecordService.MaxImpact, Reasons: new[] { "Ölçü hatası", "Yüzey çiziği", "Kaynak hatası", "Montaj hatası", "Malzeme kusuru", "Diğer fire" })
+        (Category: "Duruş", Heading: "Duruş gir", Unit: "Süre (dakika)", Value: 5, Max: OperationRecordService.MaxDowntimeMinutes, Field: "reasonCode", Reasons: new[] { "KALIP_SIKISMA", "MALZEME", "SENSOR", "HIDROLIK", "KONVEYOR", DowntimeReasons.Other }
+            .Select(c => (Value: c, Label: DowntimeReasons.Label(c))).ToArray()),
+        (Category: "Fire", Heading: "Fire gir", Unit: "Adet", Value: 1, Max: OperationRecordService.MaxImpact, Field: "title", Reasons: new[] { "Ölçü hatası", "Yüzey çiziği", "Kaynak hatası", "Montaj hatası", "Malzeme kusuru", "Diğer fire" }
+            .Select(t => (Value: t, Label: t)).ToArray())
     };
 }
 
@@ -38,12 +40,19 @@
                                 @for (var i = 0; i < f.Reasons.Length; i++)
                                 {
                                     <div class="col-6">
-                                        <input type="radio" class="btn-check" name="title" id="@(f.Category)-r@(i)" value="@f.Reasons[i]" required />
-                                        <label class="btn btn-outline-secondary w-100 h-100 d-flex align-items-center justify-content-center" for="@(f.Category)-r@(i)">@f.Reasons[i]</label>
+                                        <input type="radio" class="btn-check" name="@f.Field" id="@(f.Category)-r@(i)" value="@f.Reasons[i].Value" required />
+                                        <label class="btn btn-outline-secondary w-100 h-100 d-flex align-items-center justify-content-center" for="@(f.Category)-r@(i)">@f.Reasons[i].Label</label>
                                     </div>
                                 }
                             </div>
                         </fieldset>
+                        @if (f.Field == "reasonCode")
+                        {
+                            <div>
+                                <label class="fv-stat-label" for="durus-not">Not (isteğe bağlı)</label>
+                                <input type="text" name="title" id="durus-not" class="form-control" minlength="4" maxlength="250" />
+                            </div>
+                        }
                         <div>
                             <label class="fv-stat-label" for="@(f.Category)-n">@f.Unit</label>
                             <div class="input-group">

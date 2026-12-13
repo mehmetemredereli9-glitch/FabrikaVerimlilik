@@ -86,19 +86,19 @@ public static class DbInitializer
     }
 
     /// <summary>
-    /// Kayıp sınıfı alanı sonradan eklendi: sınıfsız eski duruş kayıtları neden metninden sınıflanır
+    /// Kayıp sınıfı ve neden kodu alanları sonradan eklendi: boş olan eski duruş kayıtları neden metninden doldurulur
     /// (AppDbContext kaydederken doldurur). İdempotenttir.
     /// </summary>
     private static async Task BackfillLossClassesAsync(AppDbContext db, ILogger logger)
     {
         var downtimeKey = ListFilter.Normalize(OperationRecordService.CategoryDowntime);
-        var records = await db.OperationTaskRecords.Where(r => r.CategoryKey == downtimeKey && r.LossClass == "").ToListAsync();
+        var records = await db.OperationTaskRecords.Where(r => r.CategoryKey == downtimeKey && (r.LossClass == "" || r.ReasonCode == "")).ToListAsync();
         if (records.Count == 0)
             return;
         foreach (var r in records)
             db.Entry(r).State = EntityState.Modified;
         await db.SaveChangesAsync();
-        logger.LogInformation("{Count} duruş kaydı kayıp sınıfına ayrıldı.", records.Count);
+        logger.LogInformation("{Count} duruş kaydına kayıp sınıfı / neden kodu yazıldı.", records.Count);
     }
 
     /// <summary>

@@ -185,9 +185,21 @@ public class DashboardServiceTests : IDisposable
 
         var pareto = DashboardService.BuildPareto(tasks);
 
-        Assert.Equal(new[] { "Sensör", "Rulman", "Malzeme" }, pareto.Select(p => p.Reason)); // 60, 50, 10
+        Assert.Equal(new[] { "Sensör arızası", "Rulman arızası", "Malzeme bekleme" }, pareto.Select(p => p.Reason)); // 60, 50, 10
         Assert.Equal(50, pareto[1].Minutes);  // aynı neden birleştirildi
         Assert.Equal(100.0, pareto[^1].CumulativePercent);
+    }
+
+    [Fact]
+    public void Pareto_GroupsSpellingVariantsAndContinuationsUnderOneReason()
+    {
+        var tasks = new[] { "Sensör arızası (makine)", "Sensör arızası (makine) - devam", "SENSOR ARIZASI", "sensör hatası" }
+            .Select(t => new OperationTaskRecord { Category = "Duruş", Title = t, ImpactMinutesOrQty = 10 })
+            .Append(new OperationTaskRecord { Category = "Duruş", Title = "hat 2'de yine durdu", ReasonCode = "SENSOR", ImpactMinutesOrQty = 5 });
+
+        var item = Assert.Single(DashboardService.BuildPareto(tasks));
+
+        Assert.Equal(("Sensör arızası", 45), (item.Reason, item.Minutes));
     }
 
     [Theory]

@@ -48,7 +48,7 @@ Birçok fabrikada OEE hâlâ Excel'de, vardiya sonunda elle tutuluyor. Veri geç
 
 ## Kalite
 
-- **630'u aşkın otomatik test:** birim, entegrasyon, yetki matrisi, PostgreSQL.
+- **650'yi aşkın otomatik test:** birim, entegrasyon, yetki matrisi, PostgreSQL.
 - **Bağımsız OPC UA sunucusu:** bağlantı, CI'da Microsoft'un `opc-plc` sunucusuna karşı test edilir. Bu sunucuyu biz yazmadık.
 - **Derleme:** her derleme 0 uyarıyla geçmek zorunda (`-warnaserror`). Bağımlılıklarda bilinen açık taraması yapılır.
 - **Yük testi:** k6 ile 50, 100 ve 500 kullanıcı ve 5 dakikalık dayanıklılık testi.

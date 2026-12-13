@@ -4,11 +4,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FabrikaVerimlilik.Services;
 
-public sealed record LineReliability(string LineCode, int Failures, long DowntimeMinutes, long PlannedMinutes)
+public sealed record LineReliability(string LineCode, int Failures, long DowntimeMinutes, long PlannedMinutes, long WaitingMinutes = 0)
 {
-    /// <summary>Ortalama arıza arası süre (dk) = (planlanan süre − arıza duruşu) / arıza sayısı. Hesaplanamıyorsa null.</summary>
+    /// <summary>Ortalama arıza arası süre (dk) = (planlanan süre − bekleme − arıza duruşu) / arıza sayısı; bekleme = malzeme / organizasyon
+    /// duruşu (makine çalışmıyor, arıza da yapamaz). Planlı duruş planlanan süreden zaten düşülmüştür. Hesaplanamıyorsa null.</summary>
     public double? Mtbf => Failures > 0 && PlannedMinutes > 0
-        ? Math.Max(0, PlannedMinutes - DowntimeMinutes) / (double)Failures : null;
+        ? Math.Max(0, PlannedMinutes - WaitingMinutes - DowntimeMinutes) / (double)Failures : null;
 
     /// <summary>Ortalama onarım süresi (dk) = arıza duruşu / arıza sayısı.</summary>
     public double? Mttr => Failures > 0 ? DowntimeMinutes / (double)Failures : null;
@@ -39,8 +40,11 @@ public static class Analytics
     /// vardiyalarının planlanan üretim süreleri toplamı.
     /// </summary>
     public static List<LineReliability> Reliability(IEnumerable<ShiftClosureRecord> closures,
-        IEnumerable<(string LineCode, int Minutes, bool Continued)> failures)
+        IEnumerable<(string LineCode, int Minutes, bool Continued)> failures,
+        IEnumerable<(string LineCode, int Minutes)>? waiting = null)
     {
+        var idle = (waiting ?? []).GroupBy(d => ProductionLineCatalog.Normalize(d.LineCode))
+            .ToDictionary(g => g.Key, g => g.Sum(d => (long)Math.Max(0, d.Minutes)));
         var planned = closures.GroupBy(c => ProductionLineCatalog.Normalize(c.LineCode))
             .ToDictionary(g => g.Key, g => g.Sum(c => (long)c.PlannedMinutes));
         var byLine = failures.GroupBy(d => ProductionLineCatalog.Normalize(d.LineCode))
@@ -48,7 +52,7 @@ public static class Analytics
 
         return planned.Keys.Union(byLine.Keys).Order(StringComparer.Ordinal)
             .Select(line => new LineReliability(line, byLine.GetValueOrDefault(line).Count,
-                byLine.GetValueOrDefault(line).Minutes, planned.GetValueOrDefault(line)))
+                byLine.GetValueOrDefault(line).Minutes, planned.GetValueOrDefault(line), idle.GetValueOrDefault(line)))
             .ToList();
     }
 
@@ -100,12 +104,23 @@ public static class Analytics
             var to = FactoryTime.DayStartUtc(filter.To.AddDays(1));
             var stops = (await db.OperationTaskRecords.AsNoTracking()
                     .Where(t => t.CreatedAt >= from && t.CreatedAt < to && t.CategoryKey == "duruş")
-                    .Select(t => new { t.LineCode, t.LossClass, t.ImpactMinutesOrQty, Continued = t.Title.EndsWith(MachineSignals.ContinuationSuffix) })
+                    .Select(t => new { t.LineCode, t.LossClass, t.CreatedAt, t.ShiftClosureId, t.ImpactMinutesOrQty, Continued = t.Title.EndsWith(MachineSignals.ContinuationSuffix) })
                     .ToListAsync(cancellationToken))
                 .Where(d => filter.LineCode is null || ProductionLineCatalog.Normalize(d.LineCode) == filter.LineCode)
                 .ToList();
-            reliability = Reliability(chronological, stops.Where(d => d.LossClass == LossClasses.Failure)
-                .Select(d => (d.LineCode, d.ImpactMinutesOrQty, d.Continued)));
+            // MTBF'nin payı ve paydası aynı kapanmış vardiyalardan: açık vardiyanın duruşu sayılmaz.
+            var closedIds = chronological.Select(c => (int?)c.Id).ToHashSet();
+            var closedShifts = chronological.Select(c => (ProductionLineCatalog.Normalize(c.LineCode), c.ShiftDate, c.ShiftNo)).ToHashSet();
+            var closed = stops.Where(d =>
+            {
+                if (d.ShiftClosureId is not null)
+                    return closedIds.Contains(d.ShiftClosureId);
+                var shift = ShiftCalendar.Containing(d.CreatedAt); // kapanıştan sonra girilen / süresi yazılan kayıt
+                return closedShifts.Contains((ProductionLineCatalog.Normalize(d.LineCode), shift.Date, shift.ShiftNo));
+            }).ToList();
+            reliability = Reliability(chronological,
+                closed.Where(d => d.LossClass == LossClasses.Failure).Select(d => (d.LineCode, d.ImpactMinutesOrQty, d.Continued)),
+                closed.Where(d => d.LossClass == LossClasses.Organizational).Select(d => (d.LineCode, d.ImpactMinutesOrQty)));
             losses = Losses(stops.Select(d => (d.LineCode, d.LossClass, d.ImpactMinutesOrQty, d.Continued)));
         }
 

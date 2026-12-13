@@ -71,6 +71,13 @@
     });
 
     // <select data-auto-submit> / <input type="date" data-auto-submit> : değişince formu gönderir.
+    // Duruş nedeni yalnızca duruş kaydında zorunlu; fire kaydında seçilmez.
+    document.addEventListener('change', function (e) {
+        if (e.target.name !== 'category' || !e.target.form) return;
+        var reason = e.target.form.querySelector('[data-fv-reason]');
+        if (reason) reason.required = e.target.value === 'Duruş';
+    });
+
     document.addEventListener('change', function (e) {
         var el = e.target;
         if (!(el instanceof HTMLElement) || !el.hasAttribute('data-auto-submit') || !el.form) return;
