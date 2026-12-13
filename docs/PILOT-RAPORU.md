@@ -52,19 +52,16 @@ CI her push'ta 2 günlük kısa sürümü koşar.
 
 ## Bulunan hatalar ve düzeltmeleri
 
-İkisi de kısa (2 günlük) koşuda çıktı. İlk koşuda simülatördeki 29 makine duruşunun yalnızca 12'si MES'e yazılmıştı.
+İlk ikisi kısa (2 günlük) koşuda çıktı; üçüncüsü geri yüklemede 3 kapanışın aynı anahtarla yeniden gönderilmesinden görüldü. İlk koşuda simülatördeki 29 makine duruşunun yalnızca 12'si MES'e yazılmıştı.
 
 | # | Hata | Etki | Düzeltme | Test (`MachineTests`) |
 |---|---|---|---|---|
 | 1 | Makine duruşu sürerken vardiya kapatılınca süresi yazılmamış (0 dk) kayıt kapanışa bağlanıp kilitleniyordu. Makine tarafı bu kaydı hâlâ "açık duruş" sayıyordu. | O hatta **sonraki hiçbir makine duruşu kaydedilmiyordu.** HAT-02 OEE'si gerçek %91,2 yerine %98,6 görünüyordu. | Süren duruş kapanışa bağlanmaz; kilitli kalmış eski kayıt yeni duruşları engellemez. | `OngoingStop_IsNotLockedIntoAClosure`, `StaleLockedRecord_DoesNotSwallowLaterStops` |
 | 2 | Vardiya sınırını aşan duruşun tamamı başladığı vardiyaya yazılıyordu; o vardiya kapandıysa hiçbirine yazılmıyordu. | Vardiya duruş dakikası ve OEE yanlış. | Kayıt sınırda bölünür; "- devam" kaydı süreye sayılır, MTBF / MTTR'de ikinci arıza sayılmaz. | `StopAcrossShiftBoundary_IsSplitSoEachShiftGetsItsMinutes`, `ContinuationRecord_AddsMinutes_ButNotASecondFailure` |
+| 3 | Yedekten dönüşten sonra yeniden girilen kapanış aynı `Idempotency-Key` ile gidiyor, ERP `409` diyordu. | Değerler farklı girilirse ERP eskisini **sessizce** koruyor, MES "gönderildi" sayıyordu. | Aynı anahtar + farklı değer `422`: mesaj Başarısız olur (sahte ERP'ler ve sözleşme). Gerçek ERP adaptörü de bunu uygulamalı. | `ErpIntegrationTests.DemoErp_SameKeyWithDifferentValues_IsRejected_NotTreatedAsDuplicate` |
 
 ## Gözlemler (düzeltilmedi)
 
-- **Geri yükleme sonrası ERP:** yedekten sonra gönderilmiş bir teyit, kapanış yeniden girilince aynı
-  `Idempotency-Key` ile gider ve ERP onu tekrar sayar (bu koşuda 3 kapanış). Değerler aynı girildiği için fark çıkmadı.
-  **Farklı girilirse ERP eskisini sessizce korur.** Geri yüklemeden sonra ERP ile mutabakat gerekir
-  ([felaket kurtarma](FELAKET-KURTARMA.md)).
 - **ERP döndükten sonra bekleme:** yeniden deneme aralığı büyüdüğü için kuyruk hemen boşalmaz (en çok 1 saat).
   Bu koşuda 7 ve 3 dk; ilk kısa koşuda 2 saatlik kesintiden sonra 97 dk ölçüldü.
 - **OPC UA kopukken biten duruş** yeniden bağlanma anında kapanır (yukarıdaki 18 dk'lık fark; vardiya farkının en kötü

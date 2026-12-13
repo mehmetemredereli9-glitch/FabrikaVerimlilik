@@ -15,7 +15,7 @@ public static class InProcessSimulators
 
     public static bool Enabled(IConfiguration config) => config.GetValue<bool>("Demo:InProcessSimulators");
 
-    /// <summary>Sahte ERP'nin teyit ucu: tools/ErpSimulator ile aynı yol ve yanıtlar (401 / 400 / 503 / 409 / 200).</summary>
+    /// <summary>Sahte ERP'nin teyit ucu: tools/ErpSimulator ile aynı yol ve yanıtlar (401 / 400 / 503 / 409 / 422 / 200).</summary>
     public static void MapDemoErp(this IEndpointRouteBuilder app) =>
         app.MapPost(ConfirmationPath, (HttpRequest request, JsonElement body, DemoErpState state, IOptions<ErpOptions> options) =>
         {
@@ -28,8 +28,13 @@ public static class InProcessSimulators
                 return Results.Problem(title: "Idempotency-Key başlığı gerekli", statusCode: 400);
             if (state.TakeOutage(key))
                 return Results.Problem(title: "ERP bakımda (simülasyon)", statusCode: 503);
-            if (!state.Received.TryAdd(key, 0))
-                return Results.Conflict(new { title = "Bu teyit zaten alındı", idempotencyKey = key });
+            switch (state.Accept(key, body))
+            {
+                case StatusCodes.Status409Conflict:
+                    return Results.Conflict(new { title = "Bu teyit zaten alındı", idempotencyKey = key });
+                case StatusCodes.Status422UnprocessableEntity:
+                    return Results.Problem(title: DemoErpState.DifferentContent, statusCode: 422);
+            }
 
             return Results.Ok(new { received = true, erpDocument = $"CONF-{state.Received.Count:00000}" });
         }).AllowAnonymous().ExcludeFromDescription();
@@ -41,7 +46,20 @@ public sealed class DemoErpState
     private int _outagesLeft;
     private string? _outageKey;
 
-    public ConcurrentDictionary<string, byte> Received { get; } = new();
+    public const string DifferentContent = "Bu anahtar farklı değerlerle daha önce alındı; ERP'deki kayıt değişmedi";
+
+    public ConcurrentDictionary<string, string> Received { get; } = new();
+
+    // messageId / occurredAt yeniden girişte değişir; karşılaştırılan yalnızca iş değerleridir.
+    private static readonly string[] Business = { "type", "workOrderNo", "goodQuantity", "scrapQuantity", "plannedQuantity", "downtimeMinutes" };
+
+    /// <summary>200: ilk kez; 409: aynı teyit tekrar geldi; 422: aynı anahtar, farklı değerler (ör. yedekten dönüş sonrası).</summary>
+    public int Accept(string key, JsonElement body)
+    {
+        var content = string.Join('|', Business.Select(name => body.TryGetProperty(name, out var v) ? v.ToString() : ""));
+        var stored = Received.GetOrAdd(key, content);
+        return ReferenceEquals(stored, content) ? 200 : stored == content ? 409 : 422;
+    }
 
     /// <summary>
     /// Bu anahtar ilk <paramref name="times"/> denemede 503 alır: ziyaretçi "Bekliyor" durumunu ve yeniden denemeyi görür

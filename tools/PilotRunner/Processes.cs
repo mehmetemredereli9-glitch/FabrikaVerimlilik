@@ -175,6 +175,15 @@ public sealed partial class Client(string baseUrl, string initialPassword, strin
         return (response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
+    public async Task<string> MetricsAsync(string token)
+    {
+        var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "/metrics")
+        {
+            Headers = { Authorization = new("Bearer", token) }
+        });
+        return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync() : string.Empty;
+    }
+
     public async Task<HttpStatusCode> BrowseAsync()
     {
         await EnsureSessionAsync();

@@ -15,3 +15,4 @@ appsettings.*.local.json
 .env*
 Dockerfile
 docker-compose.yml
+artifacts/

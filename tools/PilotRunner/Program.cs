@@ -63,6 +63,7 @@ var inboundKey = "pilot-" + Guid.NewGuid().ToString("N");
 var outboundKey = "pilot-" + Guid.NewGuid().ToString("N");
 var initialPassword = "Ilk-" + Guid.NewGuid().ToString("N")[..12] + "7a";
 var password = "Pilot-" + Guid.NewGuid().ToString("N")[..12] + "7a";
+var metricsToken = Guid.NewGuid().ToString("N");
 var appEnv = new Dictionary<string, string>
 {
     ["ASPNETCORE_ENVIRONMENT"] = SimulationClock.EnvironmentName,
@@ -85,7 +86,9 @@ var appEnv = new Dictionary<string, string>
     ["Erp__BaseUrl"] = ErpUrl,
     ["Erp__PollSeconds"] = "1",
     ["Erp__InboundApiKey"] = inboundKey,
-    ["Erp__OutboundApiKey"] = outboundKey
+    ["Erp__OutboundApiKey"] = outboundKey,
+    ["Monitoring__Enabled"] = "true",
+    ["Monitoring__Token"] = metricsToken
 };
 
 // ---------------------------------------------------------------- senaryo (tohum sabit)
@@ -375,8 +378,15 @@ for (var i = 0; i < days * 3; i++)
     }
 }
 
+// Saatte bir: ekran + sağlık + /metrics (izleme aracının göreceği değerler).
+var metrics = new Metrics();
+async Task ScrapeAsync()
+{
+    if (app is not null)
+        metrics.Add(await client.MetricsAsync(metricsToken));
+}
 for (var t = start.AddHours(1); t < end; t = t.AddHours(1))
-    At(t, async () => { if (app is not null) await client.BrowseAsync(); });
+    At(t, async () => { if (app is not null) { await client.BrowseAsync(); await ScrapeAsync(); } });
 
 // Kesintiler: koşunun sabit oranlarında.
 DateTime Point(double fraction) => start.AddMinutes(Math.Round(days * 1440 * fraction));
@@ -421,6 +431,7 @@ foreach (var (fraction, minutes) in new[] { (0.18, 10), (0.52, 25), (0.88, 5) })
     });
     At(Point(fraction).AddMinutes(minutes), async () =>
     {
+        await ScrapeAsync(); // kopukken: izleme bunu görüyor mu
         var before = Reconnected();
         var watch = Stopwatch.StartNew();
         StartPlc();
@@ -581,4 +592,4 @@ finally
 
 return await Report.WriteAsync(new ReportInput(days, seed, outDir, Db, start, now, total.Elapsed, erpState, failures, shifts,
     operatorLedger.Select(o => o.Title).ToList(), timeline, client, appLog, samples, reconnects, restartSeconds,
-    outages, dropped, missedAcks, closureErrors, backupCount, maxBackupGap, rpo, rto, lostClosures, lostOperator, lostMachine, stopCounters));
+    outages, dropped, missedAcks, closureErrors, backupCount, maxBackupGap, rpo, rto, lostClosures, lostOperator, lostMachine, stopCounters, metrics));

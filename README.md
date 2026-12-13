@@ -100,7 +100,7 @@ veritabanı kaybı yaşatıldı.
 | Toparlanma | OPC UA ~2 sn, uygulama 1,6 sn, ERP kuyruğu 7 dk |
 | OEE doğruluğu | Gerçek değerden en çok **0,2 puan** fark |
 
-Pilot iki gerçek hata buldu (biri: makine dururken vardiya kapatılınca o hattın sonraki duruşları hiç kaydedilmiyordu); ikisi de
+Pilot üç gerçek hata buldu (biri: makine dururken vardiya kapatılınca o hattın sonraki duruşları hiç kaydedilmiyordu); üçü de
 düzeltildi. Yöntem, sınırlar ve tüm tablolar: **[docs/PILOT-RAPORU.md](docs/PILOT-RAPORU.md)**
 
 ## Ekran görüntüleri
@@ -411,7 +411,7 @@ sequenceDiagram
 |---|---|
 | Kapanış kaydedildi ama ERP'ye haber gitmedi (uygulama tam o an çöktü) | **Transactional outbox:** mesaj kapanışla **aynı veritabanı işleminde** yazılır (`ErpOutboxInterceptor`). Ya ikisi birden kaydolur ya hiçbiri. |
 | ERP kapalı / yavaş | Mesaj kuyrukta bekler; üstel artan aralıkla (10 sn → en çok 1 saat) 12 kez denenir. Kapanış hiç beklemez. |
-| Aynı teyit iki kez gitti (ağ tekrarı) | Her mesajın sabit bir `Idempotency-Key`'i var (`HAT-02/VRD-20261208-1:1`); ERP ikinciyi `409` ile geri çevirir ve yanıtta aynı anahtar varsa MES bunu başarı sayar. Anahtarsız bir `409` (ör. iş emri ERP'de kapalı) iş kuralı çatışmasıdır: başarı sayılmaz, mesaj Başarısız olur. |
+| Aynı teyit iki kez gitti (ağ tekrarı) | Her mesajın sabit bir `Idempotency-Key`'i var (`HAT-02/VRD-20261208-1:1`); ERP ikinciyi `409` ile geri çevirir ve yanıtta aynı anahtar varsa MES bunu başarı sayar. Aynı anahtar **farklı değerlerle** gelirse (yedekten dönüş sonrası) ERP `422` döner ve mesaj Başarısız olur. Anahtarsız bir `409` (ör. iş emri ERP'de kapalı) iş kuralı çatışmasıdır: başarı sayılmaz, mesaj Başarısız olur. |
 | Düzeltme, asıl teyitten önce gitti | Aynı vardiyanın mesajları **sırayla** gider: önceki gitmeden (ya da yönetici vazgeçmeden) sonraki gönderilmez; ERP kararsızken bile 3. mesaj 2.'yi geçemez. Sırası gelmeyenler sorguda elenir, kuyruğu tıkamaz: diğer vardiyalar etkilenmez. |
 | ERP mesajı reddetti (`422`: malzeme yok, iş emri kapalı...) | Tekrar denemek anlamsız: mesaj **Başarısız** olur, denetim izine ve yöneticilerin ekranına canlı bildirim düşer. Admin sorun giderilince **Yeniden dene**, teyit ERP'ye elle girildiyse gerekçe yazıp **Vazgeç** der (mesaj silinmez, vardiyanın sıradaki mesajları gider). |
 | Aynı vardiya / iş emri aynı anda iki kez yazıldı | Teyidin sıra numarası benzersiz anahtarla korunur, iş emri sürümü iyimser eşzamanlılık belirteciyle: ikinci yazma kaydedilmez, anlaşılır bir `409` / çakışma mesajı alır (testli). |

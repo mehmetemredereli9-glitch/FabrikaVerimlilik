@@ -72,6 +72,18 @@ public class ErpIntegrationTests : IDisposable
     // ------------------------------------------------------------------ Outbox (MES → ERP)
 
     [Fact]
+    public void DemoErp_SameKeyWithDifferentValues_IsRejected_NotTreatedAsDuplicate()
+    {
+        var state = new DemoErpState();
+        static JsonElement Body(int good, string messageId) =>
+            JsonSerializer.SerializeToElement(new { messageId, goodQuantity = good, scrapQuantity = 5 });
+
+        Assert.Equal(200, state.Accept("HAT-01/VRD-20261209-1:1", Body(400, "a")));
+        Assert.Equal(409, state.Accept("HAT-01/VRD-20261209-1:1", Body(400, "b"))); // yeniden giriş, aynı değerler
+        Assert.Equal(422, state.Accept("HAT-01/VRD-20261209-1:1", Body(390, "c")));
+    }
+
+    [Fact]
     public async Task Closing_QueuesAProductionConfirmation_InTheSameSave()
     {
         Assert.True((await CloseAsync(produced: 440, scrap: 5)).Success);

@@ -13,7 +13,7 @@ public sealed record ReportInput(int Days, int Seed, string OutDir, Func<AppDbCo
     List<string> Timeline, Client Client, string AppLog, List<(double Day, double Mb, double CpuSeconds, int Pid)> Samples,
     List<(double SimMinutes, double RealSeconds)> Reconnects, double RestartSeconds, List<(DateTime From, DateTime To)> Outages,
     int DroppedResponses, int MissedAcks, int ClosureErrors, int Backups, TimeSpan MaxBackupGap, TimeSpan Rpo, double Rto,
-    int LostClosures, int LostOperator, int LostMachine, List<(string Line, DateTime At, long Counter)> StopCounters);
+    int LostClosures, int LostOperator, int LostMachine, List<(string Line, DateTime At, long Counter)> StopCounters, Metrics Metrics);
 
 /// <summary>MES'e yazılanı simülatördeki gerçekle karşılaştırır; sonuc.md üretir.</summary>
 public static partial class Report
@@ -207,6 +207,12 @@ public static partial class Report
             ("Log'da error / critical satırı", errors.Count),
             ("Bellek (çalışma kümesi)", string.Join("<br>", memory)),
             ("CPU (toplam süreç sn / gerçek süre sn)", $"{segments.Sum(g => g[^1].CpuSeconds):0} / {r.Elapsed.TotalSeconds:0}"));
+        Table("/metrics örnekleri (deploy/monitoring alarm koşulları)",
+            ("Okunan / okunamayan örnek", $"{r.Metrics.Scrapes} / {r.Metrics.Empty}"),
+            ("En büyük yedek yaşı (alarm > 1800 sn)", $"{r.Metrics.MaxBackupAgeSeconds:0} sn"),
+            ("Başarısız ERP mesajı (alarm > 0)", r.Metrics.MaxErpFailed),
+            ("Makine bağlantısı kopuk görünen örnek", r.Metrics.MachineDisconnected),
+            ("Geri yükleme testi başarısız görünen örnek", r.Metrics.RestoreTestFailed));
         foreach (var group in errors.GroupBy(e => e).Take(10))
             md.AppendLine($"- `{group.Count()}× {group.Key}`");
 

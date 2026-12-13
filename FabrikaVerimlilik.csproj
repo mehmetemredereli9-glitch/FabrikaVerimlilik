@@ -56,6 +56,9 @@
     <Content Remove="tests/**;tools/**" />
     <!-- Yerel yedekler ve durum dosyaları (*.json) yayın çıktısına kopyalanmasın. -->
     <Content Remove="Backups/**;Yedek/**" />
+    <!-- Pilot simülasyonunun çalışma dosyaları. -->
+    <Content Remove="artifacts/**" />
+    <None Remove="artifacts/**" />
     <EmbeddedResource Remove="tests/**;tools/**" />
     <None Remove="tests/**;tools/**" />
   </ItemGroup>
