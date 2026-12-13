@@ -51,5 +51,15 @@ jobs:
           dotnet build tools/PilotRunner/PilotRunner.csproj -c Release
 
       - uses: github/codeql-action/analyze@v4
+        id: analyze
         with:
           category: /language:${{ matrix.language }}
+
+      # Bulgular Security sekmesine girmeden, çalıştırma sayfasında uyarı olarak da görünsün.
+      - name: Bulguları listele
+        env:
+          SARIF: ${{ steps.analyze.outputs.sarif-output }}
+        run: |
+          jq -r '.runs[].results[] | .locations[0].physicalLocation as $l
+            | "::warning file=\($l.artifactLocation.uri),line=\($l.region.startLine // 1)::\(.ruleId): \(.message.text | gsub("\n"; " "))"' "$SARIF"/*.sarif
+          echo "CodeQL bulgu sayısı: $(jq -s '[.[].runs[].results[]] | length' "$SARIF"/*.sarif)" | tee -a "$GITHUB_STEP_SUMMARY" | sed 's/^/::notice::/'
