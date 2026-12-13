@@ -103,6 +103,8 @@ veritabanı kaybı yaşatıldı.
 Pilot üç gerçek hata buldu (biri: makine dururken vardiya kapatılınca o hattın sonraki duruşları hiç kaydedilmiyordu); üçü de
 düzeltildi. Yöntem, sınırlar ve tüm tablolar: **[docs/PILOT-RAPORU.md](docs/PILOT-RAPORU.md)**
 
+Mülakat için tek sayfalık özet: **[docs/PROJE-OZETI.md](docs/PROJE-OZETI.md)**
+
 ## Ekran görüntüleri
 
 | Dashboard | Vardiya kapanışı |
