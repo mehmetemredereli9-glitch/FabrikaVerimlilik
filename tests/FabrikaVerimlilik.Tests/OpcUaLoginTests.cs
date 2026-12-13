@@ -1,5 +1,3 @@
-#pragma warning disable CS0618 // OPC UA kütüphanesinin 1.5 hattındaki eski işaretli yardımcıları
-
 using System.Net;
 using System.Net.Sockets;
 using FabrikaVerimlilik.PlcSimulator;
@@ -20,32 +18,42 @@ public sealed class OpcUaLoginTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private OpcUaMachineConnector Connector(int port, string? username = null, string? password = null) => new(
+    private OpcUaMachineConnector Connector(int port, string? username = null, string? password = null,
+        bool autoAccept = true, bool subscription = false) => new(
         Options.Create(new MachineOptions
         {
             Endpoint = $"opc.tcp://localhost:{port}",
             Username = username,
             Password = password,
-            Security = new() { PkiPath = "client", AutoAcceptUntrustedCertificates = true }
+            UseSubscription = subscription,
+            Security = new() { PkiPath = "client", AutoAcceptUntrustedCertificates = autoAccept }
         }),
         new HostingEnvironment { ContentRootPath = _root }, _log);
 
-    [Fact]
-    public async Task Login_AcceptsRightPassword_AndRejectsWrongOne()
+    /// <summary>Simülatörün sunucusu, yalnızca şifreli uç nokta ve kullanıcı adı/şifre girişiyle.</summary>
+    private async Task<ApplicationInstance> StartServerAsync(int port)
     {
-        var port = FreePort();
-        var application = new ApplicationInstance { ApplicationName = "Test PLC", ApplicationType = ApplicationType.Server };
+        var telemetry = DefaultTelemetry.Create(_ => { });
+        var application = new ApplicationInstance(telemetry) { ApplicationName = "Test PLC", ApplicationType = ApplicationType.Server };
         await application
             .Build("urn:FabrikaVerimlilik:TestPlc", "uri:FabrikaVerimlilik")
             .AsServer(new[] { $"opc.tcp://localhost:{port}" })
             .AddSignAndEncryptPolicies()
             .AddUserTokenPolicy(UserTokenType.UserName)
-            .AddSecurityConfiguration("CN=Test PLC", Path.Combine(_root, "server"))
+            .AddSecurityConfiguration(ApplicationConfigurationBuilder.CreateDefaultApplicationCertificates(
+                "CN=Test PLC", CertificateStoreType.Directory, Path.Combine(_root, "server", "own")), Path.Combine(_root, "server"))
             .SetAutoAcceptUntrustedCertificates(true)
-            .Create();
-        await application.CheckApplicationInstanceCertificates(false);
-        var server = new SimulatorServer(new[] { new LineSimulator("HAT-01", 60) }, "mes", "test-parolasi");
-        await application.Start(server);
+            .CreateAsync();
+        await application.CheckApplicationInstanceCertificatesAsync(false);
+        await application.StartAsync(new SimulatorServer(new[] { new LineSimulator("HAT-01", 60) }, telemetry, "mes", "test-parolasi"));
+        return application;
+    }
+
+    [Fact]
+    public async Task Login_AcceptsRightPassword_AndRejectsWrongOne()
+    {
+        var port = FreePort();
+        var application = await StartServerAsync(port);
         try
         {
             await using var right = Connector(port, "mes", "test-parolasi");
@@ -60,7 +68,28 @@ public sealed class OpcUaLoginTests : IDisposable
         }
         finally
         {
-            server.Stop();
+            await application.StopAsync();
+        }
+    }
+
+    /// <summary>Otomatik kabul kapalı: tanınmayan sunucu reddedilir; sertifikası elle trusted'a taşınınca bağlanır.</summary>
+    [Fact]
+    public async Task UntrustedServer_IsRejected_UntilItsCertificateIsTrusted()
+    {
+        var port = FreePort();
+        var application = await StartServerAsync(port);
+        try
+        {
+            await using var connector = Connector(port, "mes", "test-parolasi", autoAccept: false, subscription: true);
+            await Assert.ThrowsAnyAsync<ServiceResultException>(() => connector.ReadAsync(new[] { "HAT-01" }, CancellationToken.None));
+
+            OpcPlcTests.TrustRejectedCertificates(Path.Combine(_root, "client"));
+            var snapshot = Assert.Single(await connector.ReadAsync(new[] { "HAT-01" }, CancellationToken.None));
+            Assert.True(snapshot.Running);
+        }
+        finally
+        {
+            await application.StopAsync();
         }
     }
 
@@ -69,13 +98,14 @@ public sealed class OpcUaLoginTests : IDisposable
     [InlineData(90, false)]
     public async Task AppCertificate_ExpiringWithin30Days_IsLogged(int daysLeft, bool warns)
     {
-        using var certificate = CertificateFactory
-            .CreateCertificate("urn:FabrikaVerimlilik:MES", "FabrikaVerimlilik MES", "CN=FabrikaVerimlilik MES",
+        using var certificate = Opc.Ua.Security.Certificates.DefaultCertificateFactory.Instance
+            .CreateApplicationCertificate("urn:FabrikaVerimlilik:MES", "FabrikaVerimlilik MES", "CN=FabrikaVerimlilik MES",
                 new List<string> { Utils.GetHostName() })
             .SetNotBefore(DateTime.UtcNow.AddDays(-1))
             .SetNotAfter(DateTime.UtcNow.AddDays(daysLeft))
             .CreateForRSA();
-        certificate.AddToStore(CertificateStoreType.Directory, Path.Combine(_root, "client", "own"));
+        await certificate.AddToStoreAsync(CertificateStoreType.Directory, Path.Combine(_root, "client", "own"), null,
+            DefaultTelemetry.Create(_ => { }), CancellationToken.None);
 
         // Sunucu yok: sertifika bağlantıdan önce yüklenip denetlenir, ardından bağlantı hata verir.
         await using var connector = Connector(FreePort());

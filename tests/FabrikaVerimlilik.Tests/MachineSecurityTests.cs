@@ -61,7 +61,7 @@ public class MachineSecurityTests
         var snapshot = OpcUaMachineConnector.ToSnapshot("HAT-01", good, uncertain, bad, lastCount: 42)!;
         Assert.Equal(42, snapshot.ProducedCount);
         Assert.Equal(0, snapshot.StopReason);
-        Assert.Equal(good.SourceTimestamp, snapshot.SourceTimeUtc);
+        Assert.Equal((DateTime)good.SourceTimestamp, snapshot.SourceTimeUtc);
     }
 
     [Fact]

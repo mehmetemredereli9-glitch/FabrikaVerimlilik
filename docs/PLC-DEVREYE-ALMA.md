@@ -1,7 +1,14 @@
 # PLC devreye alma (Siemens S7-1500 ve benzeri OPC UA sunucuları)
 
-> Bu belge bir **hazırlık planıdır**. Uygulama yalnızca projedeki OPC UA simülatörüyle denendi; gerçek bir PLC'de
+> Bu belge bir **hazırlık planıdır**. Uygulama projedeki simülatörle ve bağımsız opc-plc sunucusuyla denendi; gerçek bir PLC'de
 > hiçbir adım doğrulanmadı. TIA Portal menü adları sürüme göre değişebilir; PLC üreticisinin belgesi esastır.
+>
+> **Bağımsız OPC UA sunucusuna (opc-plc) karşı CI'da doğrulandı.** Her CI çalışmasında Microsoft'un endüstriyel test
+> sunucusu `mcr.microsoft.com/iotedge/opc-plc` (bizim simülatörümüz değil) Docker'da başlatılır; connector ona
+> **Sign & Encrypt** ve kullanıcı adı/şifreyle bağlanır, sunucu sertifikası otomatik kabul kapalıyken **elle** trusted
+> klasörüne taşınır, artan `StepUp` sayacı okunur, konteyner durdurulup yeniden başlatılınca bağlantının geri geldiği
+> sınanır (`tests/.../OpcPlcTests.cs`). Bu, bizden bağımsız bir OPC UA yığınıyla uyumluluğu gösterir; **gerçek bir
+> PLC (S7-1500 vb.) hâlâ denenmedi** — PLC'ye özgü ayarlar, ağ, lisans ve saha koşulları doğrulanmış değildir.
 
 ## 1. Uygulamanın PLC'den beklediği sinyaller
 
@@ -22,7 +29,8 @@ tercih sırasıyla:
 1. TIA Portal'da bir **sunucu arayüzü** tanımlayıp (gerekirse SiOME ile hazırlanmış nodeset içe aktararak) yukarıdaki
    String NodeId'leri vermek.
 2. Araya bir OPC UA ağ geçidi koyup adları orada eşlemek.
-3. Uygulamada etiket eşlemesini yapılandırılabilir yapmak (bugün yok; `MachineSignals` içinde sabit).
+3. Uygulamada etiket eşlemesi: `Machines:Tags` ile her sinyale PLC düğümü verilir, ör.
+   `"Machines__Tags__HAT-01.ProducedCount": "nsu=urn:plc;s=\"DB_Hat1\".\"Sayac\""` (opc-plc testinde böyle eşlenir).
 
 Hangi yolun mümkün olduğu kullanılan CPU ve yazılım sürümüyle pilot öncesinde denenmelidir.
 

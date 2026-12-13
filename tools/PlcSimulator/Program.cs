@@ -15,8 +15,6 @@
 // Uyarı: Yalnızca kendi bilgisayarında / test ağında kullanın. Şifreli uç noktaların yanında şifresiz ("None")
 // uç nokta da açıktır, anonim bağlantıya izin verilir ve her istemci sertifikası kabul edilir; gerçek bir PLC değildir.
 
-#pragma warning disable CS0618 // OPC UA kütüphanesinin 1.5 hattındaki eski işaretli yardımcıları (bkz. README)
-
 using FabrikaVerimlilik.PlcSimulator;
 using Opc.Ua;
 using Opc.Ua.Configuration;
@@ -34,7 +32,8 @@ var lines = new[]
     new LineSimulator("HAT-03", unitsPerMinute: 45)
 };
 
-var application = new ApplicationInstance
+var telemetry = DefaultTelemetry.Create(_ => { });
+var application = new ApplicationInstance(telemetry)
 {
     ApplicationName = "FabrikaVerimlilik PLC Simulator",
     ApplicationType = ApplicationType.Server
@@ -51,16 +50,17 @@ var security = application
 if (user is not null)
     security.AddUserTokenPolicy(UserTokenType.UserName);
 await security
-    .AddSecurityConfiguration("CN=FabrikaVerimlilik PLC Simulator", pkiRoot)
+    .AddSecurityConfiguration(ApplicationConfigurationBuilder.CreateDefaultApplicationCertificates(
+        "CN=FabrikaVerimlilik PLC Simulator", CertificateStoreType.Directory, Path.Combine(pkiRoot, "own")), pkiRoot)
     .SetAutoAcceptUntrustedCertificates(true)
-    .Create();
+    .CreateAsync();
 
-await application.CheckApplicationInstanceCertificates(false);
+await application.CheckApplicationInstanceCertificatesAsync(false);
 
-var server = new SimulatorServer(lines, user, password);
+var server = new SimulatorServer(lines, telemetry, user, password);
 try
 {
-    await application.Start(server);
+    await application.StartAsync(server);
 }
 catch (ServiceResultException ex) when (ex.StatusCode == StatusCodes.BadNoCommunication)
 {
@@ -112,7 +112,7 @@ while (!cts.IsCancellationRequested)
 }
 
 Console.WriteLine("  Kapatılıyor...");
-server.Stop();
+await application.StopAsync();
 return 0;
 
 static void Report(string message)
