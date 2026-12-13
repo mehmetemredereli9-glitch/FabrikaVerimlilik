@@ -18,7 +18,7 @@ A portfolio **MES / OEE system** built with ASP.NET Core MVC (.NET 10), EF Core 
 dotnet run    # requires the .NET 10 SDK, then open http://localhost:5277
 ```
 
-**603 automated tests** (5 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
+**650+ automated tests** (5 need PostgreSQL) (unit/service and end-to-end). GitHub Actions CI builds, tests, checks code coverage,
 scans packages for vulnerabilities and verifies the Docker image on every push to `main` and every pull request.
 
 The rest of this README is in Turkish. See [design decisions](#tasarım-kararları--design-decisions).
