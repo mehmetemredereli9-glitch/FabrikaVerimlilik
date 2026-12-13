@@ -1,0 +1,40 @@
+# Eşiklerin gerekçesi: docs/IZLEME.md
+groups:
+  - name: fabrikaverimlilik
+    rules:
+      - alert: UygulamaErisilemiyor
+        expr: up{job="fabrikaverimlilik"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Uygulamadan ölçüm alınamıyor"
+
+      - alert: YedekEski
+        expr: fv_backup_age_seconds > 1800
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "En yeni yedek 30 dakikadan eski"
+
+      - alert: ErpBasarisizMesaj
+        expr: fv_erp_outbox_messages{status="failed"} > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "ERP kuyruğunda {{ $value }} başarısız mesaj"
+
+      - alert: MakineBaglantisiKopuk
+        expr: fv_machine_connected == 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.line }} makine bağlantısı 5 dakikadır kopuk"
+
+      - alert: SunucuHataOraniYuksek
+        expr: >
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+          / sum(rate(http_server_request_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "İsteklerin %5'inden fazlası 5xx dönüyor"
