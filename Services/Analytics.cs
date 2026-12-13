@@ -97,7 +97,7 @@ public static class Analytics
             var from = FactoryTime.DayStartUtc(filter.From);
             var to = FactoryTime.DayStartUtc(filter.To.AddDays(1));
             var downtimes = await db.OperationTaskRecords.AsNoTracking()
-                .Where(t => t.CreatedAt >= from && t.CreatedAt < to && ListFilter.Normalize(t.Category) == "duruş")
+                .Where(t => t.CreatedAt >= from && t.CreatedAt < to && t.CategoryKey == "duruş")
                 .Select(t => new { t.LineCode, t.ImpactMinutesOrQty })
                 .ToListAsync();
             reliability = Reliability(chronological, downtimes

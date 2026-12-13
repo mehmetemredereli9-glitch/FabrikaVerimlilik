@@ -31,8 +31,8 @@ public sealed class ShiftClosuresController : PortalControllerBase
         DateOnly? from = null, DateOnly? to = null, int? shift = null)
     {
         var query = _db.ShiftClosures.AsNoTracking()
-            .Search(search, x => x.ShiftCode, x => x.ShiftName, x => x.ClosedBy, x => x.Notes)
-            .WhereEquals(line, x => x.LineCode);
+            .SearchByKey(search, x => x.SearchKey) // ShiftCode, ShiftName, ClosedBy, Notes
+            .WhereKey(line, x => x.LineKey);
         if (!string.IsNullOrWhiteSpace(lockState) && !IsAll(lockState))
         {
             var ls = Normalize(lockState);

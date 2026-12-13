@@ -16,4 +16,7 @@ public class AuditLogRecord
     /// AppDbContext.SaveChanges içinde otomatik hesaplanır; elle atanmaz.
     /// </summary>
     public string ChainHash { get; set; } = string.Empty;
+
+    /// <summary>Kullanıcı aramasının sütunu: normalleştirilmiş UserName. AppDbContext doldurur; özete (zincire) girmez.</summary>
+    public string UserKey { get; set; } = string.Empty;
 }

@@ -92,6 +92,13 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<LeaveRequestRecord>().HasIndex(l => l.StartDate);
         modelBuilder.Entity<AuditLogRecord>().HasIndex(a => a.CreatedAt);
 
+        // Türkçe arama / filtre sütunları (RefreshSearchKeys doldurur). Eşitlik ve sıralama indeksle çözülür;
+        // SearchKey ortada geçen aramayla tarandığı için indekslenmez (bkz. docs/PERFORMANS.md "Büyük veri").
+        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => new { r.CategoryKey, r.CreatedAt }); // liste, pano, CSV
+        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => r.StatusKey);                       // açık görevler
+        modelBuilder.Entity<ShiftClosureRecord>().HasIndex(c => new { c.LineKey, c.ShiftDate });     // hat filtresi
+        modelBuilder.Entity<AuditLogRecord>().HasIndex(a => new { a.Action, a.Id });                 // güvenlik olayları
+
         // --- ERP entegrasyonu ---
         // İş emri numarası ERP ile ortak anahtar: bir kez.
         modelBuilder.Entity<WorkOrder>().HasIndex(w => w.OrderNo).IsUnique();
@@ -176,6 +183,7 @@ public class AppDbContext : DbContext
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         BumpShiftClosureRevisions();
+        RefreshSearchKeys();
         var pending = PendingAuditRecords();
         if (pending.Count == 0)
             return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -195,6 +203,7 @@ public class AppDbContext : DbContext
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         BumpShiftClosureRevisions();
+        RefreshSearchKeys();
         var pending = PendingAuditRecords();
         if (pending.Count == 0)
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
@@ -209,6 +218,36 @@ public class AppDbContext : DbContext
         finally
         {
             AuditChainLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Arama / filtre anahtarları tek noktada, her kaydetmede yeniden hesaplanır: alanı değiştiren yeni bir kod yolu
+    /// anahtarı güncellemeyi unutamaz. Alan listesi ekranların aradığı alanlarla aynıdır (ShiftClosuresController,
+    /// OperationRecordService). ExecuteUpdate bu kancayı atlar; bu tablolarda kullanılmaz.
+    /// </summary>
+    private void RefreshSearchKeys()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+                continue;
+            switch (entry.Entity)
+            {
+                case ShiftClosureRecord c:
+                    c.SearchKey = ListFilter.Key(c.ShiftCode, c.ShiftName, c.ClosedBy, c.Notes);
+                    c.LineKey = ListFilter.Normalize(c.LineCode);
+                    break;
+                case OperationTaskRecord r:
+                    r.SearchKey = ListFilter.Key(r.Code, r.Title, r.Owner, r.LineCode);
+                    r.CategoryKey = ListFilter.Normalize(r.Category);
+                    r.StatusKey = ListFilter.Normalize(r.Status);
+                    r.LineKey = ListFilter.Normalize(r.LineCode);
+                    break;
+                case AuditLogRecord a:
+                    a.UserKey = ListFilter.Normalize(a.UserName);
+                    break;
+            }
         }
     }
 

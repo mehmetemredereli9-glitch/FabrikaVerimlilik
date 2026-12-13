@@ -26,7 +26,7 @@ public class SecurityController : Controller
         if (!string.IsNullOrWhiteSpace(actor))
         {
             var name = ListFilter.Normalize(actor.Trim());
-            query = query.Where(x => ListFilter.Normalize(x.UserName).Contains(name!));
+            query = query.Where(x => x.UserKey.Contains(name));
         }
         if (from is { } f)
         {

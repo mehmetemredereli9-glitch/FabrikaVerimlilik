@@ -122,16 +122,16 @@ public sealed class DashboardService
         // --- Duruş Pareto'su: seçili dönemde oluşturulan duruş kayıtları ---
         // Açık görevler ise dönemden bağımsızdır: eski ama hâlâ açık bir iş de takip listesinde kalmalı.
         var downtimeTasks = await _db.OperationTaskRecords.AsNoTracking()
-            .Where(t => t.CreatedAt >= periodStartUtc && ListFilter.Normalize(t.Category) == "duruş")
+            .Where(t => t.CreatedAt >= periodStartUtc && t.CategoryKey == "duruş")
             .OrderBy(t => t.Id) // Pareto'da eşit süreli nedenler kayıt sırasıyla kalır
             .Select(t => new OperationTaskRecord { Title = t.Title, ImpactMinutesOrQty = t.ImpactMinutesOrQty })
             .ToListAsync();
         var pareto = BuildPareto(downtimeTasks);
 
-        var open = _db.OperationTaskRecords.AsNoTracking().Where(t => ListFilter.Normalize(t.Status) != "kapandı");
+        var open = _db.OperationTaskRecords.AsNoTracking().Where(t => t.StatusKey != "kapandı");
         var openTasks = await open.CountAsync();
         var priorityTasks = await open
-            .OrderByDescending(t => (t.ImpactMinutesOrQty > 1 ? t.ImpactMinutesOrQty : 1) * (ListFilter.Normalize(t.Status) == "açık" ? 3 : 2))
+            .OrderByDescending(t => (t.ImpactMinutesOrQty > 1 ? t.ImpactMinutesOrQty : 1) * (t.StatusKey == "açık" ? 3 : 2))
             .ThenBy(t => t.Id)
             .Take(5)
             .Select(t => new PriorityTask(t.Code, t.Category, t.Title, t.LineCode, t.ImpactMinutesOrQty, t.Status))
