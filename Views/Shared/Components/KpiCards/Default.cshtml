@@ -1,0 +1,32 @@
+@model List<FabrikaVerimlilik.ViewComponents.KpiCard>
+@using System.Globalization
+@{
+    var tr = new CultureInfo("tr-TR");
+}
+
+<div class="row g-3 mb-4">
+    @foreach (var k in Model)
+    {
+        var main = k.Key == "oee";
+        var (tone, icon, status) = k.Value is not { } v ? ("secondary", "–", "Veri yok")
+            : v >= k.Target ? ("success", "✓", "Hedefte")
+            : v >= k.Target - OeeTarget.WarningBand ? ("warning", "!", "Hedefe yakın")
+            : ("danger", "✕", "Hedef altında");
+        var target = "%" + k.Target.ToString("0.#", tr);
+        <div class="@(main ? "col-12 col-lg-6" : "col-4 col-lg-2")">
+            <div class="card fv-kpi h-100 bg-@tone-subtle border-@tone-subtle @(main ? "fv-kpi-main" : "")" role="group" aria-label="@k.Label, @status, hedef @target">
+                <div class="card-body d-flex flex-column justify-content-center @(main ? "" : "px-2 px-md-3")">
+                    <div class="fv-kpi-label">@k.Label</div>
+                    <div class="fv-kpi-value text-@tone-emphasis" data-live-key="@k.Key">@(k.Value is { } value ? "%" + value.ToString("0.0", tr) : "—")</div>
+                    <div class="small fw-semibold text-@tone-emphasis" title="Hedef @target"><span aria-hidden="true">@icon</span> @status</div>
+                    @if (k.Delta is { } d)
+                    {
+                        var rounded = Math.Round(d, 1);
+                        var text = rounded == 0 ? "aynı" : Math.Abs(rounded).ToString("0.0", tr) + (rounded > 0 ? " yukarı" : " aşağı");
+                        <div class="small" aria-label="@k.Since @text"><span aria-hidden="true">@(rounded > 0 ? "▲" : rounded < 0 ? "▼" : "=") @Math.Abs(rounded).ToString("0.0", tr)</span> <span class="text-body-secondary" aria-hidden="true">@k.Since</span></div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>

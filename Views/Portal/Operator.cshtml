@@ -12,18 +12,20 @@
 }
 
 <div class="fv-touch">
+    @await Component.InvokeAsync("LineStatus", new { line, days = (int?)null, controller = "Operations", action = "Operator", showActions = false })
+
     <div class="row g-3">
         @foreach (var f in forms)
         {
             <div class="col-12 col-lg-6">
-                <form method="post" asp-action="AddOperatorRecord" class="card h-100">
+                <form method="post" asp-action="AddOperatorRecord" class="card h-100" id="@(f.Category == "Fire" ? "fire" : "durus")">
                     <div class="card-header">@f.Heading</div>
                     <div class="card-body d-flex flex-column gap-3">
                         <input type="hidden" name="category" value="@f.Category" />
-                        <fieldset>
+                        <fieldset class="@(line is null ? null : "d-none")">
                             <legend class="fv-stat-label">Hat</legend>
                             <div class="d-flex flex-wrap gap-2">
-                                @foreach (var l in Model.Lines)
+                                @foreach (var l in Model.Lines.Where(x => line is null || x == line))
                                 {
                                     <input type="radio" class="btn-check" name="lineCode" id="@(f.Category)-@l" value="@l" checked="@(l == line)" required />
                                     <label class="btn btn-outline-primary" for="@(f.Category)-@l">@l</label>

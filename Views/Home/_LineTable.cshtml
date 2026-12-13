@@ -1,0 +1,39 @@
+@model FabrikaVerimlilik.Services.DashboardViewModel
+@using System.Globalization
+@{
+    var tr = new CultureInfo("tr-TR");
+    string Pct(double v) => "%" + v.ToString("0.0", tr);
+    string OeeBadge(double v) => FabrikaVerimlilik.Services.OeeTarget.BadgeClass(v, Model.OeeTarget);
+}
+
+@* ---------------- Hat tablosu ---------------- *@
+<div class="card mb-3">
+    <div class="card-header bg-white fw-semibold">Hat Bazlı OEE</div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle small text-nowrap">
+            <thead>
+                <tr><th>Hat</th><th>Vardiya</th><th>Duruş</th><th>Fire</th><th>Kull.</th><th>Perf.</th><th>Kalite</th><th class="text-end">OEE</th></tr>
+            </thead>
+            <tbody>
+                @if (Model.Lines.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-muted py-3">Bu dönemde kapanış yok.</td></tr>
+                }
+                @foreach (var line in Model.Lines)
+                {
+                    var t = line.Totals;
+                    <tr>
+                        <td class="fw-semibold">@line.LineCode</td>
+                        <td data-live-key="line-@line.LineCode-shifts">@t.ClosedShifts</td>
+                        <td>@t.DowntimeMinutes dk</td>
+                        <td>@t.ScrapUnits ad</td>
+                        <td>@Pct(t.Oee.Availability)</td>
+                        <td>@Pct(t.Oee.Performance)</td>
+                        <td>@Pct(t.Oee.Quality)</td>
+                        <td class="text-end"><span class="badge @OeeBadge(t.Oee.Oee)" data-live-key="line-@line.LineCode">@Pct(t.Oee.Oee)</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

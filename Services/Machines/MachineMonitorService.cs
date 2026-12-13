@@ -93,6 +93,7 @@ public sealed class MachineMonitorService(
                     line = l.LineCode,
                     running = l.Running,
                     count = l.ProducedCount,
+                    shiftCount = store.ShiftProduced(l.LineCode),
                     status = l.StatusText,
                     minutes = (int)Math.Max(0, (now - l.SinceUtc).TotalMinutes)
                 })

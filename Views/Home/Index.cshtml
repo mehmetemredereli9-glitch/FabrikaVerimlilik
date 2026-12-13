@@ -5,19 +5,14 @@
 @inject IOptions<MachineOptions> MachineSettings
 @inject MachineStateStore Machines
 @{
-    ViewData["Title"] = "Dashboard / OEE Kontrol Merkezi";
+    ViewData["Title"] = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Engineer) ? "Dashboard / OEE Kontrol Merkezi" : "Hattım";
     var tr = new CultureInfo("tr-TR");
     var o = Model.Overall.Oee;
-    string Pct(double v) => "%" + v.ToString("0.0", tr);
-    string OeeBadge(double v) => FabrikaVerimlilik.Services.OeeTarget.BadgeClass(v, Model.OeeTarget);
     var periodLabel = Model.PeriodDays == 1 ? "Bugün" : $"Son {Model.PeriodDays} gün";
-    var hasData = Model.Overall.ClosedShifts > 0;
 
     var isAdmin = User.IsInRole(AppRoles.Admin);
-    var isEngineer = User.IsInRole(AppRoles.Engineer);
-    var isWorker = !isAdmin && !isEngineer;
+    var isWorker = !isAdmin && !User.IsInRole(AppRoles.Engineer);
     var myLine = ViewData["MyLine"] as string;
-    var mine = Model.Lines.FirstOrDefault(l => l.LineCode == myLine);
 
     var states = MachineSettings.Value.Enabled
         ? MachineSettings.Value.EffectiveLines.Select(line => (Line: line, State: Machines.Get(line))).ToList()
@@ -32,9 +27,6 @@
         .Select(x => new DashboardAlert("danger", $"{x.Line} duruyor", x.State!.StatusText, "/Portal/DowntimeAnalysis", "Kayıtlar")));
     alarms.AddRange(Model.Alerts);
     alarms = alarms.OrderBy(a => a.Severity switch { "danger" => 0, "warning" => 1, _ => 2 }).ToList();
-
-    // Alt bölümün sırası role göre: mühendis önce problemleri, yönetici önce performansı görür.
-    var blocks = isEngineer ? new[] { "_Problems", "_Trend" } : ["_Trend", "_Problems"];
 
     // Grafik ve simülatör verisi tek JSON nesnesi. JsonSerializer varsayılan olarak <, >, & ve '
     // karakterlerini kaçırır; bu yüzden <script type="application/json"> bloğuna güvenle yazılabilir.
@@ -59,148 +51,61 @@
     });
 }
 
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+@if (isWorker)
+{
+    @* Operatör ve saha: yalnız kendi hattı; grafik, tablo ve OEE yok. *@
+    <div class="fv-touch">
+        @await Component.InvokeAsync("LineStatus", new { line = myLine, days = (int?)Model.PeriodDays, controller = "Home", action = "Index", showActions = true })
+    </div>
+    @* live.js bu bloğu görünce kayıt olaylarında sayfayı yerinde yeniler. *@
+    <script type="application/json" id="dashboardData">{}</script>
+}
+else
+{
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
         <h4 class="fw-bold mb-0">OEE Kontrol Merkezi</h4>
-        <div class="small text-muted">
-            @periodLabel • @Model.Overall.ClosedShifts vardiya kapanışı • Tüm OEE değerleri kilitli vardiya kapanışlarından hesaplanır.
-        </div>
+        <div class="small text-muted">@periodLabel • @Model.Overall.ClosedShifts vardiya kapanışı • Aktif: @ShiftCalendar.Containing(Clock.UtcNowDateTime()).Name</div>
     </div>
-    <div class="btn-group" role="group" aria-label="Dönem">
-        @foreach (var p in FabrikaVerimlilik.Services.DashboardService.AllowedPeriods)
-        {
-            var label = p == 1 ? "Bugün" : $"{p} gün";
-            <a asp-controller="Home" asp-action="Index" asp-route-days="@p"
-               class="btn btn-sm @(p == Model.PeriodDays ? "btn-dark" : "btn-outline-dark")">@label</a>
-        }
-    </div>
-</div>
-
-
-@* ================ Üst: fabrika durumu ve hızlı işlemler ================ *@
-<div class="card mb-3">
-    <div class="card-body d-flex flex-wrap align-items-center gap-3">
-        @if (MachineSettings.Value.Enabled)
-        {
-            <div class="fv-stat"><span class="fv-stat-label">Çalışan makine</span><span class="fv-stat-value text-success" data-live-key="running">@states.Count(x => x.State is { Running: true })</span></div>
-            <div class="fv-stat"><span class="fv-stat-label">Duran makine</span><span class="fv-stat-value text-danger" data-live-key="stopped">@states.Count(x => x.State is { Running: false })</span></div>
-        }
-        <div class="fv-stat"><span class="fv-stat-label">Aktif vardiya</span><span class="fv-stat-value">@ShiftCalendar.Containing(Clock.UtcNowDateTime()).Name</span></div>
-        <div class="fv-stat">
-            <span class="fv-stat-label">PLC bağlantısı</span>
-            <span class="fv-stat-value">
-                @if (!MachineSettings.Value.Enabled) { <span class="badge text-bg-secondary">Kapalı</span> }
-                else if (Machines.Connected) { <span class="badge text-bg-success" data-live-key="plc">Bağlı</span> }
-                else { <span class="badge text-bg-danger" data-live-key="plc">Bağlantı yok</span> }
-            </span>
-        </div>
-        <div class="ms-lg-auto d-flex flex-wrap gap-2" role="group" aria-label="Hızlı işlemler">
-            @if (!isWorker)
+    <div class="d-flex flex-wrap gap-2">
+        <div class="btn-group" role="group" aria-label="Dönem">
+            @foreach (var p in FabrikaVerimlilik.Services.DashboardService.AllowedPeriods)
             {
-                <a class="btn btn-primary btn-sm" asp-controller="ShiftClosures" asp-action="ShiftClosures"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-lock"></use></svg> Vardiya kapat</a>
+                var label = p == 1 ? "Bugün" : $"{p} gün";
+                <a asp-controller="Home" asp-action="Index" asp-route-days="@p"
+                   class="btn btn-sm @(p == Model.PeriodDays ? "btn-dark" : "btn-outline-dark")" aria-current="@(p == Model.PeriodDays ? "true" : null)">@label</a>
             }
-            <a class="btn btn-outline-primary btn-sm" asp-controller="Operations" asp-action="@(isWorker ? "Operator" : "DowntimeAnalysis")"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-alarm"></use></svg> Duruş gir</a>
+        </div>
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Hızlı işlemler">
+            <a class="btn btn-primary btn-sm" asp-controller="ShiftClosures" asp-action="ShiftClosures"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-lock"></use></svg> Vardiya kapat</a>
+            <a class="btn btn-outline-primary btn-sm" asp-controller="Operations" asp-action="DowntimeAnalysis"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-alarm"></use></svg> Duruş gir</a>
             <a class="btn btn-outline-primary btn-sm" asp-controller="Operations" asp-action="Tasks"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-tasks"></use></svg> Görev oluştur</a>
         </div>
     </div>
 </div>
 
-@if (isWorker)
-{
-    <div class="card mb-3">
-        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span>Hattım@(myLine is null ? "" : $": {myLine}")</span>
-            <div class="btn-group" role="group" aria-label="Hattımı seç">
-                @foreach (var l in Model.Lines)
-                {
-                    <a asp-action="Index" asp-route-line="@l.LineCode" asp-route-days="@Model.PeriodDays"
-                       class="btn btn-sm @(l.LineCode == myLine ? "btn-primary" : "btn-outline-primary")" aria-current="@(l.LineCode == myLine ? "true" : null)">@l.LineCode</a>
-                }
-            </div>
-        </div>
-        <div class="card-body">
-            @if (mine is null)
-            {
-                <span class="small text-muted">Kendi hattınızı seçin; seçim bu cihazda hatırlanır.</span>
-            }
-            else
-            {
-                <div class="d-flex flex-wrap gap-4 align-items-center">
-                    <div class="fv-stat"><span class="fv-stat-label">OEE (@periodLabel)</span><span class="fv-stat-value"><span class="badge @OeeBadge(mine.Totals.Oee.Oee)">@Pct(mine.Totals.Oee.Oee)</span></span></div>
-                    <div class="fv-stat"><span class="fv-stat-label">Duruş</span><span class="fv-stat-value">@mine.Totals.DowntimeMinutes dk</span></div>
-                    <div class="fv-stat"><span class="fv-stat-label">Fire</span><span class="fv-stat-value">@mine.Totals.ScrapUnits adet</span></div>
-                    <a class="btn btn-outline-secondary btn-sm ms-auto" asp-controller="Operations" asp-action="DowntimeAnalysis" asp-route-line="@mine.LineCode">Hattımın kayıtları</a>
-                </div>
-            }
-        </div>
-    </div>
-}
+@await Component.InvokeAsync("KpiCards", new { model = Model })
 
-@* ---------------- OEE kartları ---------------- *@
-<div class="row g-3 mb-3">
-    <div class="col-6 col-xl-3">
-        <div class="card fv-kpi fv-kpi-main h-100">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="small fw-semibold">NET OEE</span>
-                    <span class="badge @(hasData ? OeeBadge(o.Oee) : "bg-secondary")">Hedef %@Model.OeeTarget.ToString("0.#", tr)</span>
-                </div>
-                <div class="fv-kpi-value" data-live-key="oee">@(hasData ? Pct(o.Oee) : "—")</div>
-                <div class="small mt-1">Kullanılabilirlik × Performans × Kalite</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-xl-3">
-        <div class="card fv-kpi h-100">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold mb-1">KULLANILABİLİRLİK</div>
-                <div class="fv-kpi-value text-primary" data-live-key="availability">@(hasData ? Pct(o.Availability) : "—")</div>
-                <div class="small text-muted mt-1">Duruş: <strong>@Model.Overall.DowntimeMinutes dk</strong> / @Model.Overall.PlannedMinutes dk planlı</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-xl-3">
-        <div class="card fv-kpi h-100">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold mb-1">PERFORMANS</div>
-                <div class="fv-kpi-value text-info" data-live-key="performance">@(hasData ? Pct(o.Performance) : "—")</div>
-                @{
-                    // Performansın paydası: duruş dışındaki çalışma süresinde ideal hızla üretilebilecek adet.
-                    var ov = Model.Overall;
-                    var runCapacity = ov.PlannedMinutes > 0 ? (double)ov.PlannedUnits * (ov.PlannedMinutes - ov.DowntimeMinutes) / ov.PlannedMinutes : 0;
-                }
-                <div class="small text-muted mt-1">Üretim: <strong>@ov.ProducedUnits.ToString("N0", tr)</strong> / @runCapacity.ToString("N0", tr) (çalışma süresi kapasitesi)</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-6 col-xl-3">
-        <div class="card fv-kpi h-100">
-            <div class="card-body">
-                <div class="text-muted small fw-semibold mb-1">KALİTE</div>
-                <div class="fv-kpi-value text-success" data-live-key="quality">@(hasData ? Pct(o.Quality) : "—")</div>
-                <div class="small text-muted mt-1">Fire: <strong>@Model.Overall.ScrapUnits.ToString("N0", tr) adet</strong></div>
-            </div>
-        </div>
-    </div>
-</div>
+<partial name="_AlarmCenter" model="alarms" />
 
-@if (isEngineer)
-{
-    <partial name="_AlarmCenter" model="alarms" />
-}
-
-@* ================ Alt: canlı makineler, trend, hat performansı, Pareto, öncelikli aksiyonlar ================ *@
 <partial name="_MachineStatus" />
 
-@if (!isEngineer)
-{
-    <partial name="_AlarmCenter" model="alarms" />
-}
+<partial name="_Trend" model="Model" />
 
-@foreach (var block in blocks)
-{
-    <partial name="@block" model="Model" />
-}
+<details class="fv-details" id="fvDetails">
+    <summary>Ayrıntılar: hat tablosu, duruş analizi, görevler, simülatör</summary>
+
+    <div class="card mb-3">
+        <div class="card-body small d-flex flex-wrap gap-4">
+            <span>Duruş: <strong>@Model.Overall.DowntimeMinutes dk</strong> / @Model.Overall.PlannedMinutes dk planlı</span>
+            <span>Üretim: <strong>@Model.Overall.ProducedUnits.ToString("N0", tr) adet</strong></span>
+            <span>Fire: <strong>@Model.Overall.ScrapUnits.ToString("N0", tr) adet</strong></span>
+        </div>
+    </div>
+
+    <partial name="_LineTable" model="Model" />
+
+    <partial name="_Problems" model="Model" />
 
 @* ---------------- Rol bazlı kartlar (yetkisiz kullanıcıya veri hiç gönderilmez) ---------------- *@
 <div class="row g-3 mb-3">
@@ -310,8 +215,10 @@
         </div>
     </div>
 }
+</details>
 
 @* Grafik ve simülatör verisi çalıştırılmayan bir JSON bloğunda; kodu wwwroot/js/dashboard.js okur. *@
 <script type="application/json" id="dashboardData">@Html.Raw(dashboardJson)</script>
 <script src="~/lib/chart.js/chart.umd.min.js" asp-append-version="true"></script>
 <script src="~/js/dashboard.js" asp-append-version="true"></script>
+}

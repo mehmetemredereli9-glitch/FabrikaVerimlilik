@@ -1,0 +1,64 @@
+@model FabrikaVerimlilik.ViewComponents.LineStatusModel
+@using System.Globalization
+@{
+    var tr = new CultureInfo("tr-TR");
+    var s = Model.State;
+}
+
+@if (Model.Line is null)
+{
+    <div class="card mb-3">
+        <div class="card-header">Hattınızı seçin</div>
+        <div class="card-body d-flex flex-wrap gap-2" role="group" aria-label="Hattımı seç">
+            @foreach (var l in Model.Lines)
+            {
+                <a asp-controller="@Model.Controller" asp-action="@Model.Action" asp-route-line="@l" asp-route-days="@Model.Days" class="btn btn-outline-primary">@l</a>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div id="fvMachines">
+        <div class="card fv-linestate mb-3 @(s is null ? "" : s.Running ? "is-running" : "is-stopped")" data-machine-line="@Model.Line">
+            <div class="card-body text-center">
+                <div class="fs-4 fw-semibold">@Model.Line • @Model.ShiftName</div>
+                <div role="status">
+                    <div class="fv-state"><span aria-hidden="true" data-field="icon">@(s is null ? "–" : s.Running ? "▶" : "■")</span> <span data-field="state">@(s is null ? "Veri yok" : s.Running ? "Çalışıyor" : "Durdu")</span></div>
+                </div>
+                <div class="fs-5" data-field="status">@(s is { Running: false } ? s.StatusText : "")</div>
+                <span class="d-none" data-field="since"></span>
+                @if (s is not null && Model.Target > 0)
+                {
+                    <div class="fs-4 mt-3 mb-1"><strong data-field="produced">@Model.Produced.ToString("N0", tr)</strong> / @Model.Target.ToString("N0", tr) adet</div>
+                    <div class="progress" role="progressbar" aria-label="Vardiya üretimi / hedef" aria-valuemin="0" aria-valuemax="@Model.Target" aria-valuenow="@Math.Min(Model.Produced, Model.Target)">
+                        <div class="progress-bar" style="width: @(Math.Min(100, Model.Produced * 100 / Model.Target))%"></div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    if (Model.ShowActions)
+    {
+        <div class="row g-3 mb-3">
+            <div class="col-sm-6">
+                <a class="btn btn-danger w-100 fv-action" asp-controller="Operations" asp-action="Operator" asp-route-line="@Model.Line" asp-fragment="durus"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-alarm"></use></svg> Duruş bildir</a>
+            </div>
+            <div class="col-sm-6">
+                <a class="btn btn-warning w-100 fv-action" asp-controller="Operations" asp-action="Operator" asp-route-line="@Model.Line" asp-fragment="fire"><svg class="fv-ico" aria-hidden="true"><use href="/img/icons.svg#i-pareto"></use></svg> Fire gir</a>
+            </div>
+        </div>
+    }
+
+    <details class="fv-details">
+        <summary>Hattı değiştir</summary>
+        <div class="d-flex flex-wrap gap-2" role="group" aria-label="Hattımı seç">
+            @foreach (var l in Model.Lines)
+            {
+                <a asp-controller="@Model.Controller" asp-action="@Model.Action" asp-route-line="@l" asp-route-days="@Model.Days"
+                   class="btn @(l == Model.Line ? "btn-primary" : "btn-outline-primary")" aria-current="@(l == Model.Line ? "true" : null)">@l</a>
+            }
+        </div>
+    </details>
+}
