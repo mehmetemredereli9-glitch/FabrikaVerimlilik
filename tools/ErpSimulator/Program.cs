@@ -48,6 +48,7 @@ app.MapPost("/api/production-confirmations", async (HttpRequest request) =>
     }
 
     var body = await JsonSerializer.DeserializeAsync<JsonElement>(request.Body, json);
+    Interlocked.Increment(ref state.Requests);
 
     if (state.TakeRejectNext())
     {
@@ -58,11 +59,15 @@ app.MapPost("/api/production-confirmations", async (HttpRequest request) =>
     var received = Received.From(key, body);
     if (!state.Confirmations.TryAdd(key, received))
     {
+        Interlocked.Increment(ref state.Duplicates);
         Out.Info($"Tekrar gelen teyit tanındı: {key} (409, ikinci kez işlenmedi)");
         return Results.Conflict(new { title = "Bu teyit zaten alındı", idempotencyKey = key });
     }
 
     Out.Success(received.ToString());
+    // Kayıp yanıt denemesi (pilot): teyit işlendi ama yanıt gitmedi; MES aynı anahtarla yeniden göndermeli.
+    if (state.TakeDropResponse())
+        return Results.Problem(title: "Yanıt kayboldu (simülasyon)", statusCode: 503);
     return Results.Ok(new { received = true, erpDocument = $"CONF-{state.Confirmations.Count:00000}" });
 });
 
@@ -92,6 +97,19 @@ app.MapPost("/control/reject-next", (HttpRequest request) =>
     return Results.Redirect("/");
 });
 
+// ---- Pilot koşucusu için: alınanların tamamı ve yanıt kaybı tetikleyicisi ----
+app.MapGet("/state.json", () => Results.Json(new
+{
+    state.Requests, state.Duplicates, Confirmations = state.Confirmations.Values
+}, json));
+app.MapPost("/control/drop-response", (HttpRequest request) =>
+{
+    if (!FromStatusPage(request))
+        return Results.StatusCode(403);
+    state.DropNext();
+    return Results.Ok();
+});
+
 await app.StartAsync();
 ConsoleQuickEdit.Disable();
 Console.OutputEncoding = Encoding.UTF8;
@@ -115,7 +133,11 @@ _ = Task.Run(async () =>
     }
 });
 
-while (true)
+// --headless: konsol yok (pilot koşucusu süreci öldürerek kapatır).
+if (args.Contains("--headless"))
+    await app.WaitForShutdownAsync();
+
+while (!args.Contains("--headless"))
 {
     var key = Console.IsInputRedirected ? 'Q' : char.ToUpperInvariant(Console.ReadKey(intercept: true).KeyChar);
     if (key == 'Q')
@@ -204,6 +226,11 @@ namespace FabrikaVerimlilik.ErpSimulator
     internal sealed class ErpState
     {
         private int _rejectNext;
+        private int _dropNext;
+        public int Requests;
+        public int Duplicates;
+        public void DropNext() => Interlocked.Exchange(ref _dropNext, 1);
+        public bool TakeDropResponse() => Interlocked.Exchange(ref _dropNext, 0) == 1;
         public volatile bool Down;
         public ConcurrentDictionary<string, Received> Confirmations { get; } = new();
 

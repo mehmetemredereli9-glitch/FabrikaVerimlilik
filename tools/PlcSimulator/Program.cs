@@ -57,6 +57,13 @@ await security
 
 await application.CheckApplicationInstanceCertificatesAsync(false);
 
+// Pilot koşucusu (--scripted): makine durumunu klavye / rastgelelik yerine stdin satırları belirler:
+//   "HAT-01 1 1234 0 <utcTicks>"  (çalışıyor, sayaç, neden, damga); "go" satırından sonra sunucu açılır.
+var scripted = args.Contains("--scripted");
+if (scripted)
+    while (Console.ReadLine() is { } initial && initial != "go")
+        Apply(initial);
+
 var server = new SimulatorServer(lines, telemetry, user, password);
 try
 {
@@ -83,6 +90,20 @@ Console.WriteLine();
 // Windows konsolunda pencereye tıklamak "seçim (QuickEdit)" moduna sokar ve ekrana yazan program donar:
 // simülasyon durur, değerler takılı kalır. Bu pencerede o mod kapatılır.
 ConsoleQuickEdit.Disable();
+
+if (scripted)
+{
+    server.NodeManager?.Publish(lines);
+    Console.WriteLine("ready");
+    while (Console.ReadLine() is { } command && command != "q")
+    {
+        var at = Apply(command);
+        server.NodeManager?.Publish(lines, at);
+        Console.WriteLine("ok");
+    }
+    await application.StopAsync();
+    return 0;
+}
 
 var random = new Random();
 using var cts = new CancellationTokenSource();
@@ -114,6 +135,13 @@ while (!cts.IsCancellationRequested)
 Console.WriteLine("  Kapatılıyor...");
 await application.StopAsync();
 return 0;
+
+DateTime Apply(string command)
+{
+    var part = command.Split(' ');
+    lines.Single(l => l.Code == part[0]).Set(part[1] == "1", long.Parse(part[2]), int.Parse(part[3]));
+    return new DateTime(long.Parse(part[4]), DateTimeKind.Utc);
+}
 
 static void Report(string message)
 {

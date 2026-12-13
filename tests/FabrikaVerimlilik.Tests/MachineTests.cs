@@ -51,6 +51,65 @@ public class MachineTests : IDisposable
         return await db.OperationTaskRecords.Where(r => r.Owner == MachineSignals.Owner).OrderBy(r => r.Id).ToListAsync();
     }
 
+    // ---- pilot simülasyonunda bulunan hatalar (docs/PILOT-RAPORU.md) ----
+
+    /// <summary>13:00 UTC = 16:00 İstanbul; 470 dk sonra 3. vardiyanın başlamasına 10 dk var.</summary>
+    [Fact]
+    public async Task StopAcrossShiftBoundary_IsSplitSoEachShiftGetsItsMinutes()
+    {
+        _clock.Advance(TimeSpan.FromMinutes(470));
+        await ApplyAsync(Stopped());
+        _clock.Advance(TimeSpan.FromMinutes(20));
+        await ApplyAsync(Stopped());
+        _clock.Advance(TimeSpan.FromMinutes(5));
+        await ApplyAsync(Running());
+
+        var records = await MachineRecordsAsync();
+        Assert.Equal(new[] { 10, 15 }, records.Select(r => r.ImpactMinutesOrQty));
+        Assert.Equal(new DateTime(2026, 12, 9, 21, 0, 0, DateTimeKind.Utc), records[1].CreatedAt);
+        Assert.EndsWith(MachineSignals.ContinuationSuffix, records[1].Title);
+    }
+
+    [Fact]
+    public async Task OngoingStop_IsNotLockedIntoAClosure()
+    {
+        await ApplyAsync(Stopped());
+
+        await using var db = _database.CreateContext();
+        var suggestion = await new ShiftClosureService(db, new AuditTrail(db, _clock), _clock)
+            .SuggestAsync("HAT-01", ShiftCalendar.Containing(_clock.GetUtcNow().UtcDateTime));
+
+        Assert.Empty(suggestion.Records);
+    }
+
+    [Fact]
+    public async Task StaleLockedRecord_DoesNotSwallowLaterStops()
+    {
+        await ApplyAsync(Stopped());
+        await using (var db = _database.CreateContext())
+        {
+            var closure = new ShiftClosureRecord { ShiftCode = "VRD-20261209-2", LineCode = "HAT-01", IsLocked = true };
+            (await db.OperationTaskRecords.SingleAsync()).ShiftClosure = closure; // eski sürümün kilitlediği açık kayıt
+            await db.SaveChangesAsync();
+        }
+        await ApplyAsync(Running());
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await ApplyAsync(Stopped());
+        _clock.Advance(TimeSpan.FromMinutes(7));
+        await ApplyAsync(Running());
+
+        Assert.Equal(new[] { 0, 7 }, (await MachineRecordsAsync()).Select(r => r.ImpactMinutesOrQty));
+    }
+
+    [Fact]
+    public void ContinuationRecord_AddsMinutes_ButNotASecondFailure()
+    {
+        var line = Assert.Single(Analytics.Reliability([], [("HAT-01", 10, false), ("HAT-01", 15, true)]));
+
+        Assert.Equal(1, line.Failures);
+        Assert.Equal(25, line.DowntimeMinutes);
+    }
+
     [Fact]
     public async Task Downtime_UsesPlcSourceTimestamps()
     {

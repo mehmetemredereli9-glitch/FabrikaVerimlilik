@@ -99,6 +99,13 @@ Otomatik PostgreSQL yedeği için uygulamanın çalıştığı makinede `pg_dump
 PATH'te olmalıdır. Depodaki Docker imajında PostgreSQL 17 araçları vardır; bulunamazsa yedek alınmaz ve bu hem loglanır
 hem ekranda yazar.
 
+## Geri yükleme sonrası ERP mutabakatı
+
+Yedekten sonra ERP'ye gitmiş teyitlerin kapanışları veritabanında yoktur. Yeniden girilen kapanış aynı
+`Idempotency-Key` ile gönderilir; ERP onu tekrar sayıp **ilk aldığı değerleri korur**. Geri yüklemeden sonra, yedek
+saatinden sonraki vardiyaların teyitleri ERP ekranından tek tek karşılaştırılmalıdır
+([pilot simülasyonu](PILOT-RAPORU.md) bunu gösterdi).
+
 ## Tatbikat kaydı
 
 | Tarih | Kapsam | Süre | Sonuç |

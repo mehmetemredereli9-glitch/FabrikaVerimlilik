@@ -167,6 +167,39 @@ jobs:
         if: always()
         run: docker logs opcplc 2>&1 | tail -n 60
 
+  # Hızlandırılmış pilot SİMÜLASYONUNUN kısa sürümü (2 sim gün): uygulama + OPC UA simülatörü + sahte ERP ayrı süreçler;
+  # kesintiler, yeniden başlatma ve yedekten geri yükleme dahil. Veri kaybı / çift kayıt varsa derleme kırılır.
+  # 30 günlük koşu burada değil: .github/workflows/pilot.yml (elle).
+  pilot:
+    name: Pilot simülasyonu (kısa)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Koşucuyu derle (uyarı = hata)
+        run: dotnet build tools/PilotRunner/PilotRunner.csproj -c Release -warnaserror
+
+      - name: 2 günlük pilot simülasyonu
+        run: dotnet tools/PilotRunner/bin/Release/net10.0/PilotRunner.dll --days 2 --out artifacts/pilot
+
+      - name: Sonucu özetle
+        if: always()
+        run: cat artifacts/pilot/sonuc.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sonuç ve logları sakla
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pilot-sonucu
+          path: |
+            artifacts/pilot/*.md
+            artifacts/pilot/*.log
+
   docker:
     name: Docker imajı - temiz kurulum ve güvenlik taraması
     runs-on: ubuntu-latest

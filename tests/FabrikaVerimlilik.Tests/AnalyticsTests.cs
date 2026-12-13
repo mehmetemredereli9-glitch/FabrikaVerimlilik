@@ -14,7 +14,7 @@ public class AnalyticsTests
     {
         // HAT-01: 3 vardiya = 1440 dk; 3 arıza, 20+30+40 = 90 dk → MTTR 30, MTBF (1440-90)/3 = 450.
         var closures = new[] { Closure("HAT-01"), Closure("HAT-01"), Closure("HAT-01"), Closure("HAT-02") };
-        var result = Analytics.Reliability(closures, [("HAT-01", 20), ("HAT-01", 30), ("hat-01", 40), ("HAT-03", 15)]);
+        var result = Analytics.Reliability(closures, [("HAT-01", 20, false), ("HAT-01", 30, false), ("hat-01", 40, false), ("HAT-03", 15, false)]);
 
         var first = result.Single(r => r.LineCode == "HAT-01");
         Assert.Equal(30, first.Mttr);

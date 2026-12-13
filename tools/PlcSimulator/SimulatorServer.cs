@@ -43,6 +43,10 @@ public sealed class LineSimulator(string code, int unitsPerMinute)
         return _stopLeft <= TimeSpan.Zero ? Start() : null;
     }
 
+    /// <summary>Pilot koşucusu: durumu dışarıdan yazar.</summary>
+    public void Set(bool running, long producedCount, int stopReason) =>
+        (Running, ProducedCount, StopReason) = (running, producedCount, stopReason);
+
     /// <summary>Klavyeden: çalışıyorsa durdurur (elle başlatılana kadar), duruyorsa çalıştırır.</summary>
     public string Toggle(Random random) =>
         Running ? Stop(random.Next(1, Reasons.Length), TimeSpan.Zero, manual: true) : Start();
@@ -138,25 +142,26 @@ public sealed class SimulatorNodeManager(IServerInternal server, ApplicationConf
     }
 
     /// <summary>Simülasyonun son değerlerini OPC UA değişkenlerine yazar.</summary>
-    public void Publish(IEnumerable<LineSimulator> lines)
+    public void Publish(IEnumerable<LineSimulator> lines, DateTime? sourceUtc = null)
     {
         lock (_lock)
         {
             foreach (var line in lines)
             {
-                Set($"{line.Code}.Running", line.Running);
-                Set($"{line.Code}.ProducedCount", line.ProducedCount);
-                Set($"{line.Code}.StopReason", line.StopReason);
+                var at = sourceUtc ?? DateTime.UtcNow;
+                Set($"{line.Code}.Running", line.Running, at);
+                Set($"{line.Code}.ProducedCount", line.ProducedCount, at);
+                Set($"{line.Code}.StopReason", line.StopReason, at);
             }
         }
     }
 
-    private void Set(string id, Variant value)
+    private void Set(string id, Variant value, DateTime sourceUtc)
     {
         if (!_variables.TryGetValue(id, out var variable) || variable.Value == value)
             return;
         variable.Value = value;
-        variable.Timestamp = DateTime.UtcNow;
+        variable.Timestamp = sourceUtc;
         variable.ClearChangeMasks(SystemContext, false);
     }
 

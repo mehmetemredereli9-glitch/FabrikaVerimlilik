@@ -183,7 +183,8 @@ builder.Services.AddOpenApi("v1", options => options.AddDocumentTransformer((doc
 }));
 
 // Saat: iş kuralları "şimdi"yi buradan okur; testler FakeTimeProvider ile değiştirir (bkz. FactoryTime).
-builder.Services.AddSingleton(TimeProvider.System);
+// Pilot simülasyonu (tools/PilotRunner) saati dışarıdan ilerletir; gerçek kurulumda her zaman sistem saati.
+builder.Services.AddSingleton<TimeProvider>(SimulationClock.From(builder.Configuration, builder.Environment) ?? TimeProvider.System);
 
 // İzleme: uygulama ölçümleri (AppMetrics) her zaman üretilir. OTEL_EXPORTER_OTLP_ENDPOINT verilirse metrikler,
 // istek izleri (trace) ve loglar OpenTelemetry ile dışarı aktarılır (ör. docker compose --profile izleme ile gelen

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Hızlandırılmış pilot SİMÜLASYONU: uygulamayı, PLC simülatörünü ve sahte ERP'yi ayrı süreçler olarak başlatır,
+    simülasyon saatini olaydan olaya ilerletir ve ölçer (docs/PILOT-RAPORU.md). Gerçek pilot değildir.
+    Çalıştırma: README, "Pilot simülasyonu".
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Veritabanı, yedek listesi ve MTBF/MTTR formülleri uygulamanın kendi kodundan okunur. -->
+    <ProjectReference Include="../../FabrikaVerimlilik.csproj" />
+    <ProjectReference Include="../PlcSimulator/PlcSimulator.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../ErpSimulator/ErpSimulator.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

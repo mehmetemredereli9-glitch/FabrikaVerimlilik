@@ -56,12 +56,12 @@ public static class Analytics
 
     /// <summary>Her duruş kaydı bir arıza sayılır; planlanan süre = hattın kapanmış vardiya sayısı × vardiya süresi.</summary>
     public static List<LineReliability> Reliability(IEnumerable<ShiftClosureRecord> closures,
-        IEnumerable<(string LineCode, int Minutes)> downtimes)
+        IEnumerable<(string LineCode, int Minutes, bool Continued)> downtimes)
     {
         var planned = closures.GroupBy(c => ProductionLineCatalog.Normalize(c.LineCode))
             .ToDictionary(g => g.Key, g => (long)g.Count() * ShiftClosureService.ShiftMinutes);
         var failures = downtimes.GroupBy(d => ProductionLineCatalog.Normalize(d.LineCode))
-            .ToDictionary(g => g.Key, g => (Count: g.Count(), Minutes: g.Sum(d => (long)Math.Max(0, d.Minutes))));
+            .ToDictionary(g => g.Key, g => (Count: g.Count(d => !d.Continued), Minutes: g.Sum(d => (long)Math.Max(0, d.Minutes))));
 
         return planned.Keys.Union(failures.Keys).Order(StringComparer.Ordinal)
             .Select(line => new LineReliability(line, failures.GetValueOrDefault(line).Count,
@@ -98,10 +98,10 @@ public static class Analytics
             var to = FactoryTime.DayStartUtc(filter.To.AddDays(1));
             var downtimes = await db.OperationTaskRecords.AsNoTracking()
                 .Where(t => t.CreatedAt >= from && t.CreatedAt < to && t.CategoryKey == "duruş")
-                .Select(t => new { t.LineCode, t.ImpactMinutesOrQty })
+                .Select(t => new { t.LineCode, t.ImpactMinutesOrQty, Continued = t.Title.EndsWith(MachineSignals.ContinuationSuffix) })
                 .ToListAsync();
             reliability = Reliability(chronological, downtimes
-                .Select(d => (d.LineCode, d.ImpactMinutesOrQty))
+                .Select(d => (d.LineCode, d.ImpactMinutesOrQty, d.Continued))
                 .Where(d => filter.LineCode is null || ProductionLineCatalog.Normalize(d.LineCode) == filter.LineCode));
         }
 

@@ -45,6 +45,7 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 
 ## İçindekiler
 - [Öne çıkanlar](#öne-çıkanlar)
+- [30 günlük simülasyon pilotu](#30-günlük-simülasyon-pilotu)
 - [Ekran görüntüleri](#ekran-görüntüleri)
 - [Hızlı başlangıç](#hızlı-başlangıç)
 - [Demo kullanıcılar ve roller](#demo-kullanıcılar-ve-roller)
@@ -84,6 +85,23 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 | **Canlı ekran (SignalR)** | Bir vardiya kapandığında, duruş / fire girildiğinde ya da kilit açıldığında açık olan tüm ekranlara **anında bildirim** düşer; dashboard **sayfa yenilenmeden** güncellenir ve değişen göstergeler kısa süre vurgulanır. Kilit açma gibi yönetim olaylarını yalnızca yönetici ve mühendis görür. Üst çubuktaki nokta bağlantı durumunu gösterir, kopan bağlantı kendiliğinden yeniden kurulur. |
 
 Sol menü beş açılır kapanır gruptur (Genel, Üretim Yönetimi, Analiz ve Raporlama, Kurumsal Yönetim, Sistem); en altta rol bazlı **Kullanım Rehberi** ve terimler sözlüğü vardır.
+
+## 30 günlük simülasyon pilotu
+
+**Bu bir simülasyondur; gerçek fabrikada yapılmamıştır.** Uygulama, OPC UA makine simülatörü ve sahte ERP ayrı süreçler
+olarak 30 simülasyon günü (270 vardiya kapanışı) koşturuldu; arada ERP kesintisi, bağlantı kopması, yeniden başlatma ve
+veritabanı kaybı yaşatıldı.
+
+| Ölçüm | Sonuç |
+|---|---|
+| Kayıp ya da çift kayıt (361 makine duruşu, 611 operatör girişi) | **0** (veritabanı kaybındaki 3 kapanış yeniden girildi) |
+| ERP kesintilerinde kaybolan mesaj | **0** (270 teyit, çift işlenen 0) |
+| Yedekten dönüş | **RPO 13,7 dk** (hedef ≤ 15), **RTO 1,7 sn** (yalnızca geri yükleme ve açılış) |
+| Toparlanma | OPC UA ~2 sn, uygulama 1,6 sn, ERP kuyruğu 7 dk |
+| OEE doğruluğu | Gerçek değerden en çok **0,2 puan** fark |
+
+Pilot iki gerçek hata buldu (biri: makine dururken vardiya kapatılınca o hattın sonraki duruşları hiç kaydedilmiyordu); ikisi de
+düzeltildi. Yöntem, sınırlar ve tüm tablolar: **[docs/PILOT-RAPORU.md](docs/PILOT-RAPORU.md)**
 
 ## Ekran görüntüleri
 

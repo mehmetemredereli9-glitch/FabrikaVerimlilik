@@ -9,6 +9,7 @@ namespace FabrikaVerimlilik.Services;
 ///  • Çalışan makine durursa: o hat için otomatik bir duruş kaydı açılır ("Kalıp sıkışması (makine)", 0 dk).
 ///  • Makine yeniden çalışırsa: açık kaydın süresi gerçek duruş süresiyle (dakika, yukarı yuvarlanır) yazılır
 ///    ve kayıt "Kapandı" olur (olay bitti; açık iş listesini makine olaylarıyla doldurmaz).
+///  • Duruş vardiya sınırını aşarsa kayıt sınırda kapanır ve devam kaydı açılır: her vardiya kendi dakikasını alır.
 ///  • Aynı duruş için iki kayıt açılmaz; uygulama yeniden başlarsa yarım kalan kayıt bulunup tamamlanır.
 ///  • Kayıt kilitli bir vardiya kapanışına bağlandıysa süre değiştirilmez (kilit kuralı makine için de geçerli).
 ///  • Pasif ya da tanımsız hattın sinyali yok sayılır.
@@ -25,6 +26,7 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
     {
         var now = clock.UtcNowDateTime();
         var activeLines = await db.ProductionLines.AsNoTracking().Where(l => l.IsActive).Select(l => l.Code).ToListAsync(cancellationToken);
+        var shiftStart = ShiftCalendar.Containing(now).StartUtc;
         var changes = 0;
 
         foreach (var snapshot in snapshots)
@@ -32,13 +34,21 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
             var previous = store.Update(snapshot, now);
             if (!activeLines.Contains(snapshot.LineCode, StringComparer.OrdinalIgnoreCase))
                 continue;
-            if (previous is not null && previous.Running == snapshot.Running)
-                continue; // durum değişmedi
+            var newShift = previous is { Running: false } && previous.UpdatedAtUtc < shiftStart;
+            if (previous is not null && previous.Running == snapshot.Running && !newShift)
+                continue; // durum değişmedi, vardiya da aynı
 
             var open = await OpenRecordAsync(snapshot.LineCode, cancellationToken);
             if (!snapshot.Running && open is null)
             {
+                if (previous is { Running: false })
+                    continue; // süren duruşun kaydı yok (ör. kayıt silindi): yeniden açılmaz
                 Open(snapshot, store.Get(snapshot.LineCode)!.SinceUtc);
+                changes++;
+            }
+            else if (!snapshot.Running && open!.CreatedAt < shiftStart && Close(open, shiftStart, now))
+            {
+                Open(snapshot, shiftStart, continued: true);
                 changes++;
             }
             else if (snapshot.Running && open is not null && Close(open, store.Get(snapshot.LineCode)!.SinceUtc, now))
@@ -56,18 +66,19 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
     private Task<OperationTaskRecord?> OpenRecordAsync(string line, CancellationToken cancellationToken) =>
         db.OperationTaskRecords
             .Where(r => r.LineCode == line && r.Owner == MachineSignals.Owner
-                        && r.Category == OperationRecordService.CategoryDowntime && r.ImpactMinutesOrQty == 0)
+                        && r.Category == OperationRecordService.CategoryDowntime && r.ImpactMinutesOrQty == 0
+                        && r.ShiftClosureId == null) // kilitli kalmış eski kayıt sonraki duruşları yutmasın
             .OrderByDescending(r => r.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-    private void Open(MachineSnapshot snapshot, DateTime nowUtc)
+    private void Open(MachineSnapshot snapshot, DateTime nowUtc, bool continued = false)
     {
         var reason = MachineSignals.ReasonText(snapshot.StopReason);
         var record = new OperationTaskRecord
         {
             Code = $"MKN-{snapshot.LineCode.Replace("-", string.Empty)}-{FactoryTime.ToFactoryLocal(nowUtc):HHmmss}",
             Category = OperationRecordService.CategoryDowntime,
-            Title = $"{reason} (makine)",
+            Title = $"{reason} (makine)" + (continued ? MachineSignals.ContinuationSuffix : string.Empty),
             LineCode = snapshot.LineCode,
             ImpactMinutesOrQty = 0,
             Owner = MachineSignals.Owner,

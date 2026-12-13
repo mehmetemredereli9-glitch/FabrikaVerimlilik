@@ -98,6 +98,9 @@ public static class MachineSignals
     /// <summary>Makinenin açtığı kayıtların "Sorumlu" alanı; elle girilen kayıtlardan bununla ayrılır.</summary>
     public const string Owner = "Makine (OPC-UA)";
 
+    /// <summary>Vardiya sınırında bölünen duruşun ikinci kaydı: süre sayılır, yeni arıza sayılmaz (MTBF / MTTR).</summary>
+    public const string ContinuationSuffix = " - devam";
+
     public static string Running(string line) => $"{line}.Running";
     public static string ProducedCount(string line) => $"{line}.ProducedCount";
     public static string StopReason(string line) => $"{line}.StopReason";

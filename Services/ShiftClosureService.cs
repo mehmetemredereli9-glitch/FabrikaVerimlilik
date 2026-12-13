@@ -376,6 +376,8 @@ public sealed class ShiftClosureService
         var candidates = await _db.OperationTaskRecords.AsNoTracking()
             .Where(r => r.LineCode == line && r.CreatedAt >= window.StartUtc && r.CreatedAt < window.EndUtc)
             .Where(r => r.ShiftClosureId == null || r.ShiftClosureId == ownClosureId)
+            // Süren makine duruşu (süresi henüz yok) kapanışa bağlanmaz: kilitlenirse süresi hiç yazılamaz.
+            .Where(r => r.Owner != MachineSignals.Owner || r.ImpactMinutesOrQty != 0)
             .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
             .ToListAsync();
 

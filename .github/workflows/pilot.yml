@@ -1,0 +1,48 @@
+name: Pilot simülasyonu (30 gün)
+
+# Elle çalıştırılır (Actions → Run workflow). Gerçek fabrika pilotu değildir; docs/PILOT-RAPORU.md.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Simülasyon gün sayısı
+        default: "30"
+      seed:
+        description: Rastgelelik tohumu
+        default: "42"
+
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Derle
+        run: dotnet build tools/PilotRunner/PilotRunner.csproj -c Release -warnaserror
+
+      - name: Pilot simülasyonu
+        env:
+          DAYS: ${{ inputs.days }}
+          SEED: ${{ inputs.seed }}
+        run: dotnet tools/PilotRunner/bin/Release/net10.0/PilotRunner.dll --days "$DAYS" --seed "$SEED" --out artifacts/pilot
+
+      - name: Sonucu özetle
+        if: always()
+        run: head -c 900000 artifacts/pilot/sonuc.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sonuç ve logları sakla
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pilot-sonucu
+          path: |
+            artifacts/pilot/*.md
+            artifacts/pilot/*.log
