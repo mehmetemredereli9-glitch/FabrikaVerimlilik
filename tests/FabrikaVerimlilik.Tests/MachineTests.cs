@@ -311,8 +311,11 @@ public class MachineTests : IDisposable
         try
         {
             machine.Next = Stopped();
-            // Kayıt önce yazılır, makine kartı yayını hemen ardından gider: ikisini birlikte bekle.
-            await WaitUntil(async () => (await MachineRecordsAsync()).Count == 1 && hub.Sent > 0);
+            // Servis çalışırken veritabanı okunmaz: testteki tek SQLite bağlantısı eşzamanlı kullanılamaz.
+            // Sıra "durum → kayıt → yayın" olduğundan, duruş görüldükten sonraki yayın kaydın yazıldığını gösterir.
+            await WaitUntil(() => Task.FromResult(_store.Get("HAT-01") is { Running: false }));
+            var sent = hub.Sent;
+            await WaitUntil(() => Task.FromResult(hub.Sent > sent));
             Assert.True(_store.Connected);
 
             machine.Fail = true; // bağlantı koptu
@@ -327,6 +330,7 @@ public class MachineTests : IDisposable
             await monitor.StopAsync(CancellationToken.None);
         }
         Assert.True(machine.Disposed);
+        Assert.Single(await MachineRecordsAsync());
     }
 
     private static async Task WaitUntil(Func<Task<bool>> condition)
