@@ -36,8 +36,10 @@ public static class DbInitializer
     /// yalnızca tek bir "admin" hesabı açılır, hiçbir örnek kayıt yazılmaz.
     /// Örnek veriler YALNIZCA ilk kurulumda yazılır; sonradan bir tablo boşaltılırsa geri gelmez.
     /// </param>
+    /// <param name="demoDays">Örnek geçmişin gün sayısı (Seed:DemoDays). 30'dan büyükse büyük veri ölçümü için
+    /// günde onlarca duruş / fire, iş emirleri ve denetim izi de yazılır (bkz. docs/PERFORMANS.md).</param>
     public static async Task InitializeAsync(AppDbContext db, ILogger logger, string? initialPassword = DemoInitialPassword,
-        bool seedDemoOperations = false, bool seedDemoData = true)
+        bool seedDemoOperations = false, bool seedDemoData = true, int demoDays = 30)
     {
         LegacyDatabaseUpgrader.UpgradeIfNeeded(db, logger);
 
@@ -72,7 +74,7 @@ public static class DbInitializer
             if (freshInstall && seedDemoData)
                 await SeedPortalDemoDataAsync(db);
             if (freshInstall && seedDemoData && seedDemoOperations)
-                await SeedDemoOperationsAsync(db, FactoryTime.Now);
+                await SeedDemoOperationsAsync(db, FactoryTime.Now, demoDays);
             await LinkUsersToEmployeesAsync(db, logger);
             await RecalculateStoredOeeAsync(db, logger);
         }
@@ -276,8 +278,9 @@ public static class DbInitializer
     /// kapanışına bağlanır (gerçek kapanıştaki gibi). Kapanıştaki toplam duruş, kayıtlı büyük arızalardan fazladır:
     /// kısa mikro duruşlar ayrı kayıt olarak açılmaz.
     /// </summary>
-    internal static async Task SeedDemoOperationsAsync(AppDbContext db, DateTime now)
+    internal static async Task SeedDemoOperationsAsync(AppDbContext db, DateTime now, int days = 30)
     {
+        var bulk = days > 30; // büyük veri ölçümü (Seed:DemoDays): günde onlarca kayıt, iş emirleri, denetim izi
         if (await db.ShiftClosures.AnyAsync())
             return;
 
@@ -292,7 +295,7 @@ public static class DbInitializer
         var nowUtc = FactoryTime.ToUtc(now);
         var closuresByWindow = new Dictionary<(string Line, DateOnly Date, int No), ShiftClosureRecord>();
 
-        for (var dayOffset = 30; dayOffset >= 1; dayOffset--)
+        for (var dayOffset = days; dayOffset >= 1; dayOffset--)
         {
             var day = DateOnly.FromDateTime(now.Date.AddDays(-dayOffset));
             foreach (var line in lines)
@@ -328,6 +331,8 @@ public static class DbInitializer
                         IsLocked = true,
                         Notes = "Vardiya kapanışı onaylandı ve kilitlendi."
                     };
+                    if (bulk)
+                        closure.WorkOrderNo = BulkWorkOrderNo(line.Code, window.Date);
                     db.ShiftClosures.Add(closure);
                     closuresByWindow[(line.Code, window.Date, window.ShiftNo)] = closure;
                 }
@@ -348,10 +353,10 @@ public static class DbInitializer
         var owners = new[] { "Mehmet Kaya", "Onur Kılıç", "Zeynep Koç", "Ali Yılmaz" };
 
         var counter = 100;
-        for (var dayOffset = 30; dayOffset >= 0; dayOffset--)
+        for (var dayOffset = days; dayOffset >= 0; dayOffset--)
         {
             var day = now.Date.AddDays(-dayOffset);
-            var events = rnd.Next(1, 3);
+            var events = bulk ? rnd.Next(22, 40) : rnd.Next(1, 3);
             for (var e = 0; e < events; e++)
             {
                 var createdAt = FactoryTime.ToUtc(day.AddHours(rnd.Next(6, 23)).AddMinutes(rnd.Next(0, 60)));
@@ -403,6 +408,63 @@ public static class DbInitializer
                 Quantity = 1200, DueDate = today.AddDays(4), Revision = 1, ReceivedAt = nowUtc, UpdatedAt = nowUtc });
 
         await db.SaveChangesAsync();
+
+        if (bulk)
+            await SeedBulkHistoryAsync(db, rnd, now, days, lines.Select(l => (l.Code, l.UnitsPerHour)).ToArray());
+    }
+
+    private static string BulkWorkOrderNo(string line, DateOnly day) => $"WO-{day:yyyyMMdd}-{line[^2..]}";
+
+    /// <summary>
+    /// Büyük veri ölçümü için geçmiş: her hat ve gün için bir iş emri ve zaman sırasıyla denetim izi
+    /// (girişler, kapanış, duruş kaydı, ERP teyidi). Yalnızca Seed:DemoDays 30'dan büyükse çalışır.
+    /// </summary>
+    private static async Task SeedBulkHistoryAsync(AppDbContext db, Random rnd, DateTime now, int days,
+        (string Code, int UnitsPerHour)[] lines)
+    {
+        db.ChangeTracker.Clear();
+        var users = new[] { ("Zeynep Koç (MH-202)", "Vardiya Mühendisi"), ("Selin Doğan (SF-301)", "Vardiya Mühendisi"),
+            ("Mehmet Kaya (OP-101)", "Operatör"), ("Ali Yılmaz (OP-104)", "Operatör"), ("admin", "Yönetici") };
+        for (var dayOffset = days; dayOffset >= 1; dayOffset--)
+        {
+            var day = DateOnly.FromDateTime(now.Date.AddDays(-dayOffset));
+            var dayStart = FactoryTime.ToUtc(day.ToDateTime(TimeOnly.MinValue));
+            foreach (var line in lines)
+                db.WorkOrders.Add(new WorkOrder
+                {
+                    OrderNo = BulkWorkOrderNo(line.Code, day), ProductCode = $"PRD-{line.Code[^1]}{rnd.Next(100, 400)}",
+                    ProductName = "Seri üretim parçası", LineCode = line.Code, Quantity = line.UnitsPerHour * 24,
+                    DueDate = day.AddDays(2), Revision = 1, ReceivedAt = dayStart.AddDays(-2), UpdatedAt = dayStart.AddDays(-2),
+                    Status = rnd.NextDouble() < 0.02 ? WorkOrderStatus.Cancelled : WorkOrderStatus.Released
+                });
+
+            // Gün içinde zaman sırasıyla 400 olay: zincir Id sırasına göre kurulur.
+            var second = 0;
+            for (var i = 0; i < 400; i++)
+            {
+                second = Math.Min(second + rnd.Next(1, 400), 86399);
+                var (user, role) = users[rnd.Next(users.Length)];
+                var line = lines[rnd.Next(lines.Length)].Code;
+                var (module, action, detail) = rnd.Next(10) switch
+                {
+                    < 5 => ("Kimlik", "Giriş", "Başarılı giriş."),
+                    < 7 => ("Duruş / Fire", "Kayıt Eklendi", $"{line} kaydı eklendi."),
+                    < 8 => ("Duruş / Fire", "Kayıt Güncellendi", $"{line} kaydının durumu güncellendi."),
+                    < 9 => ("Vardiya Kapanışı", "Vardiya Kapatıldı", $"{line} vardiyası kapatıldı ve kilitlendi."),
+                    _ => ("ERP", "Teyit Gönderildi", $"{line} üretim teyidi kuyruğa alındı.")
+                };
+                db.AuditLogs.Add(new AuditLogRecord
+                {
+                    CreatedAt = dayStart.AddSeconds(second), UserName = user, Role = role,
+                    Module = module, Action = action, Detail = detail
+                });
+            }
+            if (dayOffset % 30 == 0 || dayOffset == 1)
+            {
+                await db.SaveChangesAsync();
+                db.ChangeTracker.Clear();
+            }
+        }
     }
 
     private static async Task SeedPortalDemoDataAsync(AppDbContext db)

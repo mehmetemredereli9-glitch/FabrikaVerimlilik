@@ -1,0 +1,55 @@
+# Büyük veri performans ölçümü (PostgreSQL). Yalnızca elle çalışır: Actions → "Büyük veri ölçümü" → Run workflow.
+# Push ve PR'da çalışmaz; ağır ölçüm normal CI'a girmez. Sonuç: iş özeti ($GITHUB_STEP_SUMMARY) ve artifact.
+name: Büyük veri ölçümü
+
+on:
+  workflow_dispatch:
+    inputs:
+      gun:
+        description: Üretilecek geçmiş (gün)
+        default: "730"
+
+permissions:
+  contents: read
+
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: perf-postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: k6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update && sudo apt-get install -y k6
+      - name: Uç nokta ölçümü (P50 / P95)
+        shell: pwsh
+        run: |
+          ./loadtest/kos.ps1 -Gun ${{ inputs.gun }} -Senaryo olcum.js -Kademeler 1 -SoakVus 0 `
+            -Postgres "Host=127.0.0.1;Username=postgres;Password=perf-postgres;Database=fv_buyuk" | Tee-Object olcum.txt
+      - name: k6, 100 kullanıcı
+        shell: pwsh
+        run: |
+          ./loadtest/kos.ps1 -Gun ${{ inputs.gun }} -Kademeler 100 -SoakVus 0 `
+            -Postgres "Host=127.0.0.1;Username=postgres;Password=perf-postgres;Database=fv_buyuk" | Tee-Object k6-100.txt
+      - name: Özet
+        if: always()
+        run: |
+          { echo "## PostgreSQL 17, ${{ inputs.gun }} gün, GitHub runner ($(nproc) vCPU)"; echo '```'; cat olcum.txt k6-100.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: buyuk-veri-postgres
+          path: "*.txt"

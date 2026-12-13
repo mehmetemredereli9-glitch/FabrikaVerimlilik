@@ -116,7 +116,7 @@ public class AuditChainTests : IDisposable
         {
             // Zincir özelliğinden önce yazılmış eski kayıt: ChainHash boş (SQL ile, kaydetme kancası olmadan).
             await db.Database.ExecuteSqlRawAsync(
-                "INSERT INTO AuditLogs (CreatedAt, UserName, Role, Module, Action, Detail, ChainHash) VALUES ('2026-11-01 10:00:00', 'eski', '-', 'Test', 'Eski', '-', '')");
+                "INSERT INTO AuditLogs (CreatedAt, UserName, Role, Module, Action, Detail, ChainHash, UserKey) VALUES ('2026-11-01 10:00:00', 'eski', '-', 'Test', 'Eski', '-', '', 'eski')");
         }
         await WriteAsync("Yeni-1", "Yeni-2");
 

@@ -343,7 +343,9 @@ using (var scope = app.Services.CreateScope())
     var demoData = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")
                    || app.Configuration.GetValue<bool>("Seed:DemoData");
     var demoOperations = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Seed:DemoData");
-    await DbInitializer.InitializeAsync(db, logger, initialPassword, demoOperations, demoData);
+    // Seed:DemoDays: örnek geçmişin gün sayısı (varsayılan 30); büyük veri ölçümü 730 ile çalışır (docs/PERFORMANS.md).
+    await DbInitializer.InitializeAsync(db, logger, initialPassword, demoOperations, demoData,
+        app.Configuration.GetValue("Seed:DemoDays", 30));
 }
 
 if (knownProxies.Count > 0)

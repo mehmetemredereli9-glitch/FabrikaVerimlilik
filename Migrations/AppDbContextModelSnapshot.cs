@@ -231,6 +231,10 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("UserKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("UserName")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -238,6 +242,8 @@ namespace FabrikaVerimlilik.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("Action", "Id");
 
                     b.ToTable("AuditLogs");
                 });
@@ -453,6 +459,10 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CategoryKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -467,7 +477,15 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("LineKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Owner")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SearchKey")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -475,6 +493,10 @@ namespace FabrikaVerimlilik.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StatusKey")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -487,6 +509,10 @@ namespace FabrikaVerimlilik.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("ShiftClosureId");
+
+                    b.HasIndex("StatusKey");
+
+                    b.HasIndex("CategoryKey", "CreatedAt");
 
                     b.HasIndex("LineCode", "CreatedAt");
 
@@ -622,6 +648,10 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("LineKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -641,6 +671,10 @@ namespace FabrikaVerimlilik.Migrations
 
                     b.Property<int>("ScrapUnits")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SearchKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("ShiftCode")
                         .IsRequired()
@@ -664,6 +698,8 @@ namespace FabrikaVerimlilik.Migrations
                     b.HasIndex("ShiftDate");
 
                     b.HasIndex("WorkOrderNo");
+
+                    b.HasIndex("LineKey", "ShiftDate");
 
                     b.HasIndex("ShiftCode", "LineCode")
                         .IsUnique();
