@@ -91,6 +91,12 @@ public class LeaveRequestRecord
 public class OperationTaskRecord
 {
     public int Id { get; set; }
+
+    /// <summary>
+    /// Olayın olduğu an (UTC). Vardiya eşlemesi, filtreler ve analitik bunu kullanır; CreatedAt kaydın girildiği andır.
+    /// Verilmezse kaydederken CreatedAt'e eşitlenir (AppDbContext).
+    /// </summary>
+    public DateTime OccurredAt { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Category { get; set; } = "Görev";
     public string Title { get; set; } = string.Empty;

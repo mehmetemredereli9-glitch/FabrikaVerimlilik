@@ -34,12 +34,10 @@ public sealed class OperationsController(OperationRecordService records) : Porta
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddOperatorRecord(string category, string? title, string lineCode, int impactMinutesOrQty,
-        string? reasonCode, CancellationToken cancellationToken)
+        string? reasonCode, DateTime? occurredAt, CancellationToken cancellationToken)
     {
-        var prefix = category == OperationRecordService.CategoryScrap ? "FIR" : "DUR";
-        var code = $"{prefix}-T{this.Clock().FactoryNow():yyMMddHHmmss}{Random.Shared.Next(100):00}";
         var result = await records.AddAsync(
-            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, string.Empty, ReasonCode: reasonCode),
+            new OperationRecordInput(null, category, title, lineCode, impactMinutesOrQty, string.Empty, ReasonCode: reasonCode, OccurredAt: occurredAt),
             OperationRecordService.LossCategories, AuditActor.From(User), cancellationToken);
         Flash(result);
         if (result.Success) LineCookie.Remember(HttpContext, ProductionLineCatalog.Normalize(lineCode));
@@ -73,10 +71,10 @@ public sealed class OperationsController(OperationRecordService records) : Porta
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> AddDowntimeRecord(string code, string category, string? title, string lineCode, int impactMinutesOrQty, string owner,
-        string? lossClass, string? reasonCode, CancellationToken cancellationToken)
+        string? lossClass, string? reasonCode, DateTime? occurredAt, CancellationToken cancellationToken)
     {
         var result = await records.AddAsync(
-            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, owner, LossClass: lossClass, ReasonCode: reasonCode), OperationRecordService.LossCategories, AuditActor.From(User), cancellationToken);
+            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, owner, LossClass: lossClass, ReasonCode: reasonCode, OccurredAt: occurredAt), OperationRecordService.LossCategories, AuditActor.From(User), cancellationToken);
         return Done(result, nameof(DowntimeAnalysis));
     }
 
@@ -84,10 +82,10 @@ public sealed class OperationsController(OperationRecordService records) : Porta
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> EditTask(int id, string code, string category, string? title, string lineCode, int impactMinutesOrQty, string owner, string status, string returnAction, string? lossClass, string? reasonCode,
-        CancellationToken cancellationToken)
+        DateTime? occurredAt, CancellationToken cancellationToken)
     {
         var result = await records.UpdateAsync(id,
-            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, owner, status, lossClass, reasonCode), AuditActor.From(User), cancellationToken);
+            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, owner, status, lossClass, reasonCode, occurredAt), AuditActor.From(User), cancellationToken);
         Flash(result);
         return RedirectToPortalAction(returnAction);
     }

@@ -512,6 +512,9 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Owner")
                         .IsRequired()
                         .HasColumnType("text");
@@ -541,15 +544,18 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt");
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("OccurredAt");
 
                     b.HasIndex("ShiftClosureId");
 
                     b.HasIndex("StatusKey");
 
-                    b.HasIndex("CategoryKey", "CreatedAt");
+                    b.HasIndex("CategoryKey", "OccurredAt");
 
-                    b.HasIndex("LineCode", "CreatedAt");
+                    b.HasIndex("LineCode", "OccurredAt");
 
                     b.ToTable("OperationTaskRecords");
                 });

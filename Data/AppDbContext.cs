@@ -86,8 +86,9 @@ public class AppDbContext : DbContext
 
         // Tarih aralığı filtreleri ve "en yeni üstte" listeleri (rapor, pano, liste ekranları).
         modelBuilder.Entity<ShiftClosureRecord>().HasIndex(c => c.ShiftDate);
-        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => r.CreatedAt);
-        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => new { r.LineCode, r.CreatedAt }); // vardiya kapanış önerisi
+        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => r.OccurredAt);
+        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => new { r.LineCode, r.OccurredAt }); // vardiya kapanış önerisi
+        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => r.Code).IsUnique();
         modelBuilder.Entity<AttendanceRecord>().HasIndex(a => new { a.WorkDate, a.Code });
         modelBuilder.Entity<LeaveRequestRecord>().HasIndex(l => l.StartDate);
         modelBuilder.Entity<AuditLogRecord>().HasIndex(a => a.CreatedAt);
@@ -95,7 +96,7 @@ public class AppDbContext : DbContext
         // Türkçe arama / filtre sütunları (RefreshSearchKeys doldurur). Eşitlik ve sıralama indeksle çözülür;
         // SearchKey ortada geçen aramayla tarandığı için indekslenmez (bkz. docs/PERFORMANS.md "Büyük veri").
         modelBuilder.Entity<SpcLimit>().HasIndex(l => l.LineCode).IsUnique();
-        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => new { r.CategoryKey, r.CreatedAt }); // liste, pano, CSV
+        modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => new { r.CategoryKey, r.OccurredAt }); // liste, pano, CSV
         modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => r.StatusKey);                       // açık görevler
         modelBuilder.Entity<ShiftClosureRecord>().HasIndex(c => new { c.LineKey, c.ShiftDate });     // hat filtresi
         modelBuilder.Entity<AuditLogRecord>().HasIndex(a => new { a.Action, a.Id });                 // güvenlik olayları
@@ -122,6 +123,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AuditLogRecord>().Property(a => a.CreatedAt).HasConversion(UtcConverter);
         modelBuilder.Entity<ShiftClosureRecord>().Property(c => c.ClosedAt).HasConversion(UtcConverter);
         modelBuilder.Entity<OperationTaskRecord>().Property(r => r.CreatedAt).HasConversion(UtcConverter);
+        modelBuilder.Entity<OperationTaskRecord>().Property(r => r.OccurredAt).HasConversion(UtcConverter);
         modelBuilder.Entity<ShiftAssignmentOverrideRecord>().Property(o => o.UpdatedAt).HasConversion(UtcConverter);
         modelBuilder.Entity<ActionItemRecord>().Property(a => a.CreatedAt).HasConversion(UtcConverter);
         modelBuilder.Entity<ActionItemRecord>().Property(a => a.ClosedAt).HasConversion(NullableUtcConverter);
@@ -234,6 +236,8 @@ public class AppDbContext : DbContext
         {
             if (entry.State is not (EntityState.Added or EntityState.Modified))
                 continue;
+            if (entry.State == EntityState.Added && entry.Entity is OperationTaskRecord added && added.OccurredAt == default)
+                added.OccurredAt = added.CreatedAt;
             switch (entry.Entity)
             {
                 case ShiftClosureRecord c:

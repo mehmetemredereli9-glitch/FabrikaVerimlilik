@@ -485,6 +485,9 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Owner")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -514,15 +517,18 @@ namespace FabrikaVerimlilik.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt");
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("OccurredAt");
 
                     b.HasIndex("ShiftClosureId");
 
                     b.HasIndex("StatusKey");
 
-                    b.HasIndex("CategoryKey", "CreatedAt");
+                    b.HasIndex("CategoryKey", "OccurredAt");
 
-                    b.HasIndex("LineCode", "CreatedAt");
+                    b.HasIndex("LineCode", "OccurredAt");
 
                     b.ToTable("OperationTaskRecords");
                 });

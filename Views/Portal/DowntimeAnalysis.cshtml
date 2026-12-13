@@ -72,6 +72,10 @@
                 <label class="form-label small mb-1">Sorumlu</label>
                 <input type="text" name="owner" class="form-control form-control-sm" value="@User.Identity?.Name" required />
             </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">Olay zamanı (boşsa şimdi)</label>
+                <input type="datetime-local" name="occurredAt" class="form-control form-control-sm" />
+            </div>
             <div class="col-md-1 d-grid">
                 <button type="submit" class="btn btn-primary btn-sm">Ekle</button>
             </div>
@@ -149,7 +153,7 @@
                 {
                     var badgeClass = item.Category == "Fire" ? "bg-warning text-dark" : "bg-danger";
                     <tr>
-                        <td class="text-nowrap small">@item.CreatedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm")</td>
+                        <td class="text-nowrap small">@item.OccurredAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm")</td>
                         <td class="fw-semibold">@item.Code</td>
                         <td><span class="badge @badgeClass">@item.Category</span><div class="small text-muted">@DowntimeReasons.Label(item.ReasonCode)</div><div class="small text-muted">@item.LossClass</div></td>
                         <td>@item.Title</td>
@@ -247,6 +251,10 @@
                                     <option value="@st" selected="@(item.Status == st)">@st</option>
                                 }
                             </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small">Olay zamanı</label>
+                            <input type="datetime-local" name="occurredAt" class="form-control form-control-sm" value="@item.OccurredAt.ToFactoryLocal().ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" />
                         </div>
                         <div class="col-12">
                             <label class="form-label small">Sorumlu</label>

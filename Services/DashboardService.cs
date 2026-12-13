@@ -125,10 +125,10 @@ public sealed class DashboardService
             })
             .ToList();
 
-        // --- Duruş Pareto'su: seçili dönemde oluşturulan duruş kayıtları ---
+        // --- Duruş Pareto'su: seçili dönemde yaşanan duruş kayıtları ---
         // Açık görevler ise dönemden bağımsızdır: eski ama hâlâ açık bir iş de takip listesinde kalmalı.
         var downtimeTasks = await _db.OperationTaskRecords.AsNoTracking()
-            .Where(t => t.CreatedAt >= periodStartUtc && t.CategoryKey == "duruş")
+            .Where(t => t.OccurredAt >= periodStartUtc && t.CategoryKey == "duruş")
             .OrderBy(t => t.Id) // Pareto'da eşit süreli nedenler kayıt sırasıyla kalır
             .Select(t => new OperationTaskRecord { Title = t.Title, ReasonCode = t.ReasonCode, ImpactMinutesOrQty = t.ImpactMinutesOrQty })
             .ToListAsync();

@@ -104,7 +104,7 @@ Küçük veride (30 gün) aynı yük P95 19 ms idi; büyük veri düzeltmeden so
   kaydederken tek yerde doldurur; migration (SQLite ve PostgreSQL) mevcut kayıtları doldurur. Kural aynıdır
   (`ListFilter.Normalize`: kırp, Türkçe küçült; İ/ı, ş, ğ eşleşmesi değişmez, testlerle eski aramayla karşılaştırılır).
   Sorgu artık her satırda `tr_norm` çağırmaz.
-- **İndeksler.** `(CategoryKey, CreatedAt)` duruş / görev listeleri ve panodaki Pareto için, `StatusKey`, `(LineKey,
+- **İndeksler.** `(CategoryKey, OccurredAt)` duruş / görev listeleri ve panodaki Pareto için, `StatusKey`, `(LineKey,
   ShiftDate)` ve denetim izinde `(Action, Id)`. Kategori ve hat filtresinin indeksi kullandığını SQLite
   `EXPLAIN QUERY PLAN` testi doğrular (`SearchKeyTests`).
 - **Projeksiyon.** Duruş CSV'si yalnızca dosyaya yazılan sütunları okur.

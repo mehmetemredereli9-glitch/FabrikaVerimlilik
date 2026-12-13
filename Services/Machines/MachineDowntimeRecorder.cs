@@ -43,7 +43,7 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
 
             // Duruş vardiya sınırlarını aştıysa (uzun kesinti dahil) her vardiyaya ayrı kayıt: hiçbiri vardiyasından uzun olmaz.
             var until = snapshot.Running ? store.Get(snapshot.LineCode)!.SinceUtc : now;
-            while (open is not null && ShiftCalendar.Containing(open.CreatedAt).EndUtc is var boundary && boundary < until
+            while (open is not null && ShiftCalendar.Containing(open.OccurredAt).EndUtc is var boundary && boundary < until
                    && Close(open, boundary, now))
             {
                 open = Open(snapshot, boundary, continuedReason: open.Title);
@@ -81,10 +81,14 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
     private OperationTaskRecord Open(MachineSnapshot snapshot, DateTime nowUtc, string? continuedReason = null)
     {
         var reason = MachineSignals.ReasonText(snapshot.StopReason);
+        // Devam kaydı gün de taşır: aynı sınır saati her gün yinelenir.
+        var baseCode = $"MKN-{snapshot.LineCode.Replace("-", string.Empty)}-{FactoryTime.ToFactoryLocal(nowUtc).ToString(continuedReason is null ? "yyMMddHHmmss" : "yyMMddHH", CultureInfo.InvariantCulture)}";
+        var code = baseCode;
+        for (var n = 2; db.OperationTaskRecords.Local.Any(r => r.Code == code) || db.OperationTaskRecords.Any(r => r.Code == code); n++)
+            code = $"{baseCode}~{n}"; // aynı saniyede ikinci duruş
         var record = new OperationTaskRecord
         {
-            // Devam kaydı gün de taşır: aynı sınır saati her gün yinelenir.
-            Code = $"MKN-{snapshot.LineCode.Replace("-", string.Empty)}-{FactoryTime.ToFactoryLocal(nowUtc).ToString(continuedReason is null ? "HHmmss" : "MMddHH", CultureInfo.InvariantCulture)}",
+            Code = code,
             Category = OperationRecordService.CategoryDowntime,
             Title = continuedReason is null ? $"{reason} (makine)"
                 : continuedReason.Replace(MachineSignals.ContinuationSuffix, string.Empty) + MachineSignals.ContinuationSuffix,
@@ -92,7 +96,8 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
             ImpactMinutesOrQty = 0,
             Owner = MachineSignals.Owner,
             Status = "Açık",
-            CreatedAt = nowUtc
+            CreatedAt = nowUtc,
+            OccurredAt = nowUtc
         };
         db.OperationTaskRecords.Add(record);
         audit.Add(Actor, AuditModule, "Makine Duruşu Açıldı",
@@ -110,8 +115,8 @@ public sealed class MachineDowntimeRecorder(AppDbContext db, AuditTrail audit, M
         }
 
         // Başlangıçtan önceye düşen bitiş damgası tutarsızdır: sunucu zamanı kullanılır.
-        var end = endUtc >= record.CreatedAt ? endUtc : nowUtc;
-        var minutes = Math.Max(1, (int)Math.Ceiling((end - record.CreatedAt).TotalMinutes));
+        var end = endUtc >= record.OccurredAt ? endUtc : nowUtc;
+        var minutes = Math.Max(1, (int)Math.Ceiling((end - record.OccurredAt).TotalMinutes));
         record.ImpactMinutesOrQty = minutes;
         record.Status = "Kapandı";
         audit.Add(Actor, AuditModule, "Makine Duruşu Kapandı", $"{record.Code} ({record.LineCode}) | Süre: {minutes} dk");

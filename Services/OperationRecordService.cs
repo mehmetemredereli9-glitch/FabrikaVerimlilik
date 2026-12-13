@@ -15,7 +15,8 @@ public sealed record OperationRecordInput(
     string? Owner,
     string? Status = null,
     string? LossClass = null, // yalnızca duruş; boşsa neden kodundan / metninden sınıflanır
-    string? ReasonCode = null); // yalnızca duruş; boşsa metinden eşlenir
+    string? ReasonCode = null, // yalnızca duruş; boşsa metinden eşlenir
+    DateTime? OccurredAt = null); // fabrika saatiyle olay zamanı; boşsa şimdi (düzenlemede değişmez)
 
 /// <summary>Liste ve CSV filtresi. Tarihler dahil (bitiş gününün tamamı).</summary>
 public sealed record OperationRecordFilter(
@@ -35,8 +36,8 @@ public sealed record OperationResult(bool Success, string Message, int? RecordId
 /// kuralları controller'da üç kez (birbirinden farklı) yazılmıştı; artık tek yerde ve birim testli.
 ///
 /// Kurallar: kod benzersiz (3-24 karakter), tür ve durum sabit listeden, hat aktif olmalı,
-/// duruş tek vardiyayı (480 dk) aşamaz, açıklama en az 4 karakter. Her kayıt oluşturulma zamanını taşır;
-/// dashboard ve raporlar bu zamana göre dönem filtreler.
+/// duruş tek vardiyayı (480 dk) aşamaz, açıklama en az 4 karakter. Her kayıt olay zamanını taşır; vardiya eşlemesi,
+/// dashboard ve raporlar buna göre çalışır. Kilitli vardiyaya ve geleceğe duruş / fire girilemez.
 /// </summary>
 public sealed class OperationRecordService
 {
@@ -54,6 +55,11 @@ public sealed class OperationRecordService
 
     public const int MaxDowntimeMinutes = ShiftClosureService.ShiftMinutes;
     public const int MaxImpact = 50_000;
+
+    /// <summary>İstemci saati ile sunucu saati arasında hoş görülen fark.</summary>
+    public static readonly TimeSpan MaxClockSkew = TimeSpan.FromMinutes(5);
+
+    private const string CodeTable = "OperationTaskRecords";
 
     private readonly AppDbContext _db;
     private readonly AuditTrail _audit;
@@ -98,7 +104,7 @@ public sealed class OperationRecordService
         .Select(r => new OperationTaskRecord
         {
             Code = r.Code, Category = r.Category, Title = r.Title, LineCode = r.LineCode,
-            ImpactMinutesOrQty = r.ImpactMinutesOrQty, Owner = r.Owner, Status = r.Status, CreatedAt = r.CreatedAt
+            ImpactMinutesOrQty = r.ImpactMinutesOrQty, Owner = r.Owner, Status = r.Status, OccurredAt = r.OccurredAt
         })
         .ToListAsync(cancellationToken);
 
@@ -111,12 +117,12 @@ public sealed class OperationRecordService
         if (filter.From is { } from)
         {
             var startUtc = FactoryTime.DayStartUtc(from);
-            query = query.Where(r => r.CreatedAt >= startUtc);
+            query = query.Where(r => r.OccurredAt >= startUtc);
         }
         if (filter.To is { } to)
         {
             var endUtc = FactoryTime.DayStartUtc(to.AddDays(1));
-            query = query.Where(r => r.CreatedAt < endUtc);
+            query = query.Where(r => r.OccurredAt < endUtc);
         }
 
         if (filter.Shift is { } shift && ShiftCalendar.IsValid(shift))
@@ -125,8 +131,8 @@ public sealed class OperationRecordService
             // dönemindeki eski kayıtlar bir saat kayabilir (Türkiye'de uygulanmıyor).
             var offset = (FactoryTime.ToLocal(_clock.UtcNowDateTime()) - _clock.UtcNowDateTime()).TotalHours;
             var first = ShiftCalendar.StartHour(shift);
-            query = query.Where(r => r.CreatedAt.AddHours(offset).Hour >= first
-                                     && r.CreatedAt.AddHours(offset).Hour < first + ShiftCalendar.ShiftHours);
+            query = query.Where(r => r.OccurredAt.AddHours(offset).Hour >= first
+                                     && r.OccurredAt.AddHours(offset).Hour < first + ShiftCalendar.ShiftHours);
         }
 
         var categories = filter.Categories.Select(ListFilter.Normalize).ToArray();
@@ -136,7 +142,7 @@ public sealed class OperationRecordService
             .WhereKey(filter.Category, r => r.CategoryKey)
             .WhereKey(filter.Line, r => r.LineKey)
             .WhereKey(filter.Status, r => r.StatusKey)
-            .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id);
+            .OrderByDescending(r => r.OccurredAt).ThenByDescending(r => r.Id);
     }
 
     public static string ToCsv(IEnumerable<OperationTaskRecord> records)
@@ -146,7 +152,7 @@ public sealed class OperationRecordService
         foreach (var r in records)
         {
             sb.AppendLine(string.Join(";",
-                r.CreatedAt.ToFactoryLocal().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
+                r.OccurredAt.ToFactoryLocal().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
                 CsvText.Cell(r.Code), CsvText.Cell(r.Category), CsvText.Cell(r.Title), CsvText.Cell(r.LineCode),
                 r.ImpactMinutesOrQty, CsvText.Cell(r.Owner), CsvText.Cell(r.Status)));
         }
@@ -160,17 +166,41 @@ public sealed class OperationRecordService
     public async Task<OperationResult> AddAsync(OperationRecordInput input, IReadOnlyCollection<string> allowedCategories, AuditActor actor,
         CancellationToken cancellationToken = default)
     {
-        var record = new OperationTaskRecord { Status = Open, CreatedAt = _clock.UtcNowDateTime() };
-        var error = await ApplyAsync(record, input, allowedCategories, actor, isNew: true, cancellationToken);
-        if (error is not null)
-            return new OperationResult(false, error);
+        // Kod verilmediyse (operatör ekranı) burada üretilir; çakışırsa yenisiyle birkaç kez denenir.
+        var generate = string.IsNullOrWhiteSpace(input.Code);
+        for (var attempt = 1; ; attempt++)
+        {
+            var now = _clock.UtcNowDateTime();
+            var record = new OperationTaskRecord { Status = Open, CreatedAt = now, OccurredAt = now };
+            var error = await ApplyAsync(record, generate ? input with { Code = NewCode(input.Category) } : input,
+                allowedCategories, actor, isNew: true, cancellationToken);
+            if (error is not null)
+                return new OperationResult(false, error);
 
-        _db.OperationTaskRecords.Add(record);
-        _audit.Add(actor, AuditModule(record.Category), "Kayıt Eklendi",
-            $"{record.Code} ({record.LineCode}) - {record.Category}: {record.Title} | Değer: {record.ImpactMinutesOrQty}");
-        await _db.SaveChangesAsync(cancellationToken);
-        return new OperationResult(true, $"{record.Code} kaydı eklendi.", record.Id);
+            _db.OperationTaskRecords.Add(record);
+            _audit.Add(actor, AuditModule(record.Category), "Kayıt Eklendi",
+                $"{record.Code} ({record.LineCode}) - {record.Category}: {record.Title} | Değer: {record.ImpactMinutesOrQty} | Olay: {Local(record.OccurredAt)}");
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+                return new OperationResult(true, $"{record.Code} kaydı eklendi.", record.Id);
+            }
+            catch (DbUpdateException ex) when (DbErrors.IsUniqueViolationOn(ex, CodeTable))
+            {
+                _db.ChangeTracker.Clear(); // başarısız kaydın ve denetim satırının izi kalmasın
+                if (!generate || attempt == 3)
+                    return new OperationResult(false, DuplicateMessage(record.Code));
+            }
+        }
     }
+
+    private string NewCode(string? category) =>
+        $"{(category == CategoryScrap ? "FIR" : "DUR")}-T{_clock.FactoryNow():yyMMddHHmmss}{Random.Shared.Next(100):00}";
+
+    private static string DuplicateMessage(string code) => $"'{code}' kodlu kayıt zaten mevcut. Benzersiz bir kod girin.";
+
+    private static string Local(DateTime utc) =>
+        utc.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
 
     public async Task<OperationResult> UpdateAsync(int id, OperationRecordInput input, AuditActor actor,
         CancellationToken cancellationToken = default)
@@ -181,7 +211,7 @@ public sealed class OperationRecordService
 
         // Denetim izi eski ve yeni değerin ikisini de taşır: hat, tür, durum, değer, açıklama.
         static string Snapshot(OperationTaskRecord r) =>
-            $"Hat: {r.LineCode}, Tür: {r.Category}, Durum: {r.Status}, Değer: {r.ImpactMinutesOrQty}, Açıklama: {r.Title}";
+            $"Hat: {r.LineCode}, Tür: {r.Category}, Durum: {r.Status}, Değer: {r.ImpactMinutesOrQty}, Açıklama: {r.Title}, Olay: {Local(r.OccurredAt)}";
         var before = Snapshot(record);
         var error = await ApplyAsync(record, input, Categories, actor, isNew: false, cancellationToken);
         if (error is not null)
@@ -189,7 +219,15 @@ public sealed class OperationRecordService
 
         _audit.Add(actor, AuditModule(record.Category), "Kayıt Güncellendi",
             $"{record.Code} | Önceki: {before} → Yeni: {Snapshot(record)}");
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolationOn(ex, CodeTable))
+        {
+            _db.ChangeTracker.Clear();
+            return new OperationResult(false, DuplicateMessage((input.Code ?? string.Empty).Trim().ToUpperInvariant()));
+        }
         return new OperationResult(true, $"{record.Code} kaydı güncellendi.", record.Id);
     }
 
@@ -229,11 +267,21 @@ public sealed class OperationRecordService
         if (error is not null)
             return error;
 
-        var duplicate = (await _db.OperationTaskRecords.AsNoTracking()
-                .Where(r => r.Id != record.Id).Select(r => r.Code).ToListAsync(cancellationToken))
-            .Any(c => string.Equals(c.Trim(), code, StringComparison.OrdinalIgnoreCase));
-        if (duplicate)
-            return $"'{code}' kodlu kayıt zaten mevcut. Benzersiz bir kod girin.";
+        if (await _db.OperationTaskRecords.AnyAsync(r => r.Id != record.Id && r.Code == code, cancellationToken))
+            return DuplicateMessage(code);
+
+        // Olay zamanı: formdaki değer dakika hassasiyetindedir; aynı dakika geri gönderildiyse kayıttaki an korunur.
+        var occurred = record.OccurredAt;
+        if (input.OccurredAt is { } local)
+        {
+            var utc = FactoryTime.ToUtc(local);
+            if (isNew || utc != occurred.AddTicks(-(occurred.Ticks % TimeSpan.TicksPerMinute)))
+                occurred = utc;
+        }
+        if (occurred > _clock.UtcNowDateTime() + MaxClockSkew)
+            return "Olay zamanı gelecekte olamaz.";
+        var shift = ShiftCalendar.Containing(occurred);
+        var shiftChanged = !isNew && ShiftCalendar.Containing(record.OccurredAt).StartUtc != shift.StartUtc;
 
         // Neden kodu: seçildiyse o; neden ve tür değişmediyse eskisi; yoksa metinden.
         var unchanged = !isNew && record.Category == category && record.Title == title;
@@ -251,7 +299,7 @@ public sealed class OperationRecordService
 
         // Kilitli bir vardiya kapanışında sayılmış kayıp sessizce değiştirilemez: kapanıştaki toplam ile kayıtlar ayrışır.
         if (!isNew && record.ShiftClosureId is { } closureId &&
-            (record.ImpactMinutesOrQty != input.ImpactMinutesOrQty || record.LineCode != line || record.Category != category ||
+            (shiftChanged || record.ImpactMinutesOrQty != input.ImpactMinutesOrQty || record.LineCode != line || record.Category != category ||
              (record.LossClass == LossClasses.Planned) != (lossClass == LossClasses.Planned)))
         {
             var closure = await _db.ShiftClosures.AsNoTracking().Where(c => c.Id == closureId)
@@ -259,11 +307,24 @@ public sealed class OperationRecordService
             if (closure is { IsLocked: true })
             {
                 _metrics?.LockedRecordEditBlocked();
-                return $"Bu kayıt kilitli {closure.ShiftCode} vardiya kapanışında sayıldı; değeri, hattı ve türü değiştirilemez. " +
+                return $"Bu kayıt kilitli {closure.ShiftCode} vardiya kapanışında sayıldı; değeri, hattı, türü ve olay vardiyası değiştirilemez. " +
                        "Düzeltme için önce kapanışın kilidini açın, kaydı düzeltin ve kapanışı revize edin.";
             }
         }
 
+        // Kilitli vardiyaya geriye dönük kayıt girilemez, başka vardiyadaki kayıt oraya taşınamaz.
+        if (category != CategoryTask && (isNew || shiftChanged || record.LineCode != line || record.Category != category) &&
+            await _db.ShiftClosures.AnyAsync(c => c.IsLocked && c.LineCode == line && c.ShiftDate == shift.Date && c.ShiftNo == shift.ShiftNo,
+                cancellationToken))
+        {
+            _metrics?.LockedRecordEditBlocked();
+            return $"{shift.Date:dd.MM.yyyy} {shift.Name}, {line}: vardiya kapanışı kilitli, bu vardiyaya kayıt girilemez. " +
+                   "Önce kapanışın kilidini açın, kaydı girin ve kapanışı revize edin.";
+        }
+        if (shiftChanged)
+            record.ShiftClosureId = null; // eski vardiyanın kapanışında artık sayılmaz
+
+        record.OccurredAt = occurred;
         record.Code = code;
         record.Category = category!;
         record.Status = status!;

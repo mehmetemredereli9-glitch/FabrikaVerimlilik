@@ -207,7 +207,7 @@ public class OperationRecordServiceTests : IDisposable
     {
         var csv = OperationRecordService.ToCsv(new[]
         {
-            new OperationTaskRecord { Code = "DUR-1", Category = "Duruş", Title = "=HYPERLINK(\"x\")", LineCode = "HAT-01", ImpactMinutesOrQty = 10, Owner = "A", Status = "Açık", CreatedAt = new DateTime(2026, 12, 8, 6, 5, 0, DateTimeKind.Utc) }
+            new OperationTaskRecord { Code = "DUR-1", Category = "Duruş", Title = "=HYPERLINK(\"x\")", LineCode = "HAT-01", ImpactMinutesOrQty = 10, Owner = "A", Status = "Açık", OccurredAt = new DateTime(2026, 12, 8, 6, 5, 0, DateTimeKind.Utc) }
         });
 
         Assert.StartsWith("Tarih (fabrika saati);Kod;", csv);

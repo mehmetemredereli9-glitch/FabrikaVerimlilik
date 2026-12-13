@@ -145,7 +145,7 @@ public sealed class ShiftClosuresController : PortalDbControllerBase
                 category = r.Category,
                 title = r.Title,
                 impact = r.ImpactMinutesOrQty,
-                time = r.CreatedAt.ToFactoryLocal().ToString("HH:mm")
+                time = r.OccurredAt.ToFactoryLocal().ToString("HH:mm")
             })
         });
     }

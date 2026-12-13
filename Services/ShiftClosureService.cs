@@ -406,11 +406,11 @@ public sealed class ShiftClosureService
     {
         var line = ProductionLineCatalog.Normalize(lineCode);
         var candidates = await _db.OperationTaskRecords.AsNoTracking()
-            .Where(r => r.LineCode == line && r.CreatedAt >= window.StartUtc && r.CreatedAt < window.EndUtc)
+            .Where(r => r.LineCode == line && r.OccurredAt >= window.StartUtc && r.OccurredAt < window.EndUtc)
             .Where(r => r.ShiftClosureId == null || r.ShiftClosureId == ownClosureId)
             // Süren makine duruşu (süresi henüz yok) kapanışa bağlanmaz: kilitlenirse süresi hiç yazılamaz.
             .Where(r => r.Owner != MachineSignals.Owner || r.ImpactMinutesOrQty != 0)
-            .OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
+            .OrderBy(r => r.OccurredAt).ThenBy(r => r.Id)
             .ToListAsync();
 
         var stops = candidates.Where(r => IsCategory(r, OperationRecordService.CategoryDowntime)).ToList();
@@ -419,7 +419,7 @@ public sealed class ShiftClosureService
         return new ShiftLossSuggestion(window, line,
             downtime.Sum(r => Math.Max(0, r.ImpactMinutesOrQty)),
             scrap.Sum(r => Math.Max(0, r.ImpactMinutesOrQty)),
-            stops.Concat(scrap).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToList(),
+            stops.Concat(scrap).OrderBy(r => r.OccurredAt).ThenBy(r => r.Id).ToList(),
             stops.Where(r => r.LossClass == LossClasses.Planned).Sum(r => Math.Max(0, r.ImpactMinutesOrQty)));
     }
 

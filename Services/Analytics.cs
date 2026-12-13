@@ -103,8 +103,8 @@ public static class Analytics
             var from = FactoryTime.DayStartUtc(filter.From);
             var to = FactoryTime.DayStartUtc(filter.To.AddDays(1));
             var stops = (await db.OperationTaskRecords.AsNoTracking()
-                    .Where(t => t.CreatedAt >= from && t.CreatedAt < to && t.CategoryKey == "duruş")
-                    .Select(t => new { t.LineCode, t.LossClass, t.CreatedAt, t.ShiftClosureId, t.ImpactMinutesOrQty, Continued = t.Title.EndsWith(MachineSignals.ContinuationSuffix) })
+                    .Where(t => t.OccurredAt >= from && t.OccurredAt < to && t.CategoryKey == "duruş")
+                    .Select(t => new { t.LineCode, t.LossClass, t.OccurredAt, t.ShiftClosureId, t.ImpactMinutesOrQty, Continued = t.Title.EndsWith(MachineSignals.ContinuationSuffix) })
                     .ToListAsync(cancellationToken))
                 .Where(d => filter.LineCode is null || ProductionLineCatalog.Normalize(d.LineCode) == filter.LineCode)
                 .ToList();
@@ -115,7 +115,7 @@ public static class Analytics
             {
                 if (d.ShiftClosureId is not null)
                     return closedIds.Contains(d.ShiftClosureId);
-                var shift = ShiftCalendar.Containing(d.CreatedAt); // kapanıştan sonra girilen / süresi yazılan kayıt
+                var shift = ShiftCalendar.Containing(d.OccurredAt); // kapanıştan sonra girilen / süresi yazılan kayıt
                 return closedShifts.Contains((ProductionLineCatalog.Normalize(d.LineCode), shift.Date, shift.ShiftNo));
             }).ToList();
             reliability = Reliability(chronological,

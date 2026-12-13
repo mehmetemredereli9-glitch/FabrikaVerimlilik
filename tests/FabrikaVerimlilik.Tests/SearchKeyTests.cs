@@ -86,8 +86,8 @@ public class SearchKeyTests : IDisposable
         SeedTurkish();
         using var db = _database.CreateContext();
 
-        var list = Plan(db.OperationTaskRecords.WhereKey("Duruş", r => r.CategoryKey).OrderByDescending(r => r.CreatedAt));
-        Assert.Contains("USING INDEX IX_OperationTaskRecords_CategoryKey_CreatedAt", list);
+        var list = Plan(db.OperationTaskRecords.WhereKey("Duruş", r => r.CategoryKey).OrderByDescending(r => r.OccurredAt));
+        Assert.Contains("USING INDEX IX_OperationTaskRecords_CategoryKey_OccurredAt", list);
         Assert.Contains("USING INDEX IX_ShiftClosures_LineKey_ShiftDate", Plan(db.ShiftClosures.WhereKey("hat-02", x => x.LineKey)));
         // %x% araması: B-tree indeks kullanılamaz, tablo taranır (docs/PERFORMANS.md "Büyük veri").
         Assert.StartsWith("SCAN", Plan(db.OperationTaskRecords.SearchByKey("ışık", r => r.SearchKey)));

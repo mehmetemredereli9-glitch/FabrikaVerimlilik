@@ -253,6 +253,10 @@ iki kez cezalandırılmaz (standart OEE tanımı).
 - **Kayıp dağılımı:** her duruş neden metninden *Arıza*, *Planlı* ya da *Malzeme / Organizasyon* sınıfına ayrılır
   (formda değiştirilebilir). **MTBF / MTTR yalnızca arızaları ve yalnızca kapanmış vardiyaları sayar;**
   MTBF = (planlanan süre − malzeme / organizasyon beklemesi − arıza duruşu) / arıza sayısı.
+- **Olay zamanı:** duruş / fire kaydı girildiği ana değil olayın olduğu ana (`OccurredAt`, UTC) aittir; vardiya
+  eşlemesi, kapanış önerisi, Pareto ve MTBF bunu kullanır. Formda boş bırakılırsa "şimdi"dir; `CreatedAt` giriş anı
+  olarak saklanır. Kilitli vardiyaya geriye dönük ve 5 dakikadan ileri tarihli kayıt reddedilir.
+- **Kayıt kodu benzersiz:** veritabanında benzersiz index; operatör ekranının ürettiği kod çakışırsa yenisiyle denenir.
 - **Duruş nedeni kodlu:** kayıt formları nedeni listeden seçer, serbest metin yalnızca nottur; Pareto koda göre gruplar.
 - **SPC, hat başına:** OEE için tekil değer kartı (σ = MR̄ / 1,128), fire oranı için p kartı (değişken limit). Western
   Electric kuralları (1 nokta 3σ dışında; 3'ün 2'si 2σ, 5'in 4'ü 1σ dışında; 8 nokta aynı tarafta) kural adıyla işaretlenir.
@@ -293,7 +297,7 @@ endüstride makine verisini okumak için kullanılan açık standarttır (Siemen
 
 | Makinede | Uygulamada |
 |---|---|
-| Hat duruyor (`HAT-02.Running = false`, `StopReason = 1`) | `MKN-HAT02-163512 · Kalıp sıkışması (makine)` duruş kaydı **kendiliğinden açılır**, tüm ekranlara canlı bildirim gider |
+| Hat duruyor (`HAT-02.Running = false`, `StopReason = 1`) | `MKN-HAT02-261213163512 · Kalıp sıkışması (makine)` duruş kaydı **kendiliğinden açılır**, tüm ekranlara canlı bildirim gider |
 | Hat yeniden çalışıyor | Kaydın süresi gerçek duruşla yazılır (ör. 4 dk), denetim izine "Makine Duruşu Kapandı" düşer |
 | Sayaç artıyor (`HAT-02.ProducedCount`) | Dashboard'daki makine kartında sayaç canlı akar |
 | Bağlantı koptu | Uygulama çalışmaya devam eder (elle kayıt mümkün), kart "Bağlantı yok" der, `/health` **Degraded** döner, artan aralıkla yeniden bağlanılır |
