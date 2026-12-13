@@ -138,6 +138,8 @@ public sealed class MachineStateStore
 {
     private readonly ConcurrentDictionary<string, MachineLineState> _lines = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly ConcurrentDictionary<string, (string Shift, long Baseline)> _shiftStart = new(StringComparer.OrdinalIgnoreCase);
+
     public bool Connected { get; private set; }
     public string? LastError { get; private set; }
     public DateTime? LastReadUtc { get; private set; }
@@ -154,8 +156,24 @@ public sealed class MachineStateStore
             : SourceClock.Resolve(snapshot.SourceTimeUtc, nowUtc);
         _lines[snapshot.LineCode] = new MachineLineState(snapshot.LineCode, snapshot.Running, snapshot.ProducedCount,
             snapshot.StopReason, nowUtc, since);
+
+        // Vardiya üretimi = sayaç − vardiyadaki başlangıç değeri. Sayaç sıfırlanırsa sıfırdan sayılır.
+        // shortcut: başlangıç bellekte; uygulama vardiya ortasında açılırsa sayım o andan başlar. Kalıcı gerekirse DB'ye yazın.
+        var shift = ShiftCalendar.Containing(nowUtc).Code;
+        if (!_shiftStart.TryGetValue(snapshot.LineCode, out var start) || start.Shift != shift)
+        {
+            _shiftStart[snapshot.LineCode] = (shift, previous?.ProducedCount ?? snapshot.ProducedCount);
+        }
+        else if (snapshot.ProducedCount < start.Baseline)
+        {
+            _shiftStart[snapshot.LineCode] = (shift, 0);
+        }
         return previous;
     }
+
+    public long ShiftProduced(string line) =>
+        Get(line) is { } state && _shiftStart.TryGetValue(line, out var start)
+            ? Math.Max(0, state.ProducedCount - start.Baseline) : 0;
 
     public void MarkConnected(DateTime nowUtc)
     {

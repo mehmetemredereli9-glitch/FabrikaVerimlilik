@@ -108,6 +108,11 @@
             .then(function (html) {
                 var next = new DOMParser().parseFromString(html, 'text/html').getElementById('fvContent');
                 if (!next) return;
+                // Açılmış "Ayrıntılar" bölümü yenilemede açık kalsın.
+                content.querySelectorAll('details[open][id]').forEach(function (d) {
+                    var fresh = next.querySelector('#' + d.id);
+                    if (fresh) fresh.open = true;
+                });
                 // Açık uyarı (TempData) mesajları korunur, yalnızca sayfa gövdesi değişir.
                 content.querySelectorAll(':scope > :not(.alert)').forEach(function (el) { el.remove(); });
                 Array.prototype.slice.call(next.children)
@@ -165,8 +170,10 @@
             box.classList.toggle('is-stopped', !m.running);
             box.classList.remove('is-unknown');
             box.querySelector('[data-field="status"]').textContent = m.status;
+            updateLineStatus(box, m);
             box.querySelector('[data-field="since"]').textContent = m.running ? '' : m.minutes + ' dk';
             var count = box.querySelector('[data-field="count"]');
+            if (!count) return;
             var text = numberFormat.format(m.count);
             if (count.textContent !== text) {
                 count.textContent = text;
@@ -176,6 +183,21 @@
             }
         });
     });
+
+    // Operatör durum kartı: büyük Çalışıyor / Durdu yazısı, simgesi ve vardiya ilerlemesi.
+    function updateLineStatus(box, m) {
+        var state = box.querySelector('[data-field="state"]');
+        if (!state) return;
+        state.textContent = m.running ? 'Çalışıyor' : 'Durdu';
+        box.querySelector('[data-field="status"]').textContent = m.running ? '' : m.status;
+        box.querySelector('[data-field="icon"]').textContent = m.running ? '▶' : '■';
+        var bar = box.querySelector('[role="progressbar"]');
+        if (!bar) return;
+        var target = Number(bar.getAttribute('aria-valuemax'));
+        bar.setAttribute('aria-valuenow', Math.min(m.shiftCount, target));
+        bar.firstElementChild.style.width = Math.min(100, m.shiftCount / target * 100) + '%';
+        box.querySelector('[data-field="produced"]').textContent = numberFormat.format(m.shiftCount);
+    }
 
     connection.onreconnecting(function () { setState('offline'); });
     connection.onreconnected(function () {

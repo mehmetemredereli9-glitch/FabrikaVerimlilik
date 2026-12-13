@@ -378,9 +378,6 @@ summary.card-header { cursor: pointer; }
 .fv-stat-label { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--bs-secondary-color); }
 .fv-stat-value { font-size: 1.05rem; font-weight: 700; }
 .fv-kpi-value { font-size: clamp(1.75rem, 3.5vw, 2.5rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.fv-kpi-main { --bs-card-bg: #1e3a8a; --bs-card-color: #fff; --bs-card-border-color: #1e3a8a; }
-.fv-kpi-main .fv-kpi-value { font-size: clamp(2.1rem, 4.5vw, 3.2rem); }
-[data-bs-theme="dark"] .fv-kpi-main { --bs-card-bg: #1e40af; --bs-card-border-color: #3b82f6; }
 .fv-alarm { border-left: 4px solid var(--bs-secondary); }
 .fv-alarm-danger { border-left-color: var(--bs-danger); }
 .fv-alarm-warning { border-left-color: var(--bs-warning); }
@@ -408,3 +405,22 @@ summary.card-header { cursor: pointer; }
 
 /* Kullanıcının gizlediği sütunlar yalnızca ekranda gizlenir; çıktı (devir föyü) eksiksiz basılır. */
 @media screen { .fv-col-hidden { display: none !important; } }
+
+/* ---------- Rol bazlı yoğunluk (docs/TASARIM.md) ---------- */
+.fv-kpi .fv-kpi-value { font-size: clamp(1.4rem, 2.4vw, 2.25rem); white-space: nowrap; }
+.fv-kpi-main .fv-kpi-value { font-size: clamp(3.25rem, 8vw, 5rem); }
+.fv-kpi-label { font-size: .75rem; font-weight: 700; text-transform: uppercase; overflow-wrap: anywhere; }
+.fv-details > summary { cursor: pointer; min-height: 3rem; display: flex; align-items: center; gap: .5rem; font-weight: 600; padding: 0 1rem; border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius-lg); background: var(--fv-surface); margin-bottom: 1rem; }
+.fv-details > summary::before { content: "▸"; }
+.fv-details[open] > summary::before { content: "▾"; }
+
+/* Operatör: büyük durum, ilerleme ve dokunma hedefleri. */
+.fv-linestate { border-width: 2px; }
+.fv-linestate .fv-state { font-size: clamp(2.5rem, 9vw, 4.5rem); font-weight: 700; line-height: 1.1; }
+.fv-linestate.is-running { border-color: var(--bs-success); }
+.fv-linestate.is-running .fv-state { color: var(--bs-success-text-emphasis); }
+.fv-linestate.is-stopped { border-color: var(--bs-danger); }
+.fv-linestate.is-stopped .fv-state { color: var(--bs-danger-text-emphasis); }
+.fv-linestate .progress { height: 2rem; }
+.fv-touch .btn.fv-action { min-height: 6rem; font-size: 1.5rem; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: .6rem; }
+[data-bs-theme="dark"] .fv-touch .btn-outline-secondary { --bs-btn-color: #cbd5e1; --bs-btn-border-color: #64748b; }

@@ -62,7 +62,7 @@
                 <div class="fv-nav-section">
                     <button type="button" class="fv-nav-group" data-nav-toggle="genel" aria-expanded="true" aria-controls="nav-genel">Genel</button>
                     <div id="nav-genel">
-                        @NavLink("/", "dashboard", "Dashboard / Canlı OEE")
+                        @NavLink("/", "dashboard", isWorkerRole ? "Hattım" : "Dashboard / Canlı OEE")
                     </div>
                 </div>
 
@@ -84,16 +84,16 @@
                     </div>
                 </div>
 
-                <div class="fv-nav-section">
-                    <button type="button" class="fv-nav-group" data-nav-toggle="analiz" aria-expanded="true" aria-controls="nav-analiz">Analiz ve Raporlama</button>
-                    <div id="nav-analiz">
-                        @if (!isWorkerRole)
-                        {
+                @if (!isWorkerRole)
+                {
+                    <div class="fv-nav-section">
+                        <button type="button" class="fv-nav-group" data-nav-toggle="analiz" aria-expanded="true" aria-controls="nav-analiz">Analiz ve Raporlama</button>
+                        <div id="nav-analiz">
                             @NavLink("/Reports", "report", "Üretim & OEE Raporu")
-                        }
-                        @NavLink("/Portal/DowntimeAnalysis", "pareto", "Duruş & Fire / Pareto Analizi")
+                            @NavLink("/Portal/DowntimeAnalysis", "pareto", "Duruş & Fire / Pareto Analizi")
+                        </div>
                     </div>
-                </div>
+                }
 
                 <div class="fv-nav-section">
                     <button type="button" class="fv-nav-group" data-nav-toggle="kurumsal" aria-expanded="true" aria-controls="nav-kurumsal">Kurumsal Yönetim</button>
@@ -106,7 +106,10 @@
                             @NavLink("/Portal/Teams", "team", "Operatör & Mühendis Ekipleri")
                         }
                         @NavLink("/Portal/Attendance", "clock", "Vardiya Giriş / Çıkış")
-                        @NavLink("/Portal/LateArrivals", "alarm", "Geç Kalan / Erken Çıkan")
+                        @if (!isWorkerRole)
+                        {
+                            @NavLink("/Portal/LateArrivals", "alarm", "Geç Kalan / Erken Çıkan")
+                        }
                         @NavLink("/Portal/LeaveRequests", "leave", "İzin Talepleri")
                         @if (isAdminRole)
                         {
