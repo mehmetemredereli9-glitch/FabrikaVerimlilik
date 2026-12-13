@@ -504,7 +504,7 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
 
 **Tarayıcı testleri (E2E):** `tests/FabrikaVerimlilik.E2E` (Playwright) dört rolün girişi, canlı bağlantı, operatör kaydı, vardiya kapanışı, SPC grafiği, menü, tema ve MFA sayfasını gerçek Chromium'da sınar; Playwright tarayıcısı kurulu değilse atlanır, CI'da ayrı "E2E" işinde koşar.
 
-**CodeQL:** `.github/workflows/codeql.yml` C# ve JavaScript kodunu `security-extended` sorgularıyla her push, PR ve haftada bir tarar.
+**CodeQL:** `.github/workflows/codeql.yml` C# ve JavaScript kodunu `security-extended` sorgularıyla her push, PR ve haftada bir tarar; bulgular ve gerekçeleri [docs/CODEQL.md](docs/CODEQL.md) dosyasında.
 
 ## Veritabanı ve geçişler
 
