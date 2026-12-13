@@ -505,6 +505,8 @@ güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrul
   verilirse bu ölçümler, ASP.NET Core / EF Core metrikleri, istek izleri ve loglar OTLP ile dışarı aktarılır.
   Tek komutla yerel pano: `docker compose --profile izleme up --build` → http://localhost:18888 (ayrıntı
   `docker-compose.yml` başında). Pano kurmadan: `dotnet-counters monitor -n FabrikaVerimlilik --counters FabrikaVerimlilik`.
+- **Prometheus + Grafana:** `/metrics` (ayarla açılır, anahtar ister), hazır panel ve alarm kuralları:
+  [docs/IZLEME.md](docs/IZLEME.md).
 - **Hata kaydı:** beklenmeyen hatalar loglanır; kullanıcı iç ayrıntı görmez, hata sayfasında **istek kimliği** görür
   (loglarda ve izlerde aynı kimlikle bulunur). Veritabanı hataları ayrıştırılır: yalnızca gerçek çakışma (aynı vardiya
   iki kez) kullanıcıya "çakışma" olarak gösterilir, diğerleri gizlenmez.

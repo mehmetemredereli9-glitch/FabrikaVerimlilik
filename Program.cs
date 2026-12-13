@@ -185,20 +185,33 @@ builder.Services.AddOpenApi("v1", options => options.AddDocumentTransformer((doc
 // Saat: iş kuralları "şimdi"yi buradan okur; testler FakeTimeProvider ile değiştirir (bkz. FactoryTime).
 builder.Services.AddSingleton(TimeProvider.System);
 
-// İzleme: uygulama ölçümleri (AppMetrics) her zaman üretilir. OTEL_EXPORTER_OTLP_ENDPOINT verilirse metrikler,
-// istek izleri (trace) ve loglar OpenTelemetry ile dışarı aktarılır (ör. docker compose --profile izleme ile gelen
-// Aspire panosu, Grafana / Jaeger). Verilmezse hiçbir dış bağlantı kurulmaz.
+// İzleme (docs/IZLEME.md): uygulama ölçümleri (AppMetrics) her zaman üretilir, dışarı yalnızca istenirse çıkar.
+//  • Monitoring:Enabled=true → Prometheus için /metrics (Bearer Monitoring:Token zorunlu). Varsayılan kapalı.
+//  • OTEL_EXPORTER_OTLP_ENDPOINT → metrikler, istek izleri (trace) ve loglar OTLP ile gönderilir.
 builder.Services.AddSingleton<AppMetrics>();
-if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+var monitoring = builder.Configuration.GetValue<bool>("Monitoring:Enabled");
+var metricsToken = builder.Configuration["Monitoring:Token"] ?? string.Empty;
+if (monitoring && metricsToken.Length < 16)
+    throw new InvalidOperationException("Monitoring:Enabled=true iken en az 16 karakterlik Monitoring:Token gerekir.");
+var otlp = !string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+if (monitoring || otlp)
 {
-    builder.Services.AddOpenTelemetry()
+    var telemetry = builder.Services.AddOpenTelemetry()
         .ConfigureResource(r => r.AddService(builder.Configuration["OTEL_SERVICE_NAME"] ?? "FabrikaVerimlilik"))
-        .WithMetrics(m => m.AddMeter(AppMetrics.MeterName,
-            "Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel",
-            "Microsoft.AspNetCore.Diagnostics", "Microsoft.AspNetCore.RateLimiting", "Microsoft.EntityFrameworkCore"))
-        .WithTracing(t => t.AddSource("Microsoft.AspNetCore"))
-        .WithLogging()
-        .UseOtlpExporter();
+        .WithMetrics(m =>
+        {
+            m.AddMeter(AppMetrics.MeterName, "Microsoft.AspNetCore.Server.Kestrel",
+                    "Microsoft.AspNetCore.Diagnostics", "Microsoft.AspNetCore.RateLimiting", "Microsoft.EntityFrameworkCore")
+                .AddAspNetCoreInstrumentation()
+                .AddHttpClientInstrumentation();
+            if (monitoring)
+                m.AddPrometheusExporter();
+        });
+    if (otlp)
+        telemetry.WithTracing(t => t.AddAspNetCoreInstrumentation().AddHttpClientInstrumentation())
+            .WithLogging()
+            .UseOtlpExporter();
+    builder.Services.AddHostedService<MonitoringCollector>();
 }
 
 // Uygulama servisleri: her HTTP isteği için bir örnek (DbContext ile aynı ömür).
@@ -377,6 +390,23 @@ app.Use(async (context, next) =>
     await next();
 });
 
+// /metrics tarayıcı oturumu değil, izleme aracının anahtarını ister.
+if (monitoring)
+{
+    var expected = System.Text.Encoding.UTF8.GetBytes($"Bearer {metricsToken}");
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments("/metrics") && !System.Security.Cryptography.CryptographicOperations
+                .FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(context.Request.Headers.Authorization.ToString()), expected))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            await context.Response.WriteAsync("Unauthorized");
+            return;
+        }
+        await next();
+    });
+}
+
 app.UseStaticFiles();
 app.UseRouting();
 app.UseRateLimiter();
@@ -426,6 +456,8 @@ app.Use(async (context, next) =>
 
 // Sağlık kontrolü: oturum gerektirmez, yalnızca "Healthy" / "Unhealthy" döner (ayrıntı vermez).
 app.MapHealthChecks("/health").AllowAnonymous();
+if (monitoring)
+    app.MapPrometheusScrapingEndpoint("/metrics").AllowAnonymous();
 
 // Canlı güncelleme kanalı; oturum ister (genel yetki politikası), anonim bağlantı 401 alır.
 app.MapHub<LiveHub>(LiveHub.Path);

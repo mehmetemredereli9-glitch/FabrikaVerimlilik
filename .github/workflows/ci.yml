@@ -21,6 +21,9 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Alarm kurallarını doğrula (promtool)
+        run: docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring/prometheus:/p:ro" prom/prometheus:v3.5.0 check rules /p/alerts.yml
+
       - name: Paketleri geri yükle
         run: |
           dotnet restore FabrikaVerimlilik.csproj

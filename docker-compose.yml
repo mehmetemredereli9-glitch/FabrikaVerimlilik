@@ -11,6 +11,8 @@
 #   PowerShell:  $env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; $env:OTEL_EXPORTER_OTLP_ENDPOINT="http://aspire-dashboard:18889"
 #                docker compose --profile izleme up --build
 #
+# Prometheus + Grafana (hazır panel ve alarm kuralları): docs/IZLEME.md
+#
 # PostgreSQL (isteğe bağlı): varsayılan SQLite yerine; migration'lar açılışta uygulanır.
 #   PowerShell:  $env:FV_INITIAL_PASSWORD="EnAz8Karakter1"; $env:FV_DB_PROVIDER="Postgres"; docker compose --profile postgres up --build
 #
