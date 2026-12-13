@@ -48,6 +48,13 @@ jobs:
           --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
           --collect:"XPlat Code Coverage"
 
+      # Başarısız testler Actions özetinde annotation olarak görünsün (log açmadan).
+      - name: Başarısız testleri listele
+        if: failure()
+        run: |
+          grep -ohE '<UnitTestResult [^>]*outcome="Failed"' TestResults/*.trx | grep -oE 'testName="[^"]*"' | sed 's/^/::error::Başarısız test /' || true
+          grep -ozE '<Message>[^<]*' TestResults/*.trx | tr '\0' '\n' | head -c 3000 | sed 's/^/::error::/' || true
+
       # Eşik: iş kuralları %80, veri katmanı %90, uygulama geneli %70 satır kapsamının altına düşerse derleme kırılır.
       - name: Kod kapsamı eşiği
         run: python3 tools/coverage_gate.py "TestResults/**/coverage.cobertura.xml"
