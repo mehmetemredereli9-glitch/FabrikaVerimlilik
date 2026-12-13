@@ -104,7 +104,7 @@ public sealed class ShiftReportService
         sb.AppendLine("Vardiya Günü;Kapanış (fabrika saati);Vardiya Kodu;Vardiya;Hat;Planlanan;Üretilen;Fire;Sağlam;Duruş (dk);Kullanılabilirlik %;Performans %;Kalite %;OEE %;Kilit;Kapatan");
         foreach (var c in report.Closures)
         {
-            var oee = ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits);
+            var oee = ShiftClosureService.CalculateOee(c);
             sb.AppendLine(string.Join(';',
                 c.ShiftDate.ToString("dd.MM.yyyy", Tr),
                 c.ClosedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm", Tr),

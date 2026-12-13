@@ -11,9 +11,9 @@ public sealed record CurrentUserDto(string UserName, string FullName, string Rol
 
 public sealed record ProductionLineDto(string Code, string Name, int TargetUnitsPerHour, bool IsActive);
 
-public sealed record OeeDto(double Availability, double Performance, double Quality, double Oee)
+public sealed record OeeDto(double Availability, double Performance, double Quality, double Oee, bool Suspect = false)
 {
-    public static OeeDto From(OeeBreakdown b) => new(b.Availability, b.Performance, b.Quality, b.Oee);
+    public static OeeDto From(OeeBreakdown b) => new(b.Availability, b.Performance, b.Quality, b.Oee, b.Suspect);
 }
 
 public sealed record OeeTotalsDto(int ClosedShifts, long PlannedUnits, long ProducedUnits, long ScrapUnits, long GoodUnits, long DowntimeMinutes, OeeDto Oee)
@@ -44,15 +44,18 @@ public sealed record OeeSummaryDto(DateOnly From, DateOnly To, string? LineCode,
 /// <param name="IsLocked">true: kayıt kilitli, değiştirilemez.</param>
 /// <param name="Notes">Kapanış notu.</param>
 /// <param name="Revision">Kaydın sürümü; revizyon isteğinde geri gönderilir.</param>
+/// <param name="BreakMinutes">Mola (dk).</param>
+/// <param name="PlannedStopMinutes">Planlı duruş (dk).</param>
 public sealed record ShiftClosureDto(
     int Id, string ShiftCode, string ShiftName, DateOnly ShiftDate, int ShiftNo, string LineCode, DateTime ClosedAt, string ClosedBy,
-    int PlannedUnits, int ProducedUnits, int ScrapUnits, int DowntimeMinutes, OeeDto Oee, bool IsLocked, string Notes, int Revision)
+    int PlannedUnits, int ProducedUnits, int ScrapUnits, int DowntimeMinutes, OeeDto Oee, bool IsLocked, string Notes, int Revision,
+    int BreakMinutes = 0, int PlannedStopMinutes = 0)
 {
     public static ShiftClosureDto From(ShiftClosureRecord c) => new(
         c.Id, c.ShiftCode, c.ShiftName, c.ShiftDate, c.ShiftNo, c.LineCode, DateTime.SpecifyKind(c.ClosedAt, DateTimeKind.Utc), c.ClosedBy,
         c.PlannedUnits, c.ProducedUnits, c.ScrapUnits, c.DowntimeMinutes,
-        OeeDto.From(ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits)),
-        c.IsLocked, c.Notes, c.Revision);
+        OeeDto.From(ShiftClosureService.CalculateOee(c)),
+        c.IsLocked, c.Notes, c.Revision, c.BreakMinutes, c.PlannedStopMinutes);
 }
 
 /// <summary>Vardiya kapanışı isteği. İş kuralları (hat aktif mi, fire üretimi aşıyor mu...) ShiftClosureService'te.</summary>
@@ -93,6 +96,14 @@ public sealed class CloseShiftApiRequest
 
     [Range(0, ShiftClosureService.ShiftMinutes)]
     public int DowntimeMinutes { get; init; }
+
+    /// <summary>Mola (dk). Boşsa vardiya takvimindeki mola.</summary>
+    [Range(0, ShiftClosureService.ShiftMinutes)]
+    public int? BreakMinutes { get; init; }
+
+    /// <summary>Planlı duruş (bakım, kurulum; dk). Boşsa takvim ayarı + "Planlı" sınıfındaki duruş kayıtları.</summary>
+    [Range(0, ShiftClosureService.ShiftMinutes)]
+    public int? PlannedStopMinutes { get; init; }
 
     [StringLength(500)]
     public string? Notes { get; init; }

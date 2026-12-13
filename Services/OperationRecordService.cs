@@ -13,7 +13,8 @@ public sealed record OperationRecordInput(
     string? LineCode,
     int ImpactMinutesOrQty,
     string? Owner,
-    string? Status = null);
+    string? Status = null,
+    string? LossClass = null); // yalnızca duruş; boşsa neden metninden sınıflanır
 
 /// <summary>Liste ve CSV filtresi. Tarihler dahil (bitiş gününün tamamı).</summary>
 public sealed record OperationRecordFilter(
@@ -203,9 +204,16 @@ public sealed class OperationRecordService
         if (duplicate)
             return $"'{code}' kodlu kayıt zaten mevcut. Benzersiz bir kod girin.";
 
+        // Kayıp sınıfı: seçildiyse o; neden ve tür değişmediyse eskisi; yoksa neden metninden.
+        var lossClass = category != CategoryDowntime ? string.Empty
+            : LossClasses.Parse(input.LossClass)
+              ?? (!isNew && record.Category == category && record.Title == title && record.LossClass.Length > 0
+                  ? record.LossClass : LossClasses.Classify(title));
+
         // Kilitli bir vardiya kapanışında sayılmış kayıp sessizce değiştirilemez: kapanıştaki toplam ile kayıtlar ayrışır.
         if (!isNew && record.ShiftClosureId is { } closureId &&
-            (record.ImpactMinutesOrQty != input.ImpactMinutesOrQty || record.LineCode != line || record.Category != category))
+            (record.ImpactMinutesOrQty != input.ImpactMinutesOrQty || record.LineCode != line || record.Category != category ||
+             (record.LossClass == LossClasses.Planned) != (lossClass == LossClasses.Planned)))
         {
             var closure = await _db.ShiftClosures.AsNoTracking().Where(c => c.Id == closureId)
                 .Select(c => new { c.ShiftCode, c.IsLocked }).FirstOrDefaultAsync();
@@ -224,6 +232,7 @@ public sealed class OperationRecordService
         record.LineCode = line;
         record.ImpactMinutesOrQty = input.ImpactMinutesOrQty;
         record.Owner = owner;
+        record.LossClass = lossClass;
         return null;
     }
 

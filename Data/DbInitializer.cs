@@ -76,12 +76,29 @@ public static class DbInitializer
             if (freshInstall && seedDemoData && seedDemoOperations)
                 await SeedDemoOperationsAsync(db, FactoryTime.Now, demoDays);
             await LinkUsersToEmployeesAsync(db, logger);
+            await BackfillLossClassesAsync(db, logger);
             await RecalculateStoredOeeAsync(db, logger);
         }
         finally
         {
             db.SuppressIntegrationEvents = suppressed;
         }
+    }
+
+    /// <summary>
+    /// Kayıp sınıfı alanı sonradan eklendi: sınıfsız eski duruş kayıtları neden metninden sınıflanır
+    /// (AppDbContext kaydederken doldurur). İdempotenttir.
+    /// </summary>
+    private static async Task BackfillLossClassesAsync(AppDbContext db, ILogger logger)
+    {
+        var downtimeKey = ListFilter.Normalize(OperationRecordService.CategoryDowntime);
+        var records = await db.OperationTaskRecords.Where(r => r.CategoryKey == downtimeKey && r.LossClass == "").ToListAsync();
+        if (records.Count == 0)
+            return;
+        foreach (var r in records)
+            db.Entry(r).State = EntityState.Modified;
+        await db.SaveChangesAsync();
+        logger.LogInformation("{Count} duruş kaydı kayıp sınıfına ayrıldı.", records.Count);
     }
 
     /// <summary>
@@ -96,7 +113,7 @@ public static class DbInitializer
         var changed = 0;
         foreach (var c in closures)
         {
-            var oee = ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits).Oee;
+            var oee = ShiftClosureService.CalculateOee(c).Oee;
             if (Math.Abs(c.OeeScore - oee) > 0.05)
             {
                 c.OeeScore = oee;
@@ -307,10 +324,11 @@ public static class DbInitializer
                     if (closedAt > nowUtc)
                         continue;
 
-                    var planned = line.UnitsPerHour * 8;
+                    const int breakMinutes = 30, plannedMinutes = ShiftClosureService.ShiftMinutes - breakMinutes;
+                    var planned = line.UnitsPerHour * plannedMinutes / 60;
                     // Çoğu vardiyada kısa duruşlar; ara sıra uzun bir arıza.
                     var downtime = Math.Clamp(line.DowntimeBase + rnd.Next(-12, 18) + (rnd.NextDouble() < 0.08 ? rnd.Next(60, 140) : 0), 0, 300);
-                    var capacity = planned * (480 - downtime) / 480.0;
+                    var capacity = planned * (plannedMinutes - downtime) / (double)plannedMinutes;
                     var produced = (int)Math.Round(capacity * Math.Clamp(line.Speed + (rnd.NextDouble() - 0.5) * 0.08, 0.7, 1.0));
                     var scrap = (int)Math.Round(produced * (0.005 + rnd.NextDouble() * (line.Code == "HAT-03" ? 0.035 : 0.015)));
 
@@ -327,7 +345,8 @@ public static class DbInitializer
                         ProducedUnits = produced,
                         ScrapUnits = scrap,
                         DowntimeMinutes = downtime,
-                        OeeScore = ShiftClosureService.CalculateOee(downtime, planned, produced, scrap).Oee,
+                        BreakMinutes = breakMinutes,
+                        OeeScore = OeeCalculator.Calculate(plannedMinutes, downtime, planned, produced, scrap).Oee,
                         IsLocked = true,
                         Notes = "Vardiya kapanışı onaylandı ve kilitlendi."
                     };
@@ -400,11 +419,11 @@ public static class DbInitializer
         // ERP'den gelmiş gibi açık iş emirleri: yeni kapanışlar bunlara sayılır (ERP entegrasyonu ekranı boş kalmasın).
         var today = DateOnly.FromDateTime(now);
         db.WorkOrders.AddRange(
-            new WorkOrder { OrderNo = "WO-2026-1001", ProductCode = "PRD-A100", ProductName = "Ön panel braketi", LineCode = "HAT-01",
+            new WorkOrder { OrderNo = "WO-2026-1001", ProductCode = "PRD-A100", ProductName = "Ön panel braketi", LineCode = "HAT-01", IdealCycleSeconds = 60,
                 Quantity = 2400, DueDate = today.AddDays(3), Revision = 1, ReceivedAt = nowUtc, UpdatedAt = nowUtc },
-            new WorkOrder { OrderNo = "WO-2026-1002", ProductCode = "PRD-B220", ProductName = "Montaj kelepçesi", LineCode = "HAT-02",
+            new WorkOrder { OrderNo = "WO-2026-1002", ProductCode = "PRD-B220", ProductName = "Montaj kelepçesi", LineCode = "HAT-02", IdealCycleSeconds = 60,
                 Quantity = 1800, DueDate = today.AddDays(2), Revision = 1, ReceivedAt = nowUtc, UpdatedAt = nowUtc },
-            new WorkOrder { OrderNo = "WO-2026-1003", ProductCode = "PRD-C310", ProductName = "Sensör gövdesi", LineCode = "HAT-03",
+            new WorkOrder { OrderNo = "WO-2026-1003", ProductCode = "PRD-C310", ProductName = "Sensör gövdesi", LineCode = "HAT-03", IdealCycleSeconds = 80,
                 Quantity = 1200, DueDate = today.AddDays(4), Revision = 1, ReceivedAt = nowUtc, UpdatedAt = nowUtc });
 
         await db.SaveChangesAsync();

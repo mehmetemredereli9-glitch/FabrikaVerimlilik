@@ -33,7 +33,7 @@ public class AnalyticsTests
     public void Spc_WorkedExample_UsesMovingRangeSigma()
     {
         // Ortalama 11,6; ardışık farklar 2,1,2,1 → MR̄ 1,5; σ = 1,5 / 1,128 = 1,3298.
-        var chart = Analytics.Spc([("1", 10), ("2", 12), ("3", 11), ("4", 13), ("5", 12)])!;
+        var chart = Spc.Individuals([("1", 10), ("2", 12), ("3", 11), ("4", 13), ("5", 12)])!;
 
         Assert.Equal(11.6, chart.Mean, 3);
         Assert.Equal(15.589, chart.Ucl, 3);
@@ -45,11 +45,11 @@ public class AnalyticsTests
     public void Spc_MarksPointsOutsideLimits_AndNeedsTwoPoints()
     {
         var series = Enumerable.Range(0, 20).Select(i => ($"{i}", i == 10 ? 40.0 : 90.0 + i % 2)).ToList();
-        var chart = Analytics.Spc(series)!;
+        var chart = Spc.Individuals(series)!;
 
-        Assert.Equal("10", Assert.Single(chart.Points, p => p.OutOfControl).Label);
+        Assert.Equal("10", Assert.Single(chart.Points, p => p.Rules.Contains(Spc.Rule1)).Label);
         Assert.True(chart.Ucl <= 100);
-        Assert.Null(Analytics.Spc([("tek", 5)]));
+        Assert.Null(Spc.Individuals([("tek", 5)]));
     }
 
     [Fact]

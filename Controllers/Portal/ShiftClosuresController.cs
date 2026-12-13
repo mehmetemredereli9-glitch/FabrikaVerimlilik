@@ -16,9 +16,13 @@ public sealed class ShiftClosuresController : PortalControllerBase
     private readonly ShiftClosureService _shiftClosures;
     private readonly DatabaseBackupService _backup;
 
-    public ShiftClosuresController(AppDbContext db, AuditTrail audit, ShiftClosureService shiftClosures, DatabaseBackupService backup)
+    private readonly ShiftTimeOptions _shiftTime;
+
+    public ShiftClosuresController(AppDbContext db, AuditTrail audit, ShiftClosureService shiftClosures, DatabaseBackupService backup,
+        ShiftTimeOptions shiftTime)
         : base(db, audit)
     {
+        _shiftTime = shiftTime;
         _shiftClosures = shiftClosures;
         _backup = backup;
     }
@@ -122,6 +126,8 @@ public sealed class ShiftClosuresController : PortalControllerBase
             closedLocked = closedAs?.IsLocked ?? false,
             revision = closedAs?.Revision,
             downtimeMinutes = s.DowntimeMinutes,
+            breakMinutes = _shiftTime.BreakMinutes,
+            plannedStopMinutes = _shiftTime.PlannedStopMinutes + s.PlannedStopMinutes,
             scrapUnits = s.ScrapUnits,
             workOrder = workOrder is null ? null : new
             {
@@ -187,11 +193,11 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CloseShift(string? shiftCode, string? shiftName, string? lineCode,
         int plannedUnits, int producedUnits, int scrapUnits, int downtimeMinutes, string? notes,
-        DateOnly? shiftDate, int? shiftNo, int? revision)
+        DateOnly? shiftDate, int? shiftNo, int? revision, int? breakMinutes, int? plannedStopMinutes)
     {
         // İş kuralları ShiftClosureService'te; controller sadece formu servise iletip sonucu gösterir.
         var request = new CloseShiftRequest(shiftCode, shiftName, lineCode, plannedUnits, producedUnits, scrapUnits, downtimeMinutes, notes,
-            shiftDate, shiftNo, revision);
+            shiftDate, shiftNo, revision, breakMinutes, plannedStopMinutes);
         var result = await _shiftClosures.CloseShiftAsync(request, AuditActor.From(User));
 
         TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;

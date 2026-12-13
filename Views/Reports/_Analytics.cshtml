@@ -4,7 +4,7 @@
 @{
     var tr = new CultureInfo("tr-TR");
     string Num(double? v) => v is { } x ? x.ToString("0.0", tr) : "—";
-    var json = JsonSerializer.Serialize(new { Model.Oee, Model.ScrapRate, Model.ScrapByLine },
+    var json = JsonSerializer.Serialize(new { Model.Spc, Model.ScrapByLine },
         new JsonSerializerOptions(JsonSerializerDefaults.Web));
 }
 
@@ -18,7 +18,7 @@
     {
         <div class="table-responsive">
             <table class="table table-sm mb-0">
-                <thead><tr><th>Hat</th><th class="text-end">Arıza</th><th class="text-end">Duruş (dk)</th><th class="text-end">Planlanan (dk)</th><th class="text-end">MTBF (dk)</th><th class="text-end">MTTR (dk)</th></tr></thead>
+                <thead><tr><th>Hat</th><th class="text-end">Arıza</th><th class="text-end">Arıza duruşu (dk)</th><th class="text-end">Planlanan (dk)</th><th class="text-end">MTBF (dk)</th><th class="text-end">MTTR (dk)</th></tr></thead>
                 <tbody>
                     @foreach (var r in Model.Reliability)
                     {
@@ -27,35 +27,100 @@
                 </tbody>
             </table>
         </div>
-        <div class="card-footer small text-muted">Her duruş kaydı bir arıza sayılır. MTBF = (planlanan − duruş) / arıza; MTTR = duruş / arıza. Yalnızca duruş kaydı girilen arızalar sayılır; bu yüzden toplam, vardiya kapanışındaki duruştan az olabilir.</div>
+        <div class="card-footer small text-muted">Yalnızca "Arıza" sınıfındaki duruşlar sayılır (planlı ve malzeme / organizasyon duruşları değil). MTBF = (planlanan − arıza duruşu) / arıza; MTTR = arıza duruşu / arıza. Yalnızca duruş kaydı girilen arızalar sayılır; toplam, vardiya kapanışındaki duruştan az olabilir.</div>
     }
 </div>
 
-<div class="row g-3 mb-3">
-    @foreach (var (id, title, chart) in new[] { ("spcOee", "OEE kontrol kartı", Model.Oee), ("spcScrap", "Fire oranı kontrol kartı", Model.ScrapRate) })
-    {
-        <div class="col-12 col-xl-6">
-            <div class="card h-100">
-                <div class="card-header bg-white fw-semibold">@title</div>
-                <div class="card-body">
-                    @if (chart is null)
+@if (Model.Losses is { Count: > 0 } losses)
+{
+    var total = losses.Sum(l => l.Minutes);
+    <div class="card mb-3" id="kayip-dagilimi">
+        <div class="card-header bg-white fw-semibold">Duruş kaybı dağılımı (arıza / planlı / malzeme-organizasyon)</div>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Hat</th><th>Sınıf</th><th class="text-end">Kayıt</th><th class="text-end">Süre (dk)</th><th class="text-end">Pay</th></tr></thead>
+                <tbody>
+                    @foreach (var g in losses.GroupBy(l => l.LossClass).OrderByDescending(g => g.Sum(l => l.Minutes)))
                     {
-                        <p class="small text-muted mb-0">Kontrol kartı için en az iki vardiya gerekir.</p>
+                        <tr class="fw-semibold"><td>Tümü</td><td>@g.Key</td><td class="text-end">@g.Sum(l => l.Count)</td><td class="text-end">@g.Sum(l => l.Minutes)</td><td class="text-end">%@Num(total > 0 ? g.Sum(l => l.Minutes) * 100.0 / total : 0)</td></tr>
                     }
-                    else
+                    @foreach (var l in losses)
                     {
-                        <div style="height:260px"><canvas id="@id" role="img" aria-label="@title: ortalama %@Num(chart.Mean), limit dışı @chart.OutCount nokta"></canvas></div>
-                        <div class="small text-muted mt-2">
-                            Ortalama %@Num(chart.Mean) · limitler %@Num(chart.Lcl) – %@Num(chart.Ucl) (±3σ) ·
-                            <span class="@(chart.OutCount > 0 ? "text-danger fw-semibold" : "")">limit dışı: @chart.OutCount</span>
-                        </div>
+                        <tr><td>@l.LineCode</td><td>@l.LossClass</td><td class="text-end">@l.Count</td><td class="text-end">@l.Minutes</td><td class="text-end">%@Num(total > 0 ? l.Minutes * 100.0 / total : 0)</td></tr>
                     }
-                </div>
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@foreach (var line in Model.Spc)
+{
+    <div class="card mb-3">
+        <div class="card-header bg-white d-flex flex-wrap gap-2 align-items-center justify-content-between">
+            <span class="fw-semibold">@line.LineCode kontrol kartları</span>
+            <span class="small text-muted">
+                @if (line.Limit is { } l)
+                {
+                    @: Aşama II: limitler @l.FromDate.ToString("dd.MM.yyyy") - @l.ToDate.ToString("dd.MM.yyyy") döneminden sabit (@l.Samples vardiya, @l.SetBy)
+                }
+                else
+                {
+                    @: Aşama I: limitler görüntülenen dönemden hesaplanıyor
+                }
+            </span>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                @foreach (var (id, title, chart) in new[] { ($"spcOee-{line.LineCode}", $"{line.LineCode} OEE (I kartı)", line.Oee), ($"spcScrap-{line.LineCode}", $"{line.LineCode} fire oranı (p kartı)", line.ScrapRate) })
+                {
+                    <div class="col-12 col-xl-6">
+                        <div class="small fw-semibold mb-1">@title</div>
+                        @if (chart is null)
+                        {
+                            <p class="small text-muted mb-0">Kontrol kartı için en az iki vardiya gerekir.</p>
+                        }
+                        else
+                        {
+                            <div style="height:240px"><canvas id="@id" role="img" aria-label="@title: ortalama %@Num(chart.Mean), kural ihlali @chart.OutCount nokta"></canvas></div>
+                            <div class="small text-muted mt-2">
+                                Ortalama %@Num(chart.Mean) · limitler %@Num(chart.Lcl) – %@Num(chart.Ucl) (±3σ) ·
+                                <span class="@(chart.OutCount > 0 ? "text-danger fw-semibold" : "")">kural ihlali: @chart.OutCount nokta</span>
+                            </div>
+                            @if (chart.OutCount > 0)
+                            {
+                                <details class="small">
+                                    <summary>İhlaller</summary>
+                                    <ul class="mb-0">
+                                        @foreach (var p in chart.Points.Where(p => p.OutOfControl))
+                                        {
+                                            <li>@p.Label: %@Num(p.Value) — @string.Join("; ", p.Rules)</li>
+                                        }
+                                    </ul>
+                                </details>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-end mt-3">
+                <form method="post" asp-controller="Reports" asp-action="FreezeSpcLimits" class="d-flex flex-wrap gap-2 align-items-end">
+                    <input type="hidden" name="line" value="@line.LineCode" />
+                    <label class="small">Aşama I başlangıç <input type="date" name="from" class="form-control form-control-sm" required /></label>
+                    <label class="small">bitiş <input type="date" name="to" class="form-control form-control-sm" required /></label>
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Limitleri sabitle</button>
+                </form>
+                @if (line.Limit is not null)
+                {
+                    <form method="post" asp-controller="Reports" asp-action="ClearSpcLimits">
+                        <input type="hidden" name="line" value="@line.LineCode" />
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">Sabitlemeyi kaldır</button>
+                    </form>
+                }
             </div>
         </div>
-    }
-    <div class="col-12 small text-muted">Farklı hatlar aynı kartta karışırsa limitler yanıltıcı olur; yorumlamak için tek hat seçin.</div>
-</div>
+    </div>
+}
 
 <div class="row g-3 mb-3" id="fire-analizi">
     <div class="col-12 col-lg-4">

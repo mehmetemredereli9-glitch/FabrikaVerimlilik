@@ -8,7 +8,7 @@
 
 | Yön | Uç | Kimlik |
 |---|---|---|
-| ERP → MES | `PUT /api/v1/erp/work-orders/{no}`: `productCode`, `productName`, `lineCode`, `quantity`, `dueDate`, `revision`, `cancelled` | `X-Api-Key` |
+| ERP → MES | `PUT /api/v1/erp/work-orders/{no}`: `productCode`, `productName`, `lineCode`, `quantity`, `dueDate`, `revision`, `cancelled`, `idealCycleSeconds` (isteğe bağlı) | `X-Api-Key` |
 | MES → ERP | `POST {Erp:BaseUrl}{Erp:ConfirmationPath}` (outbox) | `Authorization: Bearer`, `Idempotency-Key` |
 
 Üretim teyidi alanları (`ErpProductionConfirmation`): `messageId`, `type`, `sequence`, `isCorrection`, `occurredAt`,

@@ -508,6 +508,10 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("LossClass")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Owner")
                         .IsRequired()
                         .HasColumnType("text");
@@ -666,6 +670,9 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("BreakMinutes")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("ClosedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -693,6 +700,9 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     b.Property<double>("OeeScore")
                         .HasColumnType("double precision");
+
+                    b.Property<int>("PlannedStopMinutes")
+                        .HasColumnType("integer");
 
                     b.Property<int>("PlannedUnits")
                         .HasColumnType("integer");
@@ -777,6 +787,51 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                     b.HasKey("Id");
 
                     b.ToTable("ShiftTeams");
+                });
+
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.SpcLimit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LineCode")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double>("OeeMean")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("OeeSigma")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Samples")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("ScrapRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("SetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("SetBy")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LineCode")
+                        .IsUnique();
+
+                    b.ToTable("SpcLimits");
                 });
 
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.SupportTicketRecord", b =>
@@ -896,6 +951,9 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     b.Property<DateOnly>("DueDate")
                         .HasColumnType("date");
+
+                    b.Property<double?>("IdealCycleSeconds")
+                        .HasColumnType("double precision");
 
                     b.Property<string>("LineCode")
                         .IsRequired()

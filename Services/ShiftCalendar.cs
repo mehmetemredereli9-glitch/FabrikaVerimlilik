@@ -27,6 +27,9 @@ public static class ShiftCalendar
 {
     public const int ShiftHours = 8;
 
+    /// <summary>Vardiyanın takvim süresi (dk).</summary>
+    public const int ShiftMinutes = ShiftHours * 60;
+
     public static readonly IReadOnlyList<int> ShiftNumbers = new[] { 1, 2, 3 };
 
     private static readonly Regex CodePattern = new(@"^VRD-(\d{8})-([123])$", RegexOptions.CultureInvariant);
@@ -94,4 +97,18 @@ public static class ShiftCalendar
         window = Of(date, match.Groups[2].Value[0] - '0');
         return true;
     }
+}
+
+/// <summary>
+/// Vardiya takviminin süre ayarları (appsettings "Shift" bölümü). Planlanan üretim süresi =
+/// vardiya süresi (480 dk) − mola − planlı duruş. Planlı duruşa, vardiyada açılmış "Planlı" sınıfındaki
+/// duruş kayıtları (bakım, kurulum) da eklenir.
+/// </summary>
+public sealed class ShiftTimeOptions
+{
+    /// <summary>Her vardiyadaki mola (yemek + çay), dk.</summary>
+    public int BreakMinutes { get; set; } = 30;
+
+    /// <summary>Her vardiyaya eklenen sabit planlı duruş (ör. vardiya başı temizlik), dk.</summary>
+    public int PlannedStopMinutes { get; set; }
 }

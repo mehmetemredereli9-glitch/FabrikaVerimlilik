@@ -74,6 +74,7 @@ public sealed class ShiftClosuresApiController : ControllerBase
         var result = await _closures.CloseShiftAsync(
             new CloseShiftRequest(request.ShiftCode, request.ShiftName, request.LineCode, request.PlannedUnits,
                 request.ProducedUnits, request.ScrapUnits, request.DowntimeMinutes, request.Notes, request.ShiftDate, request.ShiftNo,
+                BreakMinutes: request.BreakMinutes, PlannedStopMinutes: request.PlannedStopMinutes, Revision:
                 request.Revision),
             AuditActor.From(User));
 

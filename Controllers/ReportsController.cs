@@ -29,6 +29,25 @@ public class ReportsController : Controller
         return View(new ReportsViewModel(report, oeeTarget, await Analytics.BuildAsync(_db, report)));
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> FreezeSpcLimits(string line, DateOnly from, DateOnly to, CancellationToken cancellationToken)
+    {
+        var result = await Analytics.FreezeSpcLimitsAsync(_db, _audit, line, from, to, AuditActor.From(User),
+            this.Clock().UtcNowDateTime(), cancellationToken);
+        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
+        return RedirectToAction(nameof(Index), new { from = from.ToString("yyyy-MM-dd"), line });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ClearSpcLimits(string line, CancellationToken cancellationToken)
+    {
+        var result = await Analytics.ClearSpcLimitsAsync(_db, _audit, line, AuditActor.From(User), cancellationToken);
+        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
+        return RedirectToAction(nameof(Index), new { line });
+    }
+
     public async Task<IActionResult> ExportCsv(DateOnly? from, DateOnly? to, string? line, string? shift)
     {
         var filter = ShiftReportFilter.Create(from, to, line, shift, this.Clock().FactoryToday());

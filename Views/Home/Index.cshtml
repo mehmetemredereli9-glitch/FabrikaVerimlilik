@@ -155,6 +155,10 @@
             <div class="card-body">
                 <div class="text-muted small fw-semibold mb-1">KULLANILABİLİRLİK</div>
                 <div class="fv-kpi-value text-primary" data-live-key="availability">@(hasData ? Pct(o.Availability) : "—")</div>
+                @if (Model.Overall.SuspectShifts > 0)
+                {
+                    <div class="small text-warning-emphasis mt-1" role="alert">Şüpheli veri: @Model.Overall.SuspectShifts vardiyada performans %100'ün üzerinde; ideal hız ya da adet kontrol edilmeli.</div>
+                }
                 <div class="small text-muted mt-1">Duruş: <strong>@Model.Overall.DowntimeMinutes dk</strong> / @Model.Overall.PlannedMinutes dk planlı</div>
             </div>
         </div>

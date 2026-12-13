@@ -7,15 +7,14 @@
     var data = JSON.parse(dataEl.textContent);
     var charts = [];
 
-    function line(label, value, count, color) {
-        return { label: label, data: Array(count).fill(value), borderColor: color, borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 };
+    function line(label, values, color) {
+        return { label: label, data: values, borderColor: color, borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 };
     }
 
     function spc(id, spcData, label) {
         var canvas = document.getElementById(id);
         if (!canvas || !spcData) return;
         var points = spcData.points;
-        var n = points.length;
         charts.push(new Chart(canvas, {
             type: 'line',
             data: {
@@ -27,12 +26,15 @@
                         pointRadius: points.map(function (p) { return p.outOfControl ? 6 : 2; }),
                         pointStyle: points.map(function (p) { return p.outOfControl ? 'triangle' : 'circle'; })
                     },
-                    line('Ortalama', spcData.mean, n, 'rgb(100, 116, 139)'),
-                    line('Üst limit (+3σ)', spcData.ucl, n, 'rgb(220, 38, 38)'),
-                    line('Alt limit (−3σ)', spcData.lcl, n, 'rgb(220, 38, 38)')
+                    line('Ortalama', points.map(function () { return spcData.mean; }), 'rgb(100, 116, 139)'),
+                    line('Üst limit (+3σ)', points.map(function (p) { return p.ucl; }), 'rgb(220, 38, 38)'),
+                    line('Alt limit (−3σ)', points.map(function (p) { return p.lcl; }), 'rgb(220, 38, 38)')
                 ]
             },
-            options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 12 } } } }
+            options: {
+                responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 12 } } },
+                plugins: { tooltip: { callbacks: { afterLabel: function (c) { return c.datasetIndex === 0 ? points[c.dataIndex].rules.join('\n') : ''; } } } }
+            }
         }));
     }
 
@@ -52,8 +54,10 @@
     }
 
     theme();
-    spc('spcOee', data.oee, 'OEE (%)');
-    spc('spcScrap', data.scrapRate, 'Fire oranı (%)');
+    data.spc.forEach(function (l) {
+        spc('spcOee-' + l.lineCode, l.oee, 'OEE (%)');
+        spc('spcScrap-' + l.lineCode, l.scrapRate, 'Fire oranı (%)');
+    });
     var scrap = document.getElementById('scrapByLine');
     if (scrap) {
         charts.push(new Chart(scrap, {

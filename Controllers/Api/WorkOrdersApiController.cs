@@ -14,6 +14,7 @@ namespace FabrikaVerimlilik.Controllers.Api;
 /// <param name="DueDate">Teslim günü (yyyy-MM-dd).</param>
 /// <param name="Revision">ERP'deki sürüm numarası: her değişiklikte artırılır; eski sürüm yenisinin üzerine yazamaz.</param>
 /// <param name="Cancelled">true: iş emri iptal (yalnızca üretim başlamadıysa).</param>
+/// <param name="IdealCycleSeconds">Ürünün ideal çevrim süresi (saniye / adet). Boşsa hattın saatlik hedefi kullanılır.</param>
 public sealed record WorkOrderApiRequest(
     [Required] string ProductCode,
     [Required] string ProductName,
@@ -21,7 +22,8 @@ public sealed record WorkOrderApiRequest(
     int Quantity,
     DateOnly? DueDate,
     int Revision,
-    bool Cancelled = false);
+    bool Cancelled = false,
+    double? IdealCycleSeconds = null);
 
 /// <summary>İş emri ve MES'teki ilerlemesi.</summary>
 /// <param name="OrderNo">İş emri numarası.</param>
@@ -77,7 +79,7 @@ public sealed class WorkOrdersApiController(WorkOrderService workOrders) : Contr
     {
         var result = await workOrders.UpsertFromErpAsync(orderNo,
             new WorkOrderUpsert(request.ProductCode, request.ProductName, request.LineCode, request.Quantity, request.DueDate,
-                request.Revision, request.Cancelled),
+                request.Revision, request.Cancelled, request.IdealCycleSeconds),
             cancellationToken);
 
         switch (result.Outcome)

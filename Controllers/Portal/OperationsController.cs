@@ -77,20 +77,21 @@ public sealed class OperationsController : PortalControllerBase
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AddDowntimeRecord(string code, string category, string title, string lineCode, int impactMinutesOrQty, string owner)
+    public async Task<IActionResult> AddDowntimeRecord(string code, string category, string title, string lineCode, int impactMinutesOrQty, string owner,
+        string? lossClass)
     {
         var result = await _records.AddAsync(
-            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, owner), OperationRecordService.LossCategories, AuditActor.From(User));
+            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, owner, LossClass: lossClass), OperationRecordService.LossCategories, AuditActor.From(User));
         return Done(result, nameof(DowntimeAnalysis));
     }
 
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> EditTask(int id, string code, string category, string title, string lineCode, int impactMinutesOrQty, string owner, string status, string returnAction)
+    public async Task<IActionResult> EditTask(int id, string code, string category, string title, string lineCode, int impactMinutesOrQty, string owner, string status, string returnAction, string? lossClass)
     {
         var result = await _records.UpdateAsync(id,
-            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, owner, status), AuditActor.From(User));
+            new OperationRecordInput(code, category, title, lineCode, impactMinutesOrQty, owner, status, lossClass), AuditActor.From(User));
         Flash(result);
         return RedirectToPortalAction(returnAction);
     }

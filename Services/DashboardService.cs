@@ -10,15 +10,21 @@ namespace FabrikaVerimlilik.Services;
 /// <remarks>Toplamlar long: bir yıllık, çok hatlı raporda adet toplamı int sınırını (2,1 milyar) aşabilir.</remarks>
 public sealed record OeeTotals(int ClosedShifts, long PlannedMinutes, long DowntimeMinutes, long PlannedUnits, long ProducedUnits, long ScrapUnits, OeeBreakdown Oee)
 {
+    /// <summary>Performansı %100'ü aşan (verisi şüpheli) vardiya sayısı; toplam içinde kaybolmasın diye ayrıca sayılır.</summary>
+    public int SuspectShifts { get; init; }
+
     public static OeeTotals From(IReadOnlyCollection<ShiftClosureRecord> closures)
     {
-        var plannedMinutes = (long)closures.Count * ShiftClosureService.ShiftMinutes;
+        var plannedMinutes = closures.Sum(c => (long)c.PlannedMinutes);
         var downtime = closures.Sum(c => (long)c.DowntimeMinutes);
         var plannedUnits = closures.Sum(c => (long)c.PlannedUnits);
         var produced = closures.Sum(c => (long)c.ProducedUnits);
         var scrap = closures.Sum(c => (long)c.ScrapUnits);
         return new OeeTotals(closures.Count, plannedMinutes, downtime, plannedUnits, produced, scrap,
-            OeeCalculator.Calculate(plannedMinutes, downtime, plannedUnits, produced, scrap));
+            OeeCalculator.Calculate(plannedMinutes, downtime, plannedUnits, produced, scrap))
+        {
+            SuspectShifts = closures.Count(c => ShiftClosureService.CalculateOee(c).Suspect)
+        };
     }
 }
 
