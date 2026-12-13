@@ -96,8 +96,8 @@ veritabanı kaybı yaşatıldı.
 |---|---|
 | Kayıp ya da çift kayıt (361 makine duruşu, 611 operatör girişi) | **0** (veritabanı kaybındaki 3 kapanış yeniden girildi) |
 | ERP kesintilerinde kaybolan mesaj | **0** (270 teyit, çift işlenen 0) |
-| Yedekten dönüş | **RPO 13,7 dk** (hedef ≤ 15), **RTO 1,7 sn** (yalnızca geri yükleme ve açılış) |
-| Toparlanma | OPC UA ~2 sn, uygulama 1,6 sn, ERP kuyruğu 7 dk |
+| Yedekten dönüş | **RPO 13,8 dk** (hedef ≤ 15), **RTO 9,4 sn** (yalnızca geri yükleme ve açılış) |
+| Toparlanma | OPC UA ≤ 15 sn, uygulama ≤ 10 sn, ERP kuyruğu ≤ 16 dk |
 | OEE doğruluğu | Gerçek değerden en çok **0,2 puan** fark |
 
 Pilot üç gerçek hata buldu (biri: makine dururken vardiya kapatılınca o hattın sonraki duruşları hiç kaydedilmiyordu); üçü de

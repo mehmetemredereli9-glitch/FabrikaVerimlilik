@@ -63,20 +63,25 @@ CI her push'ta 2 günlük kısa sürümü koşar.
 ## Gözlemler (düzeltilmedi)
 
 - **ERP döndükten sonra bekleme:** yeniden deneme aralığı büyüdüğü için kuyruk hemen boşalmaz (en çok 1 saat).
-  Bu koşuda 7 ve 3 dk; ilk kısa koşuda 2 saatlik kesintiden sonra 97 dk ölçüldü.
+  Bu koşuda 16 ve 3 dk (önceki koşuda 7 ve 3); ilk kısa koşuda 2 saatlik kesintiden sonra 97 dk ölçüldü.
 - **OPC UA kopukken biten duruş** yeniden bağlanma anında kapanır (yukarıdaki 18 dk'lık fark; vardiya farkının en kötü
   değeri +20,9 dk da budur). Kopukken başlayıp biten duruş hiç görülmez. Gerçek PLC'nin kaynak zaman damgası denenmeli.
+- **Toparlanma süreleri koşudan koşuya değişir:** OPC UA 1,9–14,6 sn, yeniden başlatma 1,6–9,9 sn (aynı tohum; makine
+  yüküne bağlı olduğu değerlendirildi, ayrıca ölçülmedi).
 - **Operatörün girdiği duruş** giriş anına yazılır; vardiya bittikten sonra girilirse sonraki vardiyaya gider.
-- **Yedek aralığı:** en uzun ara 15,6 simülasyon dk (hedef 15). Koda göre gerçek saatte üst sınır ~14,75 dk
+- **Yedek aralığı:** en uzun ara 15,3 simülasyon dk (hedef 15). Koda göre gerçek saatte üst sınır ~14,75 dk
   (14,25 dk eşik + 30 sn yoklama); fazlasının hızlandırma adımından geldiği değerlendirildi, ayrıca doğrulanmadı.
-- **RTO** yalnızca dosyayı açıp uygulamayı başlatma süresidir (iki koşuda 1,7 ve 12,7 sn). Arızanın fark edilmesi,
+- **RTO** yalnızca dosyayı açıp uygulamayı başlatma süresidir (üç koşuda 1,7, 9,4 ve 12,7 sn). Arızanın fark edilmesi,
   karar verme ve eksik kayıtların yeniden girilmesi buna dahil değildir.
 
 ## Sonuçlar
 
-`/metrics` ucu `main`'de olmadığı için örneklenmedi; bellek ve CPU süreçten okundu.
-Bellek 220 MB civarında düzleşti (+0,5 – 1,3 MB / simülasyon günü); 30 günlük veride sızıntı belirtisi görülmedi.
-Simülasyon saati hızlı aktığı için bu, 30 gün kesintisiz çalışma sınaması **değildir**.
+Bellek en çok 249 MB; dönem eğimleri +0,3 / +3,8 / +1,7 MB / simülasyon günü. En yüksek değer 30 gün boyunca
+büyümedi, ama simülasyon saati hızlı aktığı için bu, 30 gün kesintisiz çalışma (sızıntı) sınaması **değildir**.
+
+**`/metrics` yedek yaşı alarmı bu koşuda sahtedir.** Ölçüm 57098 sn gösterdi, oysa gerçek yedek dosyaları arasındaki
+en uzun ara 15,3 dk idi. `MonitoringCollector` son yedek zamanını gerçek 15 sn'de bir okur; hızlandırmada bu saatlere
+denk gelir. Gerçek saatte alarm eşiği bu yolla aşılmaz. "Kopuk" örnekler senaryodaki OPC UA kopmalarıdır.
 
 ### Makine duruşları (OPC UA)
 
@@ -128,25 +133,35 @@ Süre farkı: HAT-02 17.11 21:47, gerçek 44 dk, MES 62 dk
 
 | Ölçüm | Değer |
 |---|---|
-| ERP | 120 dk kesinti: 3 mesaj, ERP döndükten 7 dk sonra kuyruk boş; 30 dk kesinti: 3 mesaj, ERP döndükten 3 dk sonra kuyruk boş |
-| OPC UA yeniden bağlanma (gerçek sn) | 10 dk kopma → 2.2 sn, 25 dk kopma → 2.6 sn, 5 dk kopma → 1.9 sn |
-| Uygulama yeniden başlatma → /health (gerçek sn) | 1.6 |
-| Veritabanı kaybı: RPO (simülasyon dk) | 13.7 (hedef ≤ 15) |
-| Veritabanı kaybı: RTO (gerçek sn) | 1.7 (hedef ≤ 3600) |
+| ERP | 120 dk kesinti: 3 mesaj, ERP döndükten 16 dk sonra kuyruk boş; 30 dk kesinti: 3 mesaj, ERP döndükten 3 dk sonra kuyruk boş |
+| OPC UA yeniden bağlanma (gerçek sn) | 10 dk kopma → 2.5 sn, 25 dk kopma → 14.6 sn, 5 dk kopma → 14.1 sn |
+| Uygulama yeniden başlatma → /health (gerçek sn) | 9.9 |
+| Veritabanı kaybı: RPO (simülasyon dk) | 13.8 (hedef ≤ 15) |
+| Veritabanı kaybı: RTO (gerçek sn) | 9.4 (hedef ≤ 3600) |
 | Kayıp pencerede yeniden girilen: kapanış / operatör kaydı | 3 / 0 |
 | Geri gelmeyen makine duruş kaydı | 0 |
-| Alınan yedek / iki yedek arası en uzun süre (sim dk) | 3023 / 15.6 |
+| Alınan yedek / iki yedek arası en uzun süre (sim dk) | 3024 / 15.3 |
 | Erişilebilirlik (planlı 10 dk yeniden başlatma, simülasyon süresine oran) | %99.98 |
 
 ### Yanıt süresi, hata, kaynak
 
 | Ölçüm | Değer |
 |---|---|
-| HTTP isteği / P50 / P95 / en uzun (ms) | 4542 / 3 / 9 / 218 |
+| HTTP isteği / P50 / P95 / en uzun (ms) | 5264 / 5 / 17 / 1479 |
 | 5xx yanıt | 0 |
 | Log'da error / critical satırı | 0 |
-| Bellek (çalışma kümesi) | gün 1.0–13.0: ilk 139 MB, en çok 232 MB, son 221 MB, eğim +1.3 MB/sim gün<br>gün 13.0–19.7: ilk 167 MB, en çok 216 MB, son 216 MB, eğim +0.6 MB/sim gün<br>gün 19.7–31.1: ilk 151 MB, en çok 219 MB, son 210 MB, eğim +0.5 MB/sim gün |
-| CPU (toplam süreç sn / gerçek süre sn) | 243 / 1770 |
+| Bellek (çalışma kümesi) | gün 1.0–13.0: ilk 50 MB, en çok 249 MB, son 237 MB, eğim +0.3 MB/sim gün<br>gün 13.0–19.7: ilk 50 MB, en çok 240 MB, son 235 MB, eğim +3.8 MB/sim gün<br>gün 19.7–31.1: ilk 34 MB, en çok 248 MB, son 248 MB, eğim +1.7 MB/sim gün |
+| CPU (toplam süreç sn / gerçek süre sn) | 660 / 2171 |
+
+### /metrics örnekleri (deploy/monitoring alarm koşulları)
+
+| Ölçüm | Değer |
+|---|---|
+| Okunan / okunamayan örnek | 722 / 0 |
+| En büyük yedek yaşı (alarm > 1800 sn) | 57098 sn |
+| Başarısız ERP mesajı (alarm > 0) | 0 |
+| Makine bağlantısı kopuk görünen örnek | 14 |
+| Geri yükleme testi başarısız görünen örnek | 0 |
 
 ## Olay zaman çizelgesi
 
@@ -155,21 +170,21 @@ Süre farkı: HAT-02 17.11 21:47, gerçek 44 dk, MES 62 dk
 | 01.00 | 02.11 08:00 | Pilot simülasyonu başladı |
 | 04.67 | 06.11 00:01 | ERP yanıtı kaybolacak (teyit işlenir, MES tekrar gönderir) |
 | 06.40 | 07.11 17:36 | OPC UA bağlantısı koptu (10 dk) |
-| 06.41 | 07.11 17:46 | OPC UA geri geldi; yeniden bağlanma 2.2 sn (gerçek) |
+| 06.41 | 07.11 17:46 | OPC UA geri geldi; yeniden bağlanma 2.5 sn (gerçek) |
 | 09.32 | 10.11 15:40 | ERP kesintisi başladı (120 dk) |
 | 09.40 | 10.11 17:40 | ERP geri geldi |
 | 13.00 | 14.11 08:00 | Uygulama durduruldu (yeniden başlatma, 10 dk) |
-| 13.01 | 14.11 08:10 | Uygulama açıldı: 1.6 sn |
+| 13.01 | 14.11 08:10 | Uygulama açıldı: 9.9 sn |
 | 14.67 | 16.11 00:01 | ERP yanıtı kaybolacak (teyit işlenir, MES tekrar gönderir) |
 | 16.60 | 17.11 22:24 | OPC UA bağlantısı koptu (25 dk) |
-| 16.62 | 17.11 22:49 | OPC UA geri geldi; yeniden bağlanma 2.6 sn (gerçek) |
-| 19.69 | 21.11 00:32 | VERİTABANI KAYBI: FabrikaVerimlilik_oto_20261120_211816Z.db.enc yedeğinden geri yükleniyor |
-| 19.69 | 21.11 00:32 | Geri yükleme bitti: RTO 1.7 sn (gerçek), RPO 13.7 dk (simülasyon); yeniden girilen: 3 kapanış, 0 operatör kaydı; geri gelmeyen makine kaydı: 0 |
+| 16.62 | 17.11 22:49 | OPC UA geri geldi; yeniden bağlanma 14.6 sn (gerçek) |
+| 19.69 | 21.11 00:35 | VERİTABANI KAYBI: FabrikaVerimlilik_oto_20261120_212112Z.db.enc yedeğinden geri yükleniyor |
+| 19.69 | 21.11 00:35 | Geri yükleme bitti: RTO 9.4 sn (gerçek), RPO 13.8 dk (simülasyon); yeniden girilen: 3 kapanış, 0 operatör kaydı; geri gelmeyen makine kaydı: 0 |
 | 23.33 | 24.11 16:01 | ERP kesintisi başladı (30 dk) |
 | 23.35 | 24.11 16:31 | ERP geri geldi |
 | 26.00 | 27.11 08:01 | ERP yanıtı kaybolacak (teyit işlenir, MES tekrar gönderir) |
 | 27.40 | 28.11 17:36 | OPC UA bağlantısı koptu (5 dk) |
-| 27.40 | 28.11 17:41 | OPC UA geri geldi; yeniden bağlanma 1.9 sn (gerçek) |
+| 27.40 | 28.11 17:41 | OPC UA geri geldi; yeniden bağlanma 14.1 sn (gerçek) |
 | 31.09 | 02.12 10:07 | Pilot simülasyonu bitti |
 
 ## Sınırlar ve gerçek pilotta ayrıca bakılacaklar

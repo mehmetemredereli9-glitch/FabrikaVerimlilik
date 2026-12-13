@@ -209,7 +209,7 @@ public static partial class Report
             ("CPU (toplam süreç sn / gerçek süre sn)", $"{segments.Sum(g => g[^1].CpuSeconds):0} / {r.Elapsed.TotalSeconds:0}"));
         Table("/metrics örnekleri (deploy/monitoring alarm koşulları)",
             ("Okunan / okunamayan örnek", $"{r.Metrics.Scrapes} / {r.Metrics.Empty}"),
-            ("En büyük yedek yaşı (alarm > 1800 sn)", $"{r.Metrics.MaxBackupAgeSeconds:0} sn"),
+            ("En büyük yedek yaşı (hızlandırmada geçersiz: toplayıcı gerçek 15 sn'de bir okur)", $"{r.Metrics.MaxBackupAgeSeconds:0} sn"),
             ("Başarısız ERP mesajı (alarm > 0)", r.Metrics.MaxErpFailed),
             ("Makine bağlantısı kopuk görünen örnek", r.Metrics.MachineDisconnected),
             ("Geri yükleme testi başarısız görünen örnek", r.Metrics.RestoreTestFailed));
