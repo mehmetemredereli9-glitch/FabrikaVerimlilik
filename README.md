@@ -37,9 +37,9 @@ takibi, duruş/fire Pareto analizi, PDKS (giriş-çıkış), izin ve vardiya pla
 | **Kanıt** | 603 otomatik test (gece yarısı, eşzamanlı kapanış, kilit / revizyon, yedekten dönüş, rol yetkileri), CI'da kod kapsamı + paket ve imaj güvenlik taraması + temiz kurulumla çalışan Docker imajı. |
 | **Kapsam dışı (bilerek)** | Gerçek PLC ile saha denemesi (makine bağlantısı simülatörle doğrulandı), bordro, çok sunuculu kurulum: [Bilinen sınırlar](#bilinen-sınırlar). |
 
-![Demo: tek tıkla giriş, OEE kartları ve alarm merkezi, operatör ekranından duruş kaydı, Kullanım Rehberi](docs/demo.gif)
+![Demo: rol bazlı giriş, OPC UA ile canlı OEE, alarm merkezi, operatör ekranı, MTBF/MTTR ve SPC, ERP mesaj kuyruğu, şifreli yedek, MFA ve güvenlik denetim izi](docs/demo.gif)
 
-<sub>20 saniyelik tur: giriş → fabrika durumu (OEE ve alarmlar) → operatör ekranından duruş kaydı → Kullanım Rehberi. Görüntüler uygulamanın gerçek ekranlarıdır (demo verisi, simülatör makineler). Video: [docs/demo.mp4](docs/demo.mp4).</sub>
+<sub>30 saniyelik tur: rol bazlı giriş → canlı OEE (OPC UA) → alarm merkezi → operatör ekranından duruş kaydı → MTBF / MTTR ve SPC → ERP mesaj kuyruğu → şifreli otomatik yedek → güvenlik denetim izi → Kullanım Rehberi. Görüntüler uygulamanın gerçek ekranlarıdır (demo verisi, PLC ve ERP simülatörleriyle). Video: [docs/demo.mp4](docs/demo.mp4).</sub>
 
 ---
 
