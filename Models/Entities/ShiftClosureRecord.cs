@@ -35,4 +35,10 @@ public class ShiftClosureRecord
     /// sürümü gönderir; arada kayıt değiştiyse reddedilir, son kaydeden sessizce kazanamaz.
     /// </summary>
     public int Revision { get; set; }
+
+    /// <summary>Arama sütunu (ShiftCode, ShiftName, ClosedBy, Notes; Türkçe normalleştirilmiş). AppDbContext kaydederken doldurur.</summary>
+    public string SearchKey { get; set; } = string.Empty;
+
+    /// <summary>Hat filtresinin indeksli sütunu: normalleştirilmiş LineCode. AppDbContext doldurur.</summary>
+    public string LineKey { get; set; } = string.Empty;
 }

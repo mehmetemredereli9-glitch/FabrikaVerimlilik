@@ -246,6 +246,10 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("UserKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("UserName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -253,6 +257,8 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedAt");
+
+                    b.HasIndex("Action", "Id");
 
                     b.ToTable("AuditLogs");
                 });
@@ -480,6 +486,10 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("CategoryKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("text");
@@ -494,7 +504,15 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("LineKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Owner")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SearchKey")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -502,6 +520,10 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .HasColumnType("integer");
 
                     b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("StatusKey")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -514,6 +536,10 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("ShiftClosureId");
+
+                    b.HasIndex("StatusKey");
+
+                    b.HasIndex("CategoryKey", "CreatedAt");
 
                     b.HasIndex("LineCode", "CreatedAt");
 
@@ -657,6 +683,10 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("LineKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasColumnType("text");
@@ -676,6 +706,10 @@ namespace FabrikaVerimlilik.Migrations.Postgres
 
                     b.Property<int>("ScrapUnits")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SearchKey")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<string>("ShiftCode")
                         .IsRequired()
@@ -699,6 +733,8 @@ namespace FabrikaVerimlilik.Migrations.Postgres
                     b.HasIndex("ShiftDate");
 
                     b.HasIndex("WorkOrderNo");
+
+                    b.HasIndex("LineKey", "ShiftDate");
 
                     b.HasIndex("ShiftCode", "LineCode")
                         .IsUnique();

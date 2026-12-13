@@ -56,6 +56,42 @@ public static class ListFilter
         return source.Where(Expression.Lambda<Func<T, bool>>(Expression.Invoke(matches, field.Body), row));
     }
 
+    /// <summary>Arama anahtarında alanları ayırır: kullanıcı yazamaz, iki alanın birleşimi yanlış eşleşme vermez.</summary>
+    public const char KeySeparator = '\u001f';
+
+    /// <summary>
+    /// Kayıtta saklanan arama anahtarı: alanlar <see cref="Normalize"/> ile çevrilip ayırıcıyla birleştirilir.
+    /// "Alanlardan biri ifadeyi içeriyor" ile "anahtar ifadeyi içeriyor" aynı sonucu verir.
+    /// </summary>
+    public static string Key(params string?[] fields) => string.Join(KeySeparator, fields.Select(Normalize));
+
+    /// <summary>
+    /// <see cref="Search{T}"/>'ın saklanan anahtar sütunundaki karşılığı: satır başına fonksiyon çağrılmaz.
+    /// Ortada geçen arama (instr / strpos) B-tree indeks kullanamaz, sütun taranır (bkz. docs/PERFORMANS.md).
+    /// </summary>
+    public static IQueryable<T> SearchByKey<T>(this IQueryable<T> source, string? term, Expression<Func<T, string>> key)
+    {
+        if (string.IsNullOrWhiteSpace(term))
+            return source;
+
+        var q = Normalize(term);
+        if (q.Contains(KeySeparator))
+            return source.Where(_ => false);
+        Expression<Func<string, bool>> matches = value => value.Contains(q);
+        return source.Where(Expression.Lambda<Func<T, bool>>(Expression.Invoke(matches, key.Body), key.Parameters));
+    }
+
+    /// <summary><see cref="WhereEquals{T}"/>'ın saklanan anahtar sütunundaki karşılığı: eşitlik indeksle çözülür.</summary>
+    public static IQueryable<T> WhereKey<T>(this IQueryable<T> source, string? value, Expression<Func<T, string>> key)
+    {
+        if (IsAll(value))
+            return source;
+
+        var v = Normalize(value);
+        Expression<Func<string, bool>> matches = text => text == v;
+        return source.Where(Expression.Lambda<Func<T, bool>>(Expression.Invoke(matches, key.Body), key.Parameters));
+    }
+
     /// <summary>Sorgunun yalnızca istenen sayfasını çeker. Aralık dışı numara ilk / son sayfaya çekilir.</summary>
     public static (List<T> Items, PageInfo Page) ToPage<T>(this IQueryable<T> source, int page)
     {

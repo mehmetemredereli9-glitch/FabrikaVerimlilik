@@ -70,7 +70,14 @@ public sealed class OperationRecordService
     // Sorgu ve CSV
     // ------------------------------------------------------------------
 
-    public Task<List<OperationTaskRecord>> QueryAsync(OperationRecordFilter filter) => Query(filter).ToListAsync();
+    /// <summary>CSV için: yalnızca dosyaya yazılan sütunlar okunur (arama anahtarları ve bağlar çekilmez).</summary>
+    public Task<List<OperationTaskRecord>> QueryAsync(OperationRecordFilter filter) => Query(filter)
+        .Select(r => new OperationTaskRecord
+        {
+            Code = r.Code, Category = r.Category, Title = r.Title, LineCode = r.LineCode,
+            ImpactMinutesOrQty = r.ImpactMinutesOrQty, Owner = r.Owner, Status = r.Status, CreatedAt = r.CreatedAt
+        })
+        .ToListAsync();
 
     /// <summary>Filtrelenmiş ve sıralanmış sorgu; ekran bunu sayfalar, CSV tamamını çeker.</summary>
     public IQueryable<OperationTaskRecord> Query(OperationRecordFilter filter)
@@ -101,11 +108,11 @@ public sealed class OperationRecordService
 
         var categories = filter.Categories.Select(ListFilter.Normalize).ToArray();
         return query
-            .Where(r => categories.Contains(ListFilter.Normalize(r.Category)))
-            .Search(filter.Search, r => r.Code, r => r.Title, r => r.Owner, r => r.LineCode)
-            .WhereEquals(filter.Category, r => r.Category)
-            .WhereEquals(filter.Line, r => r.LineCode)
-            .WhereEquals(filter.Status, r => r.Status)
+            .Where(r => categories.Contains(r.CategoryKey))
+            .SearchByKey(filter.Search, r => r.SearchKey) // Code, Title, Owner, LineCode
+            .WhereKey(filter.Category, r => r.CategoryKey)
+            .WhereKey(filter.Line, r => r.LineKey)
+            .WhereKey(filter.Status, r => r.StatusKey)
             .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id);
     }
 

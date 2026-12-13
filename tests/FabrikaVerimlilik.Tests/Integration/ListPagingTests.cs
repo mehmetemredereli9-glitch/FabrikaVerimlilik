@@ -68,6 +68,6 @@ public sealed class ListPagingTests : IDisposable
         Assert.Equal(10, Rows(second));
         Assert.Contains("search=sayfa-&page=2", first);
         Assert.Contains("Toplam 60 kayıt", second);
-        Assert.Contains(_sql.From(table), c => c.Contains("tr_norm") && c.Contains("LIMIT"));
+        Assert.Contains(_sql.From(table), c => (c.Contains("tr_norm") || c.Contains("SearchKey")) && c.Contains("LIMIT"));
     }
 }

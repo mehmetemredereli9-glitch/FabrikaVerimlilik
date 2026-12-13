@@ -109,6 +109,13 @@ public class OperationTaskRecord
     public int? ShiftClosureId { get; set; }
 
     public ShiftClosureRecord? ShiftClosure { get; set; }
+
+    // Arama ve filtre sütunları (Türkçe normalleştirilmiş, indeksli); AppDbContext kaydederken doldurur, elle atanmaz.
+    /// <summary>Code, Title, Owner, LineCode alanlarının birleşik arama anahtarı.</summary>
+    public string SearchKey { get; set; } = string.Empty;
+    public string CategoryKey { get; set; } = string.Empty;
+    public string StatusKey { get; set; } = string.Empty;
+    public string LineKey { get; set; } = string.Empty;
 }
 
 public class MasterDataCode
