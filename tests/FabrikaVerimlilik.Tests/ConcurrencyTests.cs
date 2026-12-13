@@ -45,9 +45,9 @@ public class ConcurrencyTests : IDisposable
                 await using var other = database.CreateContext();
                 await other.Database.ExecuteSqlRawAsync("""
                     INSERT INTO ShiftClosures (ShiftCode, ShiftName, LineCode, ShiftDate, ShiftNo, ClosedAt, ClosedBy,
-                        PlannedUnits, ProducedUnits, ScrapUnits, DowntimeMinutes, OeeScore, IsLocked, Notes, Revision, SearchKey, LineKey)
+                        PlannedUnits, ProducedUnits, ScrapUnits, DowntimeMinutes, OeeScore, IsLocked, Notes, Revision, SearchKey, LineKey, BreakMinutes, PlannedStopMinutes)
                     VALUES ('VRD-20261201-1', '1. Vardiya (08:00-16:00)', 'HAT-01', '2026-12-01', 1, '2026-12-01 13:00:00',
-                        'Diğer Mühendis', 480, 450, 3, 10, 93.0, 1, '', 0, '', 'hat-01')
+                        'Diğer Mühendis', 480, 450, 3, 10, 93.0, 1, '', 0, '', 'hat-01', 0, 0)
                     """, cancellationToken);
             }
             return result;

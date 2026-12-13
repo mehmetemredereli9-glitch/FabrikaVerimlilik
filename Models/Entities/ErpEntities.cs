@@ -20,6 +20,12 @@ public class WorkOrder
     /// <summary>Üretilecek iyi adet.</summary>
     public int Quantity { get; set; }
 
+    /// <summary>
+    /// Ürünün ideal çevrim süresi (saniye / adet), ERP'nin ürün rotasından. Doluysa vardiyanın ideal adedi buradan
+    /// hesaplanır (planlanan üretim süresi / çevrim süresi); boşsa hattın saatlik hedefi kullanılır.
+    /// </summary>
+    public double? IdealCycleSeconds { get; set; }
+
     /// <summary>Teslim (bitiş) günü. Aynı hattaki iş emirleri bu sırayla üretilir.</summary>
     public DateOnly DueDate { get; set; }
 

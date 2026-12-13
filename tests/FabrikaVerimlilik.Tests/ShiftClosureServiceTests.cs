@@ -257,7 +257,7 @@ public class ShiftClosureServiceTests : IDisposable
         // Plan adedini düşük girmek performansı %100'e sabitleyip OEE'yi şişiriyordu.
         await using (var db = _database.CreateContext())
         {
-            (await db.ProductionLines.SingleAsync(l => l.Code == "HAT-02")).TargetUnitsPerHour = 60; // 480 adet / vardiya
+            (await db.ProductionLines.SingleAsync(l => l.Code == "HAT-02")).TargetUnitsPerHour = 60; // 30 dk mola → 450 dk → 450 adet
             await db.SaveChangesAsync();
         }
 
@@ -265,8 +265,8 @@ public class ShiftClosureServiceTests : IDisposable
 
         await using var check = _database.CreateContext();
         var closure = await check.ShiftClosures.SingleAsync();
-        Assert.Equal(480, closure.PlannedUnits);
-        Assert.Equal(90.4, closure.OeeScore, precision: 1); // 440 girilseydi %94,4 olurdu
+        Assert.Equal(450, closure.PlannedUnits);
+        Assert.Equal(96.4, closure.OeeScore, precision: 1); // 434 / 450
     }
 
     [Fact]

@@ -13,7 +13,8 @@ public sealed record WorkOrderUpsert(
     int Quantity,
     DateOnly? DueDate,
     int Revision,
-    bool Cancelled = false);
+    bool Cancelled = false,
+    double? IdealCycleSeconds = null);
 
 public enum WorkOrderUpsertOutcome { Created, Updated, Unchanged, Invalid, Stale, Conflict }
 
@@ -82,6 +83,7 @@ public sealed partial class WorkOrderService(AppDbContext db, AuditTrail audit, 
             db.WorkOrders.Add(new WorkOrder
             {
                 OrderNo = no, ProductCode = productCode, ProductName = productName, LineCode = line,
+                IdealCycleSeconds = request.IdealCycleSeconds,
                 Quantity = request.Quantity, DueDate = request.DueDate!.Value, Status = status, Revision = request.Revision,
                 ReceivedAt = now, UpdatedAt = now
             });
@@ -98,7 +100,7 @@ public sealed partial class WorkOrderService(AppDbContext db, AuditTrail audit, 
 
         var same = existing.Revision == request.Revision && existing.ProductCode == productCode && existing.ProductName == productName
                    && existing.LineCode == line && existing.Quantity == request.Quantity && existing.DueDate == request.DueDate
-                   && existing.Status == status;
+                   && existing.Status == status && existing.IdealCycleSeconds == request.IdealCycleSeconds;
         if (same)
             return new WorkOrderUpsertResult(WorkOrderUpsertOutcome.Unchanged, $"{no} zaten güncel (sürüm {existing.Revision}).");
         if (existing.Revision == request.Revision)
@@ -120,6 +122,7 @@ public sealed partial class WorkOrderService(AppDbContext db, AuditTrail audit, 
         existing.ProductName = productName;
         existing.LineCode = line;
         existing.Quantity = request.Quantity;
+        existing.IdealCycleSeconds = request.IdealCycleSeconds;
         existing.DueDate = request.DueDate!.Value;
         existing.Status = status;
         existing.Revision = request.Revision;
@@ -166,6 +169,8 @@ public sealed partial class WorkOrderService(AppDbContext db, AuditTrail audit, 
             Add("productName", "Ürün adı 2 ile 120 karakter arasında olmalıdır.");
         if (r.Quantity is < 1 or > 1_000_000)
             Add("quantity", "Adet 1 ile 1.000.000 arasında olmalıdır.");
+        if (r.IdealCycleSeconds is { } cycle && cycle is not (> 0 and <= 3600))
+            Add("idealCycleSeconds", "İdeal çevrim süresi 0'dan büyük, en fazla 3600 saniye olmalıdır.");
         if (r.Revision < 0)
             Add("revision", "Sürüm numarası negatif olamaz.");
 

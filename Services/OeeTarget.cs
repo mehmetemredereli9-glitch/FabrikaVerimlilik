@@ -15,12 +15,12 @@ public static class OeeTarget
     /// <summary>Hedefin altındaki bu kadar puanlık bant sarı, daha aşağısı kırmızı gösterilir.</summary>
     public const double WarningBand = 15.0;
 
-    public static async Task<double> LoadAsync(AppDbContext db)
+    public static async Task<double> LoadAsync(AppDbContext db, CancellationToken cancellationToken = default)
     {
         var rule = await db.ThresholdRules.AsNoTracking()
             .Where(r => r.MetricName == EnterpriseGovernanceService.MetricMinOee && r.IsActive)
             .OrderBy(r => r.Id)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
         return rule is null ? Default : (double)rule.ThresholdValue;
     }
 

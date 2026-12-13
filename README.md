@@ -226,28 +226,38 @@ flowchart LR
 ## OEE nasıl hesaplanıyor?
 
 ```
-Çalışma süresi    = Planlanan süre − Duruş
-İdeal hız         = Planlanan adet / Planlanan süre
+Planlanan süre    = Vardiya süresi (480 dk) − Mola − Planlı duruş (bakım, kurulum)
+Çalışma süresi    = Planlanan süre − Plansız duruş
+İdeal hız         = 1 / İdeal çevrim süresi (iş emri); yoksa hattın saatlik hedefi
 Kullanılabilirlik = Çalışma süresi / Planlanan süre
-Performans        = Üretilen / (İdeal hız × Çalışma süresi)   (en fazla %100)
+Performans        = Üretilen / (İdeal hız × Çalışma süresi)   (%100 üstü kırpılmaz, "şüpheli veri" uyarısı)
 Kalite            = (Üretilen − Fire) / Üretilen
 OEE               = Kullanılabilirlik × Performans × Kalite   (= sağlam adet / teorik adet)
 ```
-Örnek (480 dk vardiya, 20 dk duruş, plan 480, üretim 440, fire 6): %95,8 × %95,7 × %98,6 = **%90,4** (434 sağlam / 480 teorik).
+Örnek (480 dk vardiya, 30 dk mola → 450 dk; 20 dk duruş, ideal 450 adet, üretim 410, fire 5): %95,6 × %95,3 × %98,8 = **%90,0**
+(405 sağlam / 450 ideal). Mola ve sabit planlı duruş `Shift:BreakMinutes` / `Shift:PlannedStopMinutes` ayarlarından,
+kapanış formunda vardiya bazında değiştirilebilir.
 
 Performans, duruşta geçen süre için üretim beklemez; böylece duruş hem kullanılabilirlikte hem performansta
 iki kez cezalandırılmaz (standart OEE tanımı).
 
-- **İdeal hız hattın ana verisinden gelir** (Üretim Hatları ekranındaki saatlik hedef), kapanış formundan değil:
+- **İdeal hız ana veriden gelir** (ERP iş emrindeki ideal çevrim süresi, yoksa hattın saatlik hedefi), kapanış formundan değil:
   plan adedini düşük girip performansı %100'e sabitlemek mümkün değildir.
 - Dashboard, rapor, API ve maliyet ekranı **yalnızca kilitli** kapanışları sayar; kilidi açılıp düzeltilmekte olan
   kayıt hesaba girmez.
 
 ## Analitik
 
-Üretim & OEE Raporu ekranında: hat bazında **MTBF / MTTR** (duruş kayıtlarından), vardiya OEE ve fire oranı için **SPC kontrol
-kartı** (tekil değer kartı, σ = MR̄ / 1,128, ±3σ, limit dışı noktalar işaretli) ve **hat / ürün bazında fire**. Ürün,
-kapanışa bağlı ERP iş emrinden gelir. Formüllerin çözümlü örnekleri `AnalyticsTests` içindedir.
+Üretim & OEE Raporu ekranında:
+
+- **Kayıp dağılımı:** her duruş neden metninden *Arıza*, *Planlı* ya da *Malzeme / Organizasyon* sınıfına ayrılır
+  (formda değiştirilebilir). **MTBF / MTTR yalnızca arızaları sayar.**
+- **SPC, hat başına:** OEE için tekil değer kartı (σ = MR̄ / 1,128), fire oranı için p kartı (değişken limit). Western
+  Electric kuralları (1 nokta 3σ dışında; 3'ün 2'si 2σ, 5'in 4'ü 1σ dışında; 8 nokta aynı tarafta) kural adıyla işaretlenir.
+  Limitler bir başlangıç döneminden hesaplanıp sabitlenebilir (aşama I / aşama II).
+- **Hat / ürün bazında fire:** ürün, kapanışa bağlı ERP iş emrinden gelir.
+
+Çözümlü örnekler `AnalyticsTests`, `SpcTests` ve `OeeWorkedExamplesTests` içindedir.
 
 ## Güvenlik
 

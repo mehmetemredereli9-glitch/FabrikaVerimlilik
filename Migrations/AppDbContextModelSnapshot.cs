@@ -481,6 +481,10 @@ namespace FabrikaVerimlilik.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("LossClass")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Owner")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -631,6 +635,9 @@ namespace FabrikaVerimlilik.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("BreakMinutes")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("ClosedAt")
                         .HasColumnType("TEXT");
 
@@ -658,6 +665,9 @@ namespace FabrikaVerimlilik.Migrations
 
                     b.Property<double>("OeeScore")
                         .HasColumnType("REAL");
+
+                    b.Property<int>("PlannedStopMinutes")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("PlannedUnits")
                         .HasColumnType("INTEGER");
@@ -740,6 +750,49 @@ namespace FabrikaVerimlilik.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("ShiftTeams");
+                });
+
+            modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.SpcLimit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("FromDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LineCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("OeeMean")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("OeeSigma")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("Samples")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("ScrapRate")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("SetAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SetBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("ToDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LineCode")
+                        .IsUnique();
+
+                    b.ToTable("SpcLimits");
                 });
 
             modelBuilder.Entity("FabrikaVerimlilik.Models.Entities.SupportTicketRecord", b =>
@@ -853,6 +906,9 @@ namespace FabrikaVerimlilik.Migrations
 
                     b.Property<DateOnly>("DueDate")
                         .HasColumnType("TEXT");
+
+                    b.Property<double?>("IdealCycleSeconds")
+                        .HasColumnType("REAL");
 
                     b.Property<string>("LineCode")
                         .IsRequired()

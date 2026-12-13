@@ -6,20 +6,19 @@ namespace FabrikaVerimlilik.Services;
 
 public sealed record LineReliability(string LineCode, int Failures, long DowntimeMinutes, long PlannedMinutes)
 {
-    /// <summary>Ortalama arıza arası süre (dk) = (planlanan süre − duruş) / arıza sayısı. Hesaplanamıyorsa null.</summary>
+    /// <summary>Ortalama arıza arası süre (dk) = (planlanan süre − arıza duruşu) / arıza sayısı. Hesaplanamıyorsa null.</summary>
     public double? Mtbf => Failures > 0 && PlannedMinutes > 0
         ? Math.Max(0, PlannedMinutes - DowntimeMinutes) / (double)Failures : null;
 
-    /// <summary>Ortalama onarım süresi (dk) = duruş süresi / arıza sayısı.</summary>
+    /// <summary>Ortalama onarım süresi (dk) = arıza duruşu / arıza sayısı.</summary>
     public double? Mttr => Failures > 0 ? DowntimeMinutes / (double)Failures : null;
 }
 
-public sealed record SpcPoint(string Label, double Value, bool OutOfControl);
+/// <summary>Kayıp dağılımı: bir hattın bir sınıftaki duruş kaydı sayısı ve süresi.</summary>
+public sealed record LossRow(string LineCode, string LossClass, int Count, long Minutes);
 
-public sealed record SpcChart(double Mean, double Ucl, double Lcl, IReadOnlyList<SpcPoint> Points)
-{
-    public int OutCount => Points.Count(p => p.OutOfControl);
-}
+/// <summary>Bir hattın kontrol kartları ve (varsa) sabitlenmiş aşama I limitleri.</summary>
+public sealed record LineSpc(string LineCode, SpcChart? Oee, SpcChart? ScrapRate, SpcLimit? Limit);
 
 public sealed record ScrapRow(string Key, long Produced, long Scrap)
 {
@@ -28,46 +27,36 @@ public sealed record ScrapRow(string Key, long Produced, long Scrap)
 
 public sealed record AnalyticsReport(
     IReadOnlyList<LineReliability>? Reliability, // vardiya filtresi seçiliyken null: duruş kaydında vardiya yok
-    SpcChart? Oee,
-    SpcChart? ScrapRate,
+    IReadOnlyList<LossRow>? Losses,
+    IReadOnlyList<LineSpc> Spc,
     IReadOnlyList<ScrapRow> ScrapByLine,
     IReadOnlyList<ScrapRow> ScrapByProduct);
 
 public static class Analytics
 {
     /// <summary>
-    /// Tekil değer (I) kontrol kartı. σ, ardışık farkların ortalamasından tahmin edilir (MR̄ / 1,128); tüm verinin
-    /// standart sapması kullanılsaydı süreçteki sıçramalar limitleri genişletip kendilerini gizlerdi.
-    /// Değerler yüzde olduğu için limitler 0-100 arasına kırpılır. İkiden az noktada kart yoktur.
+    /// <paramref name="failures"/> yalnızca arıza sınıfındaki duruşlardır. Planlanan süre = hattın kapanmış
+    /// vardiyalarının planlanan üretim süreleri toplamı.
     /// </summary>
-    public static SpcChart? Spc(IReadOnlyList<(string Label, double Value)> series)
-    {
-        if (series.Count < 2)
-            return null;
-
-        var mean = series.Average(p => p.Value);
-        var sigma = Enumerable.Range(1, series.Count - 1)
-            .Average(i => Math.Abs(series[i].Value - series[i - 1].Value)) / 1.128;
-        var ucl = Math.Min(100, mean + 3 * sigma);
-        var lcl = Math.Max(0, mean - 3 * sigma);
-        return new SpcChart(mean, ucl, lcl,
-            series.Select(p => new SpcPoint(p.Label, p.Value, p.Value > ucl || p.Value < lcl)).ToList());
-    }
-
-    /// <summary>Her duruş kaydı bir arıza sayılır; planlanan süre = hattın kapanmış vardiya sayısı × vardiya süresi.</summary>
     public static List<LineReliability> Reliability(IEnumerable<ShiftClosureRecord> closures,
-        IEnumerable<(string LineCode, int Minutes, bool Continued)> downtimes)
+        IEnumerable<(string LineCode, int Minutes, bool Continued)> failures)
     {
         var planned = closures.GroupBy(c => ProductionLineCatalog.Normalize(c.LineCode))
-            .ToDictionary(g => g.Key, g => (long)g.Count() * ShiftClosureService.ShiftMinutes);
-        var failures = downtimes.GroupBy(d => ProductionLineCatalog.Normalize(d.LineCode))
+            .ToDictionary(g => g.Key, g => g.Sum(c => (long)c.PlannedMinutes));
+        var byLine = failures.GroupBy(d => ProductionLineCatalog.Normalize(d.LineCode))
             .ToDictionary(g => g.Key, g => (Count: g.Count(d => !d.Continued), Minutes: g.Sum(d => (long)Math.Max(0, d.Minutes))));
 
-        return planned.Keys.Union(failures.Keys).Order(StringComparer.Ordinal)
-            .Select(line => new LineReliability(line, failures.GetValueOrDefault(line).Count,
-                failures.GetValueOrDefault(line).Minutes, planned.GetValueOrDefault(line)))
+        return planned.Keys.Union(byLine.Keys).Order(StringComparer.Ordinal)
+            .Select(line => new LineReliability(line, byLine.GetValueOrDefault(line).Count,
+                byLine.GetValueOrDefault(line).Minutes, planned.GetValueOrDefault(line)))
             .ToList();
     }
+
+    public static List<LossRow> Losses(IEnumerable<(string LineCode, string LossClass, int Minutes, bool Continued)> stops) =>
+        stops.GroupBy(s => (Line: ProductionLineCatalog.Normalize(s.LineCode), s.LossClass))
+            .Select(g => new LossRow(g.Key.Line, g.Key.LossClass, g.Count(s => !s.Continued), g.Sum(s => (long)Math.Max(0, s.Minutes))))
+            .OrderBy(r => r.LineCode, StringComparer.Ordinal).ThenByDescending(r => r.Minutes)
+            .ToList();
 
     public static List<ScrapRow> Scrap(IEnumerable<ShiftClosureRecord> closures, Func<ShiftClosureRecord, string> key) =>
         closures.GroupBy(key)
@@ -75,41 +64,104 @@ public static class Analytics
             .OrderByDescending(r => r.Scrap).ThenBy(r => r.Key, StringComparer.Ordinal)
             .ToList();
 
-    public static async Task<AnalyticsReport> BuildAsync(AppDbContext db, ShiftReport report)
+    private static string Label(ShiftClosureRecord c) => $"{c.ShiftDate:dd.MM} V{c.ShiftNo}";
+
+    private static double OeeOf(ShiftClosureRecord c) => ShiftClosureService.CalculateOee(c).Oee;
+
+    public static async Task<AnalyticsReport> BuildAsync(AppDbContext db, ShiftReport report, CancellationToken cancellationToken = default)
     {
         var filter = report.Filter;
         var chronological = report.Closures.Reverse().ToList(); // rapor listesi en yeniden eskiye
 
-        static string Label(ShiftClosureRecord c) => $"{c.ShiftDate:dd.MM} V{c.ShiftNo} {c.LineCode}";
-        var oee = chronological.Select(c => (Label(c),
-            ShiftClosureService.CalculateOee(c.DowntimeMinutes, c.PlannedUnits, c.ProducedUnits, c.ScrapUnits).Oee)).ToList();
-        var scrapRate = chronological.Where(c => c.ProducedUnits > 0)
-            .Select(c => (Label(c), Math.Round(c.ScrapUnits * 100.0 / c.ProducedUnits, 2))).ToList();
+        var limits = await db.SpcLimits.AsNoTracking().ToDictionaryAsync(l => l.LineCode, cancellationToken);
+        var spc = chronological.GroupBy(c => ProductionLineCatalog.Normalize(c.LineCode))
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var limit = limits.GetValueOrDefault(g.Key);
+                return new LineSpc(g.Key,
+                    Services.Spc.Individuals(g.Select(c => (Label(c), OeeOf(c))).ToList(),
+                        limit is null ? null : (limit.OeeMean, limit.OeeSigma)),
+                    Services.Spc.PChart(g.Select(c => (Label(c), c.ScrapUnits, c.ProducedUnits)).ToList(), limit?.ScrapRate),
+                    limit);
+            })
+            .ToList();
 
         // Ürün, vardiya kapanışına bağlı ERP iş emrinden gelir.
         var orders = chronological.Select(c => c.WorkOrderNo).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
         var products = await db.WorkOrders.AsNoTracking().Where(w => orders.Contains(w.OrderNo))
-            .ToDictionaryAsync(w => w.OrderNo, w => $"{w.ProductCode} {w.ProductName}");
+            .ToDictionaryAsync(w => w.OrderNo, w => $"{w.ProductCode} {w.ProductName}", cancellationToken);
 
         List<LineReliability>? reliability = null;
+        List<LossRow>? losses = null;
         if (filter.ShiftName is null)
         {
             var from = FactoryTime.DayStartUtc(filter.From);
             var to = FactoryTime.DayStartUtc(filter.To.AddDays(1));
-            var downtimes = await db.OperationTaskRecords.AsNoTracking()
-                .Where(t => t.CreatedAt >= from && t.CreatedAt < to && t.CategoryKey == "duruş")
-                .Select(t => new { t.LineCode, t.ImpactMinutesOrQty, Continued = t.Title.EndsWith(MachineSignals.ContinuationSuffix) })
-                .ToListAsync();
-            reliability = Reliability(chronological, downtimes
-                .Select(d => (d.LineCode, d.ImpactMinutesOrQty, d.Continued))
-                .Where(d => filter.LineCode is null || ProductionLineCatalog.Normalize(d.LineCode) == filter.LineCode));
+            var stops = (await db.OperationTaskRecords.AsNoTracking()
+                    .Where(t => t.CreatedAt >= from && t.CreatedAt < to && t.CategoryKey == "duruş")
+                    .Select(t => new { t.LineCode, t.LossClass, t.ImpactMinutesOrQty, Continued = t.Title.EndsWith(MachineSignals.ContinuationSuffix) })
+                    .ToListAsync(cancellationToken))
+                .Where(d => filter.LineCode is null || ProductionLineCatalog.Normalize(d.LineCode) == filter.LineCode)
+                .ToList();
+            reliability = Reliability(chronological, stops.Where(d => d.LossClass == LossClasses.Failure)
+                .Select(d => (d.LineCode, d.ImpactMinutesOrQty, d.Continued)));
+            losses = Losses(stops.Select(d => (d.LineCode, d.LossClass, d.ImpactMinutesOrQty, d.Continued)));
         }
 
         return new AnalyticsReport(
             reliability,
-            Spc(oee),
-            Spc(scrapRate),
+            losses,
+            spc,
             Scrap(chronological, c => ProductionLineCatalog.Normalize(c.LineCode)),
             Scrap(chronological, c => c.WorkOrderNo is { } no && products.TryGetValue(no, out var p) ? p : "İş emri yok"));
+    }
+
+    /// <summary>
+    /// Aşama I: hattın verilen dönemdeki kilitli kapanışlarından merkez ve sigmayı hesaplayıp sabitler.
+    /// Yeterli veri yoksa (en az iki vardiya ve üretim) hiçbir şey kaydetmez.
+    /// </summary>
+    public static async Task<OperationResult> FreezeSpcLimitsAsync(AppDbContext db, AuditTrail audit, string? lineCode,
+        DateOnly from, DateOnly to, AuditActor actor, DateTime utcNow, CancellationToken cancellationToken = default)
+    {
+        var line = ProductionLineCatalog.Normalize(lineCode);
+        var closures = (await db.ShiftClosures.AsNoTracking()
+                .Where(c => c.IsLocked && c.ShiftDate >= from && c.ShiftDate <= to)
+                .ToListAsync(cancellationToken))
+            .Where(c => ProductionLineCatalog.Normalize(c.LineCode) == line)
+            .OrderBy(c => c.ShiftDate).ThenBy(c => c.ShiftNo == 3 ? 0 : c.ShiftNo)
+            .ToList();
+        var units = closures.Sum(c => (long)c.ProducedUnits);
+        if (Services.Spc.Estimate(closures.Select(OeeOf).ToList()) is not var (mean, sigma) || units == 0)
+            return new OperationResult(false, $"{line}: {from:dd.MM.yyyy} - {to:dd.MM.yyyy} döneminde limit hesaplamak için en az iki kilitli, üretimli vardiya gerekir.");
+
+        var limit = await db.SpcLimits.FirstOrDefaultAsync(l => l.LineCode == line, cancellationToken);
+        if (limit is null)
+            db.SpcLimits.Add(limit = new SpcLimit { LineCode = line });
+        limit.FromDate = from;
+        limit.ToDate = to;
+        limit.Samples = closures.Count;
+        limit.OeeMean = mean;
+        limit.OeeSigma = sigma;
+        limit.ScrapRate = closures.Sum(c => (long)c.ScrapUnits) / (double)units;
+        limit.SetBy = actor.DisplayName;
+        limit.SetAt = utcNow;
+        audit.Add(actor, "Raporlama", "SPC Limitleri Sabitlendi",
+            $"{line} | {from:dd.MM.yyyy} - {to:dd.MM.yyyy} | {closures.Count} vardiya | OEE ort. %{mean:0.0}, σ {sigma:0.00} | fire %{limit.ScrapRate * 100:0.00}");
+        await db.SaveChangesAsync(cancellationToken);
+        return new OperationResult(true, $"{line} kontrol limitleri {closures.Count} vardiyadan sabitlendi.");
+    }
+
+    public static async Task<OperationResult> ClearSpcLimitsAsync(AppDbContext db, AuditTrail audit, string? lineCode,
+        AuditActor actor, CancellationToken cancellationToken = default)
+    {
+        var line = ProductionLineCatalog.Normalize(lineCode);
+        var limit = await db.SpcLimits.FirstOrDefaultAsync(l => l.LineCode == line, cancellationToken);
+        if (limit is null)
+            return new OperationResult(false, $"{line} için sabitlenmiş limit yok.");
+        db.SpcLimits.Remove(limit);
+        audit.Add(actor, "Raporlama", "SPC Limit Sabitlemesi Kaldırıldı", line);
+        await db.SaveChangesAsync(cancellationToken);
+        return new OperationResult(true, $"{line} kontrol limitleri yeniden görüntülenen veriden hesaplanacak.");
     }
 }

@@ -1,20 +1,27 @@
 namespace FabrikaVerimlilik.Services;
 
-/// <summary>OEE bileşenleri (yüzde, 0-100).</summary>
-public sealed record OeeBreakdown(double Availability, double Performance, double Quality, double Oee);
+/// <summary>
+/// OEE bileşenleri (yüzde). <paramref name="Suspect"/>: performans %100'ü aştı; ideal hız (çevrim süresi / hat hedefi)
+/// ya da adet yanlış girilmiş olabilir. Değer kırpılmaz, ekranda uyarı gösterilir.
+/// </summary>
+public sealed record OeeBreakdown(double Availability, double Performance, double Quality, double Oee, bool Suspect = false);
 
 /// <summary>
 /// Uygulamanın TEK OEE formülü. Vardiya kapanışı, dashboard, hat tablosu ve trend grafiği hep
 /// bunu kullanır; böylece aynı veri her ekranda aynı sonucu verir.
 ///
+///   Planlanan üretim süresi = vardiya süresi − mola − planlı duruş (bakım, kurulum)
 ///   OEE = Kullanılabilirlik × Performans × Kalite
-///   • Kullanılabilirlik = çalışma süresi / planlanan süre       (çalışma süresi = planlanan − duruş)
-///   • Performans        = üretilen / (ideal hız × çalışma süresi)  (ideal hız = planlanan adet / planlanan süre)
+///   • Kullanılabilirlik = çalışma süresi / planlanan üretim süresi   (çalışma süresi = planlanan − plansız duruş)
+///   • Performans        = üretilen / (ideal hız × çalışma süresi)    (ideal hız = ideal adet / planlanan üretim süresi)
 ///   • Kalite            = (üretilen − fire) / üretilen
 ///
-/// Performans, duruşta geçen süre için üretim BEKLEMEZ (standart OEE tanımı). Böylece duruş iki kez
-/// cezalandırılmaz ve OEE = sağlam adet / planlanan süredeki teorik adet olur.
-/// Örnek: 480 dk, 20 dk duruş, plan 480, üretim 440, fire 6 → 434 / 480 = %90,4.
+/// İdeal adet, iş emrindeki ürünün ideal çevrim süresinden (planlanan üretim süresi / çevrim süresi), o yoksa hattın
+/// saatlik hedefinden gelir. Performans duruşta geçen süre için üretim BEKLEMEZ (standart tanım): duruş iki kez
+/// cezalandırılmaz ve OEE = sağlam adet / ideal adet olur.
+/// Örnek: 480 dk, 30 dk mola → 450 dk; 20 dk duruş, ideal 450, üretim 410, fire 5 → 405 / 450 = %90,0.
+///
+/// Performans %100'ü aşarsa KIRPILMAZ: ideal hız yanlış ya da adet hatalıdır; sonuç Suspect olarak işaretlenir.
 ///
 /// Birden fazla vardiyanın OEE'si, yüzdelerin ortalaması alınarak DEĞİL, süre ve adetler
 /// toplanıp formüle tek seferde verilerek hesaplanır. (Yüzdelerin ortalaması kısa ya da
@@ -22,6 +29,11 @@ public sealed record OeeBreakdown(double Availability, double Performance, doubl
 /// </summary>
 public static class OeeCalculator
 {
+    /// <param name="plannedMinutes">Planlanan üretim süresi (mola ve planlı duruş düşülmüş).</param>
+    /// <param name="downtimeMinutes">Plansız duruş.</param>
+    /// <param name="plannedUnits">Planlanan süredeki ideal adet.</param>
+    /// <param name="producedUnits">Üretilen adet.</param>
+    /// <param name="scrapUnits">Fire adedi.</param>
     /// <remarks>Parametreler long: dönem toplamları (yüzlerce vardiya × binlerce adet) int sınırını aşabilir.</remarks>
     public static OeeBreakdown Calculate(long plannedMinutes, long downtimeMinutes, long plannedUnits, long producedUnits, long scrapUnits)
     {
@@ -38,7 +50,7 @@ public static class OeeCalculator
         // Çalışma süresinde ideal hızla üretilebilecek adet.
         // double ile çarpılır: dönem toplamlarında (ör. 116.160 adet × 115.868 dk) int çarpımı taşar.
         var capacity = (double)Math.Max(0, plannedUnits) * runMinutes / plannedMinutes;
-        var performance = capacity > 0 ? Math.Clamp(produced / capacity * 100.0, 0.0, 100.0) : 0.0;
+        var performance = capacity > 0 ? produced / capacity * 100.0 : 0.0;
         var quality = produced > 0 ? (produced - scrap) / (double)produced * 100.0 : 0.0;
         var oee = availability / 100.0 * (performance / 100.0) * (quality / 100.0) * 100.0;
 
@@ -46,6 +58,7 @@ public static class OeeCalculator
             Math.Round(availability, 1),
             Math.Round(performance, 1),
             Math.Round(quality, 1),
-            Math.Round(oee, 1));
+            Math.Round(oee, 1),
+            Suspect: performance > 100.05); // yuvarlama payı: %100,0 şüpheli değil
     }
 }

@@ -1,4 +1,5 @@
 @model ShiftClosuresViewModel
+@inject ShiftTimeOptions ShiftTime
 @{
     ViewData["Title"] = "Vardiya Kapanış, OEE Kilidi & Revizyon Kontrolü";
     string currentLine = Model.Line;
@@ -82,7 +83,15 @@
                 <label class="form-label small mb-1" for="fvDowntime">Duruş(dk)</label>
                 <input type="number" id="fvDowntime" name="downtimeMinutes" class="form-control form-control-sm" value="@(suggestion?.DowntimeMinutes ?? 0)" min="0" />
             </div>
-            <div class="col-md-10">
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="fvBreak">Mola (dk)</label>
+                <input type="number" id="fvBreak" name="breakMinutes" class="form-control form-control-sm" value="@ShiftTime.BreakMinutes" min="0" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1" for="fvPlannedStop">Planlı duruş (dk)</label>
+                <input type="number" id="fvPlannedStop" name="plannedStopMinutes" class="form-control form-control-sm" value="@(ShiftTime.PlannedStopMinutes + (suggestion?.PlannedStopMinutes ?? 0))" min="0" title="Bakım, kurulum: planlanan üretim süresinden düşülür" />
+            </div>
+            <div class="col-md-6">
                 <label class="form-label small mb-1">Teslim / Kapanış Notu</label>
                 <input type="text" name="notes" class="form-control form-control-sm" placeholder="Hat durumu ve devir notu..." />
             </div>

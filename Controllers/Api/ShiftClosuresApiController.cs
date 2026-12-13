@@ -45,10 +45,10 @@ public sealed class ShiftClosuresApiController : ControllerBase
         if (filter.LineCode is not null)
             query = query.Where(c => c.LineCode.ToUpper() == filter.LineCode);
 
-        Response.Headers["X-Total-Count"] = (await query.CountAsync()).ToString();
+        Response.Headers["X-Total-Count"] = (await query.CountAsync(HttpContext.RequestAborted)).ToString();
 
         var items = await query.OrderByDescending(c => c.ShiftDate).ThenByDescending(c => c.ClosedAt).ThenByDescending(c => c.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(HttpContext.RequestAborted);
         return items.Select(ShiftClosureDto.From).ToList();
     }
 
@@ -57,7 +57,7 @@ public sealed class ShiftClosuresApiController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ShiftClosureDto>> Get(int id)
     {
-        var closure = await _db.ShiftClosures.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+        var closure = await _db.ShiftClosures.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, HttpContext.RequestAborted);
         return closure is null ? NotFound() : ShiftClosureDto.From(closure);
     }
 
@@ -74,13 +74,14 @@ public sealed class ShiftClosuresApiController : ControllerBase
         var result = await _closures.CloseShiftAsync(
             new CloseShiftRequest(request.ShiftCode, request.ShiftName, request.LineCode, request.PlannedUnits,
                 request.ProducedUnits, request.ScrapUnits, request.DowntimeMinutes, request.Notes, request.ShiftDate, request.ShiftNo,
+                BreakMinutes: request.BreakMinutes, PlannedStopMinutes: request.PlannedStopMinutes, Revision:
                 request.Revision),
             AuditActor.From(User));
 
         if (!result.Success)
             return Problem(title: result.Message, statusCode: result.IsConflict ? StatusCodes.Status409Conflict : StatusCodes.Status400BadRequest);
 
-        var saved = await _db.ShiftClosures.AsNoTracking().FirstAsync(c => c.Id == result.ClosureId);
+        var saved = await _db.ShiftClosures.AsNoTracking().FirstAsync(c => c.Id == result.ClosureId, HttpContext.RequestAborted);
 
         // Kilidi açılmış kaydın revizyonu yeni kaynak yaratmaz: 200 OK. Yeni kapanış: 201 Created.
         return result.IsRevision

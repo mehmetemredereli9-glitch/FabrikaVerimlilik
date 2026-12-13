@@ -132,11 +132,14 @@ public static partial class Report
             var planned = mine.Sum(c => c.PlannedUnits);
             var truthStops = r.Failures.Where(f => f.Line == group.Key).ToList();
             var minutes = truthStops.Sum(f => (long)f.Minutes);
-            var truth = new LineReliability(group.Key, truthStops.Count, minutes, group.Count() * 480L);
+            // Gerçeğin planlanan süresi MES ile aynı esasta: vardiya başına planlanan üretim süresi (mola düşülmüş).
+            var shiftMinutes = (long)Math.Round(mine.Average(c => c.PlannedMinutes));
+            // shortcut: pilot, veri yakalamayı ölçer; MTBF / MTTR burada tüm duruşlarla hesaplanır (kayıp sınıfı ayrılmaz).
+            var truth = new LineReliability(group.Key, truthStops.Count, minutes, group.Count() * shiftMinutes);
             var mes = reliability.GetValueOrDefault(group.Key) ?? new LineReliability(group.Key, 0, 0, 0);
-            var truthOee = OeeCalculator.Calculate(group.Count() * 480, (int)Math.Round(group.Sum(Overlap)), planned,
+            var truthOee = OeeCalculator.Calculate(group.Count() * shiftMinutes, (int)Math.Round(group.Sum(Overlap)), planned,
                 (int)group.Sum(s => s.Produced), group.Sum(s => s.Scrap)).Oee;
-            var mesOee = OeeCalculator.Calculate(mine.Count * 480, mine.Sum(c => c.DowntimeMinutes), planned,
+            var mesOee = OeeCalculator.Calculate(mine.Sum(c => (long)c.PlannedMinutes), mine.Sum(c => c.DowntimeMinutes), planned,
                 mine.Sum(c => c.ProducedUnits), mine.Sum(c => c.ScrapUnits)).Oee;
             md.AppendLine($"| {group.Key} | {truthOee:0.0} → {mesOee:0.0} | {truth.Failures} → {mes.Failures} | " +
                           $"{truth.Mtbf:0} → {mes.Mtbf:0} | {truth.Mttr:0.0} → {mes.Mttr:0.0} |");

@@ -94,6 +94,7 @@ public class AppDbContext : DbContext
 
         // Türkçe arama / filtre sütunları (RefreshSearchKeys doldurur). Eşitlik ve sıralama indeksle çözülür;
         // SearchKey ortada geçen aramayla tarandığı için indekslenmez (bkz. docs/PERFORMANS.md "Büyük veri").
+        modelBuilder.Entity<SpcLimit>().HasIndex(l => l.LineCode).IsUnique();
         modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => new { r.CategoryKey, r.CreatedAt }); // liste, pano, CSV
         modelBuilder.Entity<OperationTaskRecord>().HasIndex(r => r.StatusKey);                       // açık görevler
         modelBuilder.Entity<ShiftClosureRecord>().HasIndex(c => new { c.LineKey, c.ShiftDate });     // hat filtresi
@@ -153,6 +154,7 @@ public class AppDbContext : DbContext
     public DbSet<LeaveRequestRecord> LeaveRequestRecords => Set<LeaveRequestRecord>();
     public DbSet<OperationTaskRecord> OperationTaskRecords => Set<OperationTaskRecord>();
     public DbSet<MasterDataCode> MasterDataCodes => Set<MasterDataCode>();
+    public DbSet<SpcLimit> SpcLimits => Set<SpcLimit>();
     public DbSet<SupportTicketRecord> SupportTicketRecords => Set<SupportTicketRecord>();
     public DbSet<AuditLogRecord> AuditLogs => Set<AuditLogRecord>();
     public DbSet<ShiftClosureRecord> ShiftClosures => Set<ShiftClosureRecord>();
@@ -243,6 +245,9 @@ public class AppDbContext : DbContext
                     r.CategoryKey = ListFilter.Normalize(r.Category);
                     r.StatusKey = ListFilter.Normalize(r.Status);
                     r.LineKey = ListFilter.Normalize(r.LineCode);
+                    // Kayıp sınıfı: operatör, makine ve tohum verisi aynı noktadan sınıflanır.
+                    r.LossClass = r.CategoryKey != ListFilter.Normalize(OperationRecordService.CategoryDowntime) ? string.Empty
+                        : r.LossClass.Length > 0 ? r.LossClass : LossClasses.Classify(r.Title);
                     break;
                 case AuditLogRecord a:
                     a.UserKey = ListFilter.Normalize(a.UserName);

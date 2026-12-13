@@ -11,7 +11,7 @@ namespace FabrikaVerimlilik.Controllers;
 
 /// <summary>Standart çalışma planları, fazla mesai kuralları ve haftalık vardiya çizelgesi.</summary>
 [Route("Portal/[action]")]
-public sealed class WorkSchedulesController : PortalControllerBase
+public sealed class WorkSchedulesController : PortalDbControllerBase
 {
     private readonly EnterpriseWeeklyScheduleService _weeklySchedule;
 
@@ -22,9 +22,8 @@ public sealed class WorkSchedulesController : PortalControllerBase
     }
 
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult WorkSchedules()
+    public async Task<IActionResult> WorkSchedules(CancellationToken cancellationToken)
     {
-
         // Haftalık çizelge verisi burada hazırlanır. Eskiden view'ın içinde servis "new" ile
         // yaratılıp veritabanı okunuyordu; MVC'de view yalnızca kendisine verilen veriyi gösterir.
         var tr = new System.Globalization.CultureInfo("tr-TR");
@@ -38,16 +37,17 @@ public sealed class WorkSchedulesController : PortalControllerBase
         var shift = Request.Query["shiftCode"].ToString();
         var boardStatus = Request.Query["status"].ToString();
 
-        var board = _weeklySchedule.BuildBoard(weekInput, team, line, shift, boardStatus);
-        var previous = _weeklySchedule.BuildBoard(board.WeekStartMonday.AddDays(-7), team, line, shift, boardStatus);
+        var board = await _weeklySchedule.BuildBoardAsync(weekInput, team, line, shift, boardStatus, cancellationToken);
+        var previous = await _weeklySchedule.BuildBoardAsync(board.WeekStartMonday.AddDays(-7), team, line, shift, boardStatus, cancellationToken);
 
-        return View(new WorkSchedulesViewModel(board, previous, ActiveLineCodes()));
+        return View(new WorkSchedulesViewModel(board, previous, await ProductionLineCatalog.ActiveCodesAsync(_db, cancellationToken)));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult AddSchedule(string code, string name, string startTime, string endTime, int breakMinutes, decimal overtimeMultiplier)
+    public async Task<IActionResult> AddSchedule(string code, string name, string startTime, string endTime, int breakMinutes, decimal overtimeMultiplier,
+        CancellationToken cancellationToken)
     {
         var cleanCode = InputRules.Code(code);
         var cleanName = InputRules.Text(name);
@@ -91,7 +91,7 @@ public sealed class WorkSchedulesController : PortalControllerBase
             IsActive = true
         });
         LogAudit("Çalışma Planları", "Yeni Çalışma Planı", $"{cleanCode} - {cleanName} (Mola: {breakMinutes}dk, Çarpan: {overtimeMultiplier})");
-        _db.SaveChanges();
+        await _db.SaveChangesAsync(cancellationToken);
         TempData["SuccessMessage"] = $"{cleanCode} çalışma planı eklendi.";
         return RedirectToAction(nameof(WorkSchedules));
     }
@@ -99,23 +99,23 @@ public sealed class WorkSchedulesController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult ToggleSchedule(int id)
+    public async Task<IActionResult> ToggleSchedule(int id, CancellationToken cancellationToken)
     {
-        var item = _db.WorkSchedulePlans.FirstOrDefault(x => x.Id == id);
+        var item = await _db.WorkSchedulePlans.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (item != null)
         {
             item.IsActive = !item.IsActive;
             LogAudit("Çalışma Planları", item.IsActive ? "Plan Aktifleştirildi" : "Plan Pasife Alındı", $"{item.Code} - {item.Name}");
-            _db.SaveChanges();
+            await _db.SaveChangesAsync(cancellationToken);
         }
         return RedirectToAction(nameof(WorkSchedules));
     }
 
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult OvertimeRules(string? search)
+    public async Task<IActionResult> OvertimeRules(string? search, CancellationToken cancellationToken)
     {
         // Çarpan "1,50" biçiminde de aranabiliyor; bu biçimleme SQL'e çevrilemez. Tablo birkaç kuraldan ibaret.
-        IEnumerable<OvertimePolicy> query = _db.OvertimePolicies.ToList();
+        IEnumerable<OvertimePolicy> query = await _db.OvertimePolicies.ToListAsync(cancellationToken);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var q = Normalize(search);
@@ -127,7 +127,8 @@ public sealed class WorkSchedulesController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult AddOvertimeRule(string code, string title, string multiplier, int maxDailyHours, string breakPolicy)
+    public async Task<IActionResult> AddOvertimeRule(string code, string title, string multiplier, int maxDailyHours, string breakPolicy,
+        CancellationToken cancellationToken)
     {
         var cleanCode = InputRules.Code(code);
         var cleanTitle = InputRules.Text(title);
@@ -162,16 +163,17 @@ public sealed class WorkSchedulesController : PortalControllerBase
             BreakPolicy = string.IsNullOrWhiteSpace(breakPolicy) ? "Her 2 saatte 15 dk mola" : breakPolicy.Trim()
         });
         LogAudit("Mesai Kuralları", "Yeni Mesai Kuralı", $"{cleanCode} - {cleanTitle} (Çarpan: {rate:0.00}, Max: {maxDailyHours}s)");
-        _db.SaveChanges();
+        await _db.SaveChangesAsync(cancellationToken);
         TempData["SuccessMessage"] = $"{cleanCode} mesai kuralı eklendi.";
         return RedirectToAction(nameof(OvertimeRules));
     }
 
     [HttpGet]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult DownloadWeeklyScheduleCsv(DateTime? weekStart, string? team, string? line, string? shiftCode, string? status)
+    public async Task<IActionResult> DownloadWeeklyScheduleCsv(DateTime? weekStart, string? team, string? line, string? shiftCode, string? status,
+        CancellationToken cancellationToken)
     {
-        var csv = _weeklySchedule.BuildCleanEnterpriseCsv(weekStart, team, line, shiftCode, status, AuditActor.From(User));
+        var csv = await _weeklySchedule.BuildCleanEnterpriseCsvAsync(weekStart, team, line, shiftCode, status, AuditActor.From(User), cancellationToken);
         var monday = EnterpriseWeeklyScheduleService.GetMonday(weekStart);
         return File(CsvText.ToExcelBytes(csv), CsvText.ContentType, $"Haftalik_Vardiya_Cizelgesi_{monday:yyyyMMdd}.csv");
     }
@@ -179,9 +181,10 @@ public sealed class WorkSchedulesController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public async Task<IActionResult> SaveShiftAssignment(DateOnly workDate, string? employeeCode, string? shiftCode, double overtimeHours, string? note, DateTime? weekStart, string? team, string? line, string? status)
+    public async Task<IActionResult> SaveShiftAssignment(DateOnly workDate, string? employeeCode, string? shiftCode, double overtimeHours, string? note, DateTime? weekStart, string? team, string? line, string? status,
+        CancellationToken cancellationToken)
     {
-        var result = await _weeklySchedule.SaveOverrideAsync(workDate, employeeCode, shiftCode, overtimeHours, note, AuditActor.From(User));
+        var result = await _weeklySchedule.SaveOverrideAsync(workDate, employeeCode, shiftCode, overtimeHours, note, AuditActor.From(User), cancellationToken);
         TempData[result.Success ? "ScheduleToast" : "ErrorMessage"] = result.Message;
 
         var w = (weekStart ?? EnterpriseWeeklyScheduleService.GetMonday(workDate.ToDateTime(TimeOnly.MinValue))).ToString("yyyy-MM-dd");

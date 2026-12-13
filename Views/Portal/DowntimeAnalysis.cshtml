@@ -31,9 +31,19 @@
                     }
                 </select>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label class="form-label small mb-1">Kayıp Nedeni</label>
                 <input type="text" name="title" class="form-control form-control-sm" placeholder="Neden açıklaması" required />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label small mb-1" for="fvLossClass">Sınıf</label>
+                <select name="lossClass" id="fvLossClass" class="form-select form-select-sm" title="Yalnızca duruş için. Otomatik: neden metninden">
+                    <option value="">Otomatik</option>
+                    @foreach (var c in LossClasses.All)
+                    {
+                        <option value="@c">@c</option>
+                    }
+                </select>
             </div>
             <div class="col-md-1">
                 <label class="form-label small mb-1">Hat</label>
@@ -131,7 +141,7 @@
                     <tr>
                         <td class="text-nowrap small">@item.CreatedAt.ToFactoryLocal().ToString("dd.MM.yyyy HH:mm")</td>
                         <td class="fw-semibold">@item.Code</td>
-                        <td><span class="badge @badgeClass">@item.Category</span></td>
+                        <td><span class="badge @badgeClass">@item.Category</span><div class="small text-muted">@item.LossClass</div></td>
                         <td>@item.Title</td>
                         <td>@item.LineCode</td>
                         <td>@item.ImpactMinutesOrQty</td>
@@ -182,9 +192,19 @@
                                 }
                             </select>
                         </div>
-                        <div class="col-12">
+                        <div class="col-md-8">
                             <label class="form-label small">Açıklama</label>
                             <input type="text" name="title" class="form-control form-control-sm" value="@item.Title" required />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small">Duruş sınıfı</label>
+                            <select name="lossClass" class="form-select form-select-sm">
+                                <option value="">Otomatik</option>
+                                @foreach (var c in LossClasses.All)
+                                {
+                                    <option value="@c" selected="@(item.LossClass == c)">@c</option>
+                                }
+                            </select>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small">Hat</label>

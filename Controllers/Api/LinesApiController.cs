@@ -23,5 +23,5 @@ public sealed class LinesApiController : ControllerBase
             .Where(l => includeInactive || l.IsActive)
             .OrderBy(l => l.Code)
             .Select(l => new ProductionLineDto(l.Code, l.Name, l.TargetUnitsPerHour, l.IsActive))
-            .ToListAsync();
+            .ToListAsync(HttpContext.RequestAborted);
 }

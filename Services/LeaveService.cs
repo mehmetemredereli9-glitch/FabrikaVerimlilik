@@ -1,5 +1,7 @@
 using FabrikaVerimlilik.Data;
 using FabrikaVerimlilik.Models.Entities;
+using FabrikaVerimlilik.Models.ViewModels;
+using Microsoft.EntityFrameworkCore;
 
 namespace FabrikaVerimlilik.Services;
 
@@ -11,8 +13,38 @@ public sealed class LeaveService(AppDbContext db, AuditTrail audit)
 {
     private const string AuditModule = "İzin Yönetimi";
 
-    public OperationResult Create(string? code, string? employeeName, string? leaveType, string? startDate, string? endDate,
-        string? reason, AuditActor actor)
+    /// <summary>
+    /// İzin listesi. Operatör (<paramref name="ownOnly"/>) yalnızca KENDİ taleplerini görür: izin nedenleri
+    /// ("Doktor raporu" gibi) sağlık bilgisi içerebilir ve KVKK kapsamında başka çalışanlarla paylaşılmamalıdır.
+    /// </summary>
+    public async Task<LeaveRequestsViewModel> ListAsync(string? search, string? status, string? leaveType, int page,
+        bool ownOnly, string? employeeCode, CancellationToken cancellationToken)
+    {
+        var all = db.LeaveRequestRecords.AsNoTracking();
+        var types = new[] { "Yıllık İzin", "Mazeret İzni", "Rapor / Sağlık", "Ücretsiz İzin" }
+            .Concat(await all.Select(x => x.LeaveType).Distinct().ToListAsync(cancellationToken))
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+
+        var query = all;
+        string? ownCode = null;
+        if (ownOnly)
+        {
+            var ownNorm = ListFilter.Normalize(employeeCode);
+            query = query.Where(x => employeeCode != null && ListFilter.Normalize(x.Code) == ownNorm);
+            ownCode = employeeCode;
+        }
+
+        query = query.Search(search, x => x.Code, x => x.EmployeeName, x => x.LeaveType, x => x.Reason)
+            .WhereEquals(leaveType, x => x.LeaveType)
+            .WhereEquals(status, x => x.Status);
+
+        var (items, pager) = await query.OrderByDescending(x => x.StartDate).ThenByDescending(x => x.Id).ToPageAsync(page, cancellationToken);
+        return new LeaveRequestsViewModel(items, pager, search ?? string.Empty,
+            ListFilter.Selected(status), ListFilter.Selected(leaveType), types, ownCode);
+    }
+
+    public async Task<OperationResult> CreateAsync(string? code, string? employeeName, string? leaveType, string? startDate, string? endDate,
+        string? reason, AuditActor actor, CancellationToken cancellationToken = default)
     {
         var cleanCode = InputRules.Code(code);
         var cleanEmp = InputRules.Text(employeeName);
@@ -37,11 +69,11 @@ public sealed class LeaveService(AppDbContext db, AuditTrail audit)
 
         // Aynı kişinin reddedilmemiş başka bir izniyle tarih çakışıyorsa talep açılmaz
         // (iki aralık çakışır: biri bitmeden diğeri başlamışsa).
-        var overlapping = db.LeaveRequestRecords
+        var overlapping = await db.LeaveRequestRecords
             .Where(l => l.Code.ToUpper() == cleanCode.ToUpper() && l.Status != LeaveStatus.Rejected
                      && l.StartDate <= end && l.EndDate >= start)
             .Select(l => new { l.StartDate, l.EndDate, l.Status })
-            .FirstOrDefault();
+            .FirstOrDefaultAsync(cancellationToken);
         if (overlapping is not null)
             return Fail($"Bu tarihlerle çakışan bir izin talebi zaten var: {overlapping.StartDate:dd.MM.yyyy} - {overlapping.EndDate:dd.MM.yyyy} ({overlapping.Status}).");
 
@@ -57,18 +89,19 @@ public sealed class LeaveService(AppDbContext db, AuditTrail audit)
             Status = LeaveStatus.Pending // eskiden "Beklemede" yazılıyordu, her yer "Bekliyor" sayıyordu
         });
         audit.Add(actor, AuditModule, "Yeni İzin Talebi", $"{cleanCode} - {cleanEmp} ({cleanType}, {start:dd.MM.yyyy} - {end:dd.MM.yyyy}, {days} gün)");
-        db.SaveChanges();
+        await db.SaveChangesAsync(cancellationToken);
         return Ok($"{cleanEmp} için {days} günlük izin talebi oluşturuldu.");
     }
 
     /// <summary>Onay / ret. <c>approverCode</c>: onaylayanın personel sicili; hesabı karta bağlı değilse null.</summary>
-    public OperationResult SetStatus(int id, string? status, string? approverCode, AuditActor actor)
+    public async Task<OperationResult> SetStatusAsync(int id, string? status, string? approverCode, AuditActor actor,
+        CancellationToken cancellationToken = default)
     {
         // Yalnızca "Onaylandı" ya da "Reddedildi"; eskiden formdan gelen her metin durum olarak kaydediliyordu.
         if (status != LeaveStatus.Approved && status != LeaveStatus.Rejected)
             return Fail("Geçersiz izin durumu.");
 
-        var item = db.LeaveRequestRecords.FirstOrDefault(x => x.Id == id);
+        var item = await db.LeaveRequestRecords.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (item is null)
             return Fail("İzin talebi bulunamadı.");
 
@@ -84,7 +117,7 @@ public sealed class LeaveService(AppDbContext db, AuditTrail audit)
         item.Status = status;
         audit.Add(actor, AuditModule, status == LeaveStatus.Approved ? "İzin Onaylandı" : "İzin Reddedildi",
             $"{item.Code} - {item.EmployeeName} ({item.LeaveType}, {item.Days} gün, {item.StartDate:dd.MM.yyyy} - {item.EndDate:dd.MM.yyyy})");
-        db.SaveChanges();
+        await db.SaveChangesAsync(cancellationToken);
         return Ok($"{item.EmployeeName} izin talebi: {status}.");
     }
 

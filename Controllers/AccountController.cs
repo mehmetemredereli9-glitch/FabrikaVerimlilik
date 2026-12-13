@@ -255,7 +255,7 @@ public partial class AccountController : Controller
     private async Task WriteAuditAsync(string userName, string role, string action, string detail)
     {
         _audit.Add(userName, role, "Kimlik Doğrulama", action, detail);
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
     }
 
     private static string Truncate(string? value, int max)

@@ -93,7 +93,7 @@ public static class LegacyDatabaseUpgrader
         transaction.Commit();
 
         // 6) Mükerrer kapanış yoksa benzersiz index oluşturulur (varsa Vardiya Kapanış ekranından temizlenebilir).
-        DatabaseMaintenance.EnsureShiftClosureUniqueIndex(db);
+        DatabaseMaintenance.EnsureShiftClosureUniqueIndexAsync(db).GetAwaiter().GetResult(); // açılış adımı senkron
 
         logger.LogInformation("Veritabanı geçişi tamamlandı; {Migration} uygulandı olarak işaretlendi.", baseline);
     }

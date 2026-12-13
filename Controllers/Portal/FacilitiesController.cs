@@ -1,184 +1,60 @@
-using System.Text;
-using FabrikaVerimlilik.Data;
-using FabrikaVerimlilik.Models.Entities;
-using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace FabrikaVerimlilik.Controllers;
 
-/// <summary>Şube / fabrika tesisleri, bölümler ve hat istasyonları. Yalnızca Admin.</summary>
+/// <summary>Şube / fabrika tesisleri, bölümler ve hat istasyonları. Yalnızca Admin. İş mantığı FacilityService'te.</summary>
 [Route("Portal/[action]")]
-public sealed class FacilitiesController : PortalControllerBase
+public sealed class FacilitiesController(FacilityService facilities) : PortalControllerBase
 {
-    public FacilitiesController(AppDbContext db, AuditTrail audit)
-        : base(db, audit)
-    {
-    }
+    [Authorize(Roles = AppRoles.Admin)]
+    public Task<IActionResult> Locations(string? search, string? status, string? city, CancellationToken cancellationToken) =>
+        Branches(search, status, city, cancellationToken);
 
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult Locations(string? search, string? status, string? city) => Branches(search, status, city);
-
-    [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult Branches(string? search, string? status, string? city)
-    {
-        var all = _db.BranchLocations.AsNoTracking();
-        var cities = new[] { "Adana", "Mersin", "Gaziantep", "\u0130stanbul", "Kocaeli" }
-            .Concat(all.Select(x => x.City).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
-
-        var query = all;
-        query = query.Search(search, x => x.Code, x => x.Name, x => x.City, x => x.Manager);
-        query = query.WhereEquals(city, x => x.City);
-        if (!string.IsNullOrWhiteSpace(status) && !IsAll(status))
-        {
-            var st = Normalize(status);
-            if (st == "aktif") query = query.Where(x => x.IsActive);
-            else if (st == "pasif") query = query.Where(x => !x.IsActive);
-        }
-
-        return View(new BranchesViewModel(query.OrderBy(x => x.Id).ToList(), search ?? string.Empty,
-            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim(),
-            string.IsNullOrWhiteSpace(city) ? "Tümü" : city.Trim(),
-            cities));
-    }
+    public async Task<IActionResult> Branches(string? search, string? status, string? city, CancellationToken cancellationToken) =>
+        View(await facilities.BranchesAsync(search, status, city, cancellationToken));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult AddBranch(string code, string name, string city, string manager, int lineCount)
+    public async Task<IActionResult> AddBranch(string code, string name, string city, string manager, int lineCount,
+        CancellationToken cancellationToken)
     {
-        var cleanCode = InputRules.Code(code);
-        var cleanName = InputRules.Text(name);
-
-        if (InputRules.First(InputRules.CodeRule(cleanCode, "Tesis kodu"), InputRules.NameRule(cleanName, "Tesis adı")) is { } error)
-        {
-            TempData["ErrorMessage"] = error;
-            return RedirectToAction(nameof(Branches));
-        }
-
-        if (lineCount <= 0 || lineCount > 24)
-        {
-            TempData["ErrorMessage"] = "Hat sayısı 1 ile 24 arasında olmalıdır.";
-            return RedirectToAction(nameof(Branches));
-        }
-
-        _db.BranchLocations.Add(new BranchLocation
-        {
-            Code = cleanCode,
-            Name = cleanName,
-            City = string.IsNullOrWhiteSpace(city) ? "Adana" : city.Trim(),
-            Manager = string.IsNullOrWhiteSpace(manager) ? "Fabrika Müdürü" : manager.Trim(),
-            LineCount = lineCount,
-            IsActive = true
-        });
-        LogAudit("Şube & Tesisler", "Yeni Tesis Eklendi", $"{cleanCode} - {cleanName} ({lineCount} hat)");
-        _db.SaveChanges();
-        TempData["SuccessMessage"] = $"{cleanCode} - {cleanName} tesisi eklendi.";
+        Flash(await facilities.AddBranchAsync(code, name, city, manager, lineCount, AuditActor.From(User), cancellationToken));
         return RedirectToAction(nameof(Branches));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult ToggleBranch(int id)
+    public async Task<IActionResult> ToggleBranch(int id, CancellationToken cancellationToken)
     {
-        var item = _db.BranchLocations.FirstOrDefault(x => x.Id == id);
-        if (item != null)
-        {
-            item.IsActive = !item.IsActive;
-            LogAudit("Lokasyonlar", item.IsActive ? "Lokasyon Aktif Edildi" : "Lokasyon Pasif Edildi", $"{item.Code} - {item.Name}");
-            _db.SaveChanges();
-        }
+        await facilities.ToggleBranchAsync(id, AuditActor.From(User), cancellationToken);
         return RedirectToAction(nameof(Branches));
     }
 
     /// <summary>Üretim hatları (tek kaynak). Vardiya kapanışı, duruş/fire ve görevler buradaki aktif hatları kullanır.</summary>
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult Stations(string? search, string? status)
-    {
-        IQueryable<ProductionLine> query = _db.ProductionLines.AsNoTracking();
-
-        query = query.Search(search, x => x.Code, x => x.Name);
-        if (!string.IsNullOrWhiteSpace(status) && !IsAll(status))
-        {
-            var st = Normalize(status);
-            if (st == "aktif") query = query.Where(x => x.IsActive);
-            else if (st == "pasif") query = query.Where(x => !x.IsActive);
-        }
-
-        // Her hattın kaç vardiya kapanışında kullanıldığı: pasife almadan önce etkisini görmek için.
-        var closureCounts = _db.ShiftClosures.AsNoTracking()
-            .GroupBy(c => c.LineCode)
-            .Select(g => new { g.Key, Count = g.Count() })
-            .ToList()
-            .GroupBy(x => ProductionLineCatalog.Normalize(x.Key))
-            .ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
-        return View(new StationsViewModel(query.OrderBy(l => l.Code).ToList(), closureCounts, search ?? string.Empty,
-            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim()));
-    }
+    public async Task<IActionResult> Stations(string? search, string? status, CancellationToken cancellationToken) =>
+        View(await facilities.StationsAsync(search, status, cancellationToken));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult AddStation(string? code, string? name, int capacityPerHour)
+    public async Task<IActionResult> AddStation(string? code, string? name, int capacityPerHour, CancellationToken cancellationToken)
     {
-        var cleanCode = ProductionLineCatalog.Normalize(code);
-        var cleanName = (name ?? string.Empty).Trim();
-
-        if (!System.Text.RegularExpressions.Regex.IsMatch(cleanCode, "^[A-Z0-9-]{2,24}$"))
-        {
-            TempData["ErrorMessage"] = "Hat kodu 2-24 karakter olmalı; yalnızca harf (Türkçe karakter hariç), rakam ve tire içerebilir (örn. HAT-04).";
-            return RedirectToAction(nameof(Stations));
-        }
-        if (InputRules.NameRule(cleanName, "Hat adı", min: 2) is { } nameError)
-        {
-            TempData["ErrorMessage"] = nameError;
-            return RedirectToAction(nameof(Stations));
-        }
-        if (capacityPerHour is <= 0 or > 100_000)
-        {
-            TempData["ErrorMessage"] = "Saatlik hedef kapasite 1 ile 100.000 adet/saat arasında olmalıdır.";
-            return RedirectToAction(nameof(Stations));
-        }
-        if (_db.ProductionLines.AsEnumerable().Any(l => ProductionLineCatalog.Normalize(l.Code) == cleanCode))
-        {
-            TempData["ErrorMessage"] = $"{cleanCode} kodlu hat zaten tanımlı.";
-            return RedirectToAction(nameof(Stations));
-        }
-
-        _db.ProductionLines.Add(new ProductionLine { Code = cleanCode, Name = cleanName, TargetUnitsPerHour = capacityPerHour, IsActive = true });
-        LogAudit("Üretim Hatları", "Yeni Hat Eklendi", $"{cleanCode} - {cleanName} ({capacityPerHour} adet/saat)");
-        _db.SaveChanges();
-        TempData["SuccessMessage"] = $"{cleanCode} hattı eklendi; vardiya kapanışı ve duruş/fire kayıtlarında artık seçilebilir.";
+        Flash(await facilities.AddStationAsync(code, name, capacityPerHour, AuditActor.From(User), cancellationToken));
         return RedirectToAction(nameof(Stations));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult ToggleStation(int id)
+    public async Task<IActionResult> ToggleStation(int id, CancellationToken cancellationToken)
     {
-        var line = _db.ProductionLines.FirstOrDefault(l => l.Id == id);
-        if (line is null)
-        {
-            TempData["ErrorMessage"] = "Hat bulunamadı.";
-            return RedirectToAction(nameof(Stations));
-        }
-
-        if (line.IsActive && _db.ProductionLines.Count(l => l.IsActive) <= 1)
-        {
-            TempData["ErrorMessage"] = "Son aktif hat pasife alınamaz; vardiya kapanışı yapılabilecek en az bir hat kalmalıdır.";
-            return RedirectToAction(nameof(Stations));
-        }
-
-        line.IsActive = !line.IsActive;
-        LogAudit("Üretim Hatları", line.IsActive ? "Hat Aktifleştirildi" : "Hat Pasife Alındı", $"{line.Code} - {line.Name}");
-        _db.SaveChanges();
-        TempData["SuccessMessage"] = line.IsActive
-            ? $"{line.Code} aktifleştirildi."
-            : $"{line.Code} pasife alındı. Geçmiş kayıtları korunur; yeni kapanış ve duruş/fire kaydı girilemez.";
+        Flash(await facilities.ToggleStationAsync(id, AuditActor.From(User), cancellationToken));
         return RedirectToAction(nameof(Stations));
     }
 }

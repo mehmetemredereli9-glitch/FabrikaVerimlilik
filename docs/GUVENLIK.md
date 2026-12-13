@@ -116,7 +116,9 @@ satırın gerçek istekle beklendiği gibi davrandığını denetler. Bazı işl
 | `POST /Portal/ToggleTask` | ✓ | ✓ | – | – |
 | `GET /Portal/UserGuide` | ✓ | ✓ | ✓ | – |
 | `GET /Portal/WorkSchedules` | ✓ | – | – | – |
+| `POST /Reports/ClearSpcLimits` | ✓ | ✓ | – | – |
 | `GET /Reports/ExportCsv` | ✓ | ✓ | – | – |
+| `POST /Reports/FreezeSpcLimits` | ✓ | ✓ | – | – |
 | `GET /Reports/Index` | ✓ | ✓ | – | – |
 | `GET /Security/Index` | ✓ | – | – | – |
 | `POST /Users/Create` | ✓ | – | – | – |

@@ -88,7 +88,7 @@ public class ApiTests : IClassFixture<TestAppFactory>
 
         var body = await created.Content.ReadFromJsonAsync<JsonElement>(Json);
         Assert.Equal("HAT-02", body.GetProperty("lineCode").GetString());
-        Assert.Equal(90.4, body.GetProperty("oee").GetProperty("oee").GetDouble(), precision: 1);
+        Assert.Equal(96.4, body.GetProperty("oee").GetProperty("oee").GetDouble(), precision: 1); // 434 sağlam / 450 ideal (30 dk mola)
         Assert.True(body.GetProperty("isLocked").GetBoolean());
 
         // Location başlığındaki adres kaydı gerçekten döndürüyor mu?
@@ -171,7 +171,7 @@ public class ApiTests : IClassFixture<TestAppFactory>
     public async Task OeeSummary_ReflectsClosures()
     {
         var client = _factory.CreateClientAs(AppRoles.Admin);
-        await client.PostAsJsonAsync("/api/v1/shift-closures", Closure("API-OEE-01", "HAT-03", 480, 480, 0, 0));
+        await client.PostAsJsonAsync("/api/v1/shift-closures", Closure("API-OEE-01", "HAT-03", 480, 337, 0, 0)); // 45 adet/sa × 450 dk = 337
 
         var summary = await client.GetFromJsonAsync<JsonElement>("/api/v1/oee/summary?line=HAT-03", Json);
 

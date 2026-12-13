@@ -11,18 +11,18 @@ namespace FabrikaVerimlilik.Controllers;
 
 /// <summary>PDKS: vardiya giriş / çıkış hareketleri ve geç kalma kayıtları.</summary>
 [Route("Portal/[action]")]
-public sealed class AttendanceController : PortalControllerBase
+public sealed class AttendanceController : PortalDbControllerBase
 {
     public AttendanceController(AppDbContext db, AuditTrail audit)
         : base(db, audit)
     {
     }
 
-    public IActionResult Attendance(string? search, string? status, string? branch, int page = 1)
+    public async Task<IActionResult> Attendance(string? search, string? status, string? branch, CancellationToken cancellationToken, int page = 1)
     {
         var all = _db.AttendanceRecords.AsNoTracking();
         var branches = new[] { "Merkez Fabrika", "Montaj Tesisi", "Lojistik & Sevkiyat Merkezi" }
-            .Concat(all.Select(x => x.Branch).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+            .Concat(await all.Select(x => x.Branch).Distinct().ToListAsync(cancellationToken)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
 
         var query = all;
 
@@ -37,19 +37,19 @@ public sealed class AttendanceController : PortalControllerBase
         query = query.WhereEquals(branch, x => x.Branch);
         query = query.WhereEquals(status, x => x.Status);
 
-        var (items, pager) = query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPage(page);
+        var (items, pager) = await query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPageAsync(page, cancellationToken);
         return View(new AttendanceViewModel(items, pager, search ?? string.Empty,
             string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim(),
             string.IsNullOrWhiteSpace(branch) ? "Tümü" : branch.Trim(),
             branches));
     }
 
-    public IActionResult LateArrivals(string? search, string? status, string? branch, int page = 1)
+    public async Task<IActionResult> LateArrivals(string? search, string? status, string? branch, CancellationToken cancellationToken, int page = 1)
     {
         var deviations = new[] { "ge\u00e7 kalma", "erken \u00e7\u0131k\u0131\u015f", "bekleniyor" };
         var all = _db.AttendanceRecords.AsNoTracking().Where(x => deviations.Contains(ListFilter.Normalize(x.Status)));
         var branches = new[] { "Merkez Fabrika", "Montaj Tesisi" }
-            .Concat(all.Select(x => x.Branch).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+            .Concat(await all.Select(x => x.Branch).Distinct().ToListAsync(cancellationToken)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
 
         var query = all;
 
@@ -64,7 +64,7 @@ public sealed class AttendanceController : PortalControllerBase
         query = query.WhereEquals(branch, x => x.Branch);
         query = query.WhereEquals(status, x => x.Status);
 
-        var (items, pager) = query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPage(page);
+        var (items, pager) = await query.OrderByDescending(x => x.WorkDate).ThenByDescending(x => x.Id).ToPageAsync(page, cancellationToken);
         return View(new AttendanceViewModel(items, pager, search ?? string.Empty,
             string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim(),
             string.IsNullOrWhiteSpace(branch) ? "Tümü" : branch.Trim(),
@@ -74,10 +74,11 @@ public sealed class AttendanceController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.AdminOrEngineer)] // PDKS kaydını vardiya sorumlusu girer; operatör kendi kaydını uyduramaz
-    public IActionResult AddAttendance(string? code, string? branch, DateOnly? workDate, string? checkIn, string? checkOut, string? status)
+    public async Task<IActionResult> AddAttendance(string? code, string? branch, DateOnly? workDate, string? checkIn, string? checkOut, string? status,
+        CancellationToken cancellationToken)
     {
         var cleanCode = (code ?? string.Empty).Trim().ToUpperInvariant();
-        var employee = _db.EmployeeRecords.FirstOrDefault(e => e.Code.ToUpper() == cleanCode);
+        var employee = await _db.EmployeeRecords.FirstOrDefaultAsync(e => e.Code.ToUpper() == cleanCode, cancellationToken);
         if (employee is null)
         {
             TempData["ErrorMessage"] = $"'{cleanCode}' sicilli personel bulunamadı. PDKS kaydı yalnızca kayıtlı personel için girilebilir.";
@@ -98,7 +99,7 @@ public sealed class AttendanceController : PortalControllerBase
             return RedirectToAction(nameof(Attendance));
         }
 
-        if (_db.AttendanceRecords.Any(a => a.Code == employee.Code && a.WorkDate == day))
+        if (await _db.AttendanceRecords.AnyAsync(a => a.Code == employee.Code && a.WorkDate == day, cancellationToken))
         {
             TempData["ErrorMessage"] = $"{employee.Code} için {day:dd.MM.yyyy} tarihli giriş-çıkış kaydı zaten var.";
             return RedirectToAction(nameof(Attendance));
@@ -120,7 +121,7 @@ public sealed class AttendanceController : PortalControllerBase
 
         _db.AttendanceRecords.Add(record);
         LogAudit("Giriş-Çıkış", "PDKS Kaydı Eklendi", $"{record.Code} - {record.EmployeeName} | {record.WorkDate:dd.MM.yyyy} {record.CheckIn?.ToString("HH:mm") ?? "-"} - {record.CheckOut?.ToString("HH:mm") ?? "-"} | {record.Status}");
-        _db.SaveChanges();
+        await _db.SaveChangesAsync(cancellationToken);
         TempData["SuccessMessage"] = $"{record.EmployeeName} için giriş-çıkış kaydı eklendi.";
         return RedirectToAction(nameof(Attendance));
     }

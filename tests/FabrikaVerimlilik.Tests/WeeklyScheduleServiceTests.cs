@@ -29,10 +29,10 @@ public class WeeklyScheduleServiceTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
-    private T Run<T>(Func<EnterpriseWeeklyScheduleService, T> action)
+    private T Run<T>(Func<EnterpriseWeeklyScheduleService, Task<T>> action)
     {
         using var db = _database.CreateContext();
-        return action(new EnterpriseWeeklyScheduleService(db, new AuditTrail(db)));
+        return action(new EnterpriseWeeklyScheduleService(db, new AuditTrail(db))).GetAwaiter().GetResult();
     }
 
     // Async iş bitmeden context'in dispose edilmemesi için ayrı, await eden yardımcı.
@@ -46,7 +46,7 @@ public class WeeklyScheduleServiceTests : IDisposable
     [Fact]
     public void Roster_ComesFromActiveEmployees_WithLineFromTeam()
     {
-        var board = Run(s => s.BuildBoard(Monday));
+        var board = Run(s => s.BuildBoardAsync(Monday));
 
         // Eski sürüm sahte bir kadro gösteriyordu; artık yalnızca gerçek ve aktif personel.
         Assert.Equal(new[] { "OP-101", "OP-104" }, board.Rows.Select(r => r.EmployeeCode));
@@ -60,8 +60,8 @@ public class WeeklyScheduleServiceTests : IDisposable
     [Fact]
     public void Board_IsDeterministic_ForSameWeek()
     {
-        var first = Run(s => s.BuildBoard(Monday));
-        var second = Run(s => s.BuildBoard(Monday.AddDays(3))); // haftanın başka günü → aynı hafta
+        var first = Run(s => s.BuildBoardAsync(Monday));
+        var second = Run(s => s.BuildBoardAsync(Monday.AddDays(3))); // haftanın başka günü → aynı hafta
 
         Assert.Equal(first.WeekStartMonday, second.WeekStartMonday);
         Assert.Equal(first.Rows.SelectMany(r => r.Days.Select(d => d.ShiftCode)), second.Rows.SelectMany(r => r.Days.Select(d => d.ShiftCode)));
@@ -73,7 +73,7 @@ public class WeeklyScheduleServiceTests : IDisposable
         // Eski rotasyon V2 (16-24) gününün ardından V3 (00-08) önerebiliyordu: 16 saat kesintisiz çalışma.
         // Hafta geçişleri de dahil: 12 haftalık plan kişi başına tek bir zaman çizelgesi olarak kontrol edilir.
         var start = new Dictionary<string, int> { ["V1"] = 8, ["V2"] = 16, ["V3"] = 0 };
-        var weeks = Enumerable.Range(0, 12).Select(w => Run(s => s.BuildBoard(Monday.AddDays(7 * w)))).ToList();
+        var weeks = Enumerable.Range(0, 12).Select(w => Run(s => s.BuildBoardAsync(Monday.AddDays(7 * w)))).ToList();
 
         foreach (var code in weeks[0].Rows.Select(r => r.EmployeeCode))
         {
@@ -93,8 +93,8 @@ public class WeeklyScheduleServiceTests : IDisposable
     public void PersonsPlan_DoesNotDependOnScreenFilter()
     {
         // Eski sürümde plan, kişinin filtrelenmiş listedeki sırasına göre değişiyordu.
-        var all = Run(s => s.BuildBoard(Monday)).Rows.Single(r => r.EmployeeCode == "OP-104");
-        var filtered = Run(s => s.BuildBoard(Monday, null, "HAT-02", null, null)).Rows.Single(r => r.EmployeeCode == "OP-104");
+        var all = Run(s => s.BuildBoardAsync(Monday)).Rows.Single(r => r.EmployeeCode == "OP-104");
+        var filtered = Run(s => s.BuildBoardAsync(Monday, null, "HAT-02", null, null)).Rows.Single(r => r.EmployeeCode == "OP-104");
 
         Assert.Equal(all.Days.Select(d => d.ShiftCode), filtered.Days.Select(d => d.ShiftCode));
     }
@@ -105,7 +105,7 @@ public class WeeklyScheduleServiceTests : IDisposable
         var result = await SaveAsync(MondayDate.AddDays(2), "op-101", "v3", overtime: 1.4);
 
         Assert.True(result.Success, result.Message);
-        var slot = Run(s => s.BuildBoard(Monday)).Rows.Single(r => r.EmployeeCode == "OP-101").Days[2];
+        var slot = Run(s => s.BuildBoardAsync(Monday)).Rows.Single(r => r.EmployeeCode == "OP-101").Days[2];
         Assert.Equal("V3", slot.ShiftCode);
         Assert.Equal(1.5, slot.OvertimeHours); // yarım saate yuvarlanır
 
@@ -136,7 +136,7 @@ public class WeeklyScheduleServiceTests : IDisposable
             await db.SaveChangesAsync();
         }
 
-        var board = Run(s => s.BuildBoard(Monday));
+        var board = Run(s => s.BuildBoardAsync(Monday));
         var mehmet = board.Rows.Single(r => r.EmployeeCode == "OP-101");
         var onur = board.Rows.Single(r => r.EmployeeCode == "OP-104");
 
@@ -180,7 +180,7 @@ public class WeeklyScheduleServiceTests : IDisposable
     [Fact]
     public void Csv_ContainsRealStaff_AndTotals()
     {
-        var csv = Run(s => s.BuildCleanEnterpriseCsv(Monday, null, null, null, null, Actor));
+        var csv = Run(s => s.BuildCleanEnterpriseCsvAsync(Monday, null, null, null, null, Actor));
         var lines = csv.TrimEnd().Split(Environment.NewLine);
 
         Assert.Equal(5, lines.Length); // dönem + başlık + 2 personel + toplam

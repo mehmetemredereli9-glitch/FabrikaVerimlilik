@@ -57,12 +57,22 @@ public class OeeWorkedExamplesTests
     }
 
     [Fact]
-    public void ProducingAboveIdealRate_CapsPerformanceAt100()
+    public void ProducingAboveIdealRate_IsNotCapped_ButFlaggedSuspect()
     {
-        // Hedef yanlış (düşük) girilmiş: 480 kapasiteye 520 üretim. Performans %108 değil %100 sayılır.
+        // Hedef yanlış (düşük) girilmiş: 480 kapasiteye 520 üretim → 520/480 = %108,3, kırpılmaz, şüpheli işaretlenir.
         var r = OeeCalculator.Calculate(480, 0, 480, 520, 0);
-        Assert.Equal(100, r.Performance);
-        Assert.Equal(100, r.Oee);
+        Assert.Equal(108.3, r.Performance);
+        Assert.Equal(108.3, r.Oee);
+        Assert.True(r.Suspect);
+        Assert.False(OeeCalculator.Calculate(480, 0, 480, 480, 0).Suspect);
+    }
+
+    [Fact]
+    public void BreakAndPlannedStop_AreRemovedFromPlannedTime()
+    {
+        // 480 − 30 mola − 60 planlı bakım = 390 dk. İdeal çevrim 60 sn → ideal 390 adet. 39 dk arıza, 300 üretim, 6 fire.
+        // Kullanılabilirlik 351/390 = %90,0 • Performans 300/351 = %85,5 • Kalite 294/300 = %98,0 • OEE 294/390 = %75,4
+        AssertOee(OeeCalculator.Calculate(390, 39, 390, 300, 6), 90.0, 85.5, 98.0, 75.4);
     }
 
     [Theory]

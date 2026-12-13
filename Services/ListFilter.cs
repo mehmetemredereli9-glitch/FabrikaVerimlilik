@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
 
 namespace FabrikaVerimlilik.Services;
 
@@ -93,6 +94,15 @@ public static class ListFilter
     }
 
     /// <summary>Sorgunun yalnızca istenen sayfasını çeker. Aralık dışı numara ilk / son sayfaya çekilir.</summary>
+    public static async Task<(List<T> Items, PageInfo Page)> ToPageAsync<T>(this IQueryable<T> source, int page,
+        CancellationToken cancellationToken = default)
+    {
+        var total = await source.CountAsync(cancellationToken);
+        var pages = Math.Max(1, (total + PageSize - 1) / PageSize);
+        page = Math.Clamp(page, 1, pages);
+        return (await source.Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(cancellationToken), new PageInfo(page, pages, total));
+    }
+
     public static (List<T> Items, PageInfo Page) ToPage<T>(this IQueryable<T> source, int page)
     {
         var total = source.Count();

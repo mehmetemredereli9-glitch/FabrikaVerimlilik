@@ -1,3 +1,5 @@
+using FabrikaVerimlilik.Services;
+
 namespace FabrikaVerimlilik.Models.Entities;
 
 public class ShiftClosureRecord
@@ -19,7 +21,17 @@ public class ShiftClosureRecord
     public int PlannedUnits { get; set; }
     public int ProducedUnits { get; set; }
     public int ScrapUnits { get; set; }
+    /// <summary>Plansız duruş (arıza, malzeme / organizasyon), dk: kullanılabilirlik kaybı.</summary>
     public int DowntimeMinutes { get; set; }
+
+    /// <summary>Vardiyadaki mola (dk). Planlanan üretim süresinden düşülür; kayıp sayılmaz.</summary>
+    public int BreakMinutes { get; set; }
+
+    /// <summary>Planlı duruş (bakım, kurulum), dk. Planlanan üretim süresinden düşülür; kayıp sayılmaz.</summary>
+    public int PlannedStopMinutes { get; set; }
+
+    /// <summary>Planlanan üretim süresi = vardiya süresi − mola − planlı duruş. OEE bu süre üzerinden hesaplanır.</summary>
+    public int PlannedMinutes => Math.Max(0, ShiftCalendar.ShiftMinutes - BreakMinutes - PlannedStopMinutes);
     public double OeeScore { get; set; }
     public bool IsLocked { get; set; } = true;
     public string Notes { get; set; } = string.Empty;
@@ -41,4 +53,21 @@ public class ShiftClosureRecord
 
     /// <summary>Hat filtresinin indeksli sütunu: normalleştirilmiş LineCode. AppDbContext doldurur.</summary>
     public string LineKey { get; set; } = string.Empty;
+}
+
+/// <summary>Bir hattın sabitlenmiş kontrol limitleri (SPC aşama I). Varsa rapor kartları aşama II olarak izler.</summary>
+public class SpcLimit
+{
+    public int Id { get; set; }
+    public string LineCode { get; set; } = string.Empty;
+    public DateOnly FromDate { get; set; }
+    public DateOnly ToDate { get; set; }
+    public int Samples { get; set; }
+    public double OeeMean { get; set; }
+    public double OeeSigma { get; set; }
+
+    /// <summary>Aşama I fire oranı p̄ (0-1).</summary>
+    public double ScrapRate { get; set; }
+    public string SetBy { get; set; } = string.Empty;
+    public DateTime SetAt { get; set; }
 }

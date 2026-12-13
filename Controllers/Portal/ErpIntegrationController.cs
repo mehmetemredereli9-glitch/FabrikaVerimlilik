@@ -8,8 +8,8 @@ namespace FabrikaVerimlilik.Controllers;
 
 /// <summary>ERP entegrasyonu ekranı: iş emirleri ve ilerlemeleri, ERP'ye giden mesaj kuyruğu, başarısız mesajı yeniden deneme.</summary>
 [Route("Portal/[action]")]
-public sealed class ErpIntegrationController(AppDbContext db, AuditTrail audit, ErpOverviewService overview, ErpOutboxProcessor outbox)
-    : PortalControllerBase(db, audit)
+public sealed class ErpIntegrationController(ErpOverviewService overview, ErpOutboxProcessor outbox)
+    : PortalControllerBase
 {
     [HttpGet]
     [Authorize(Roles = AppRoles.AdminOrEngineer)]

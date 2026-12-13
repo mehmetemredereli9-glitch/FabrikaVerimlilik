@@ -99,6 +99,12 @@ public class OperationTaskRecord
     public string Owner { get; set; } = string.Empty;
     public string Status { get; set; } = "Açık";
 
+    /// <summary>
+    /// Duruşun kayıp sınıfı (<see cref="FabrikaVerimlilik.Services.LossClasses"/>): Arıza, Planlı ya da
+    /// Malzeme / Organizasyon. Yalnızca duruş kayıtlarında dolu; MTBF / MTTR yalnızca arızaları sayar.
+    /// </summary>
+    public string LossClass { get; set; } = string.Empty;
+
     /// <summary>Kaydın oluşturulma anı (UTC): dashboard ve raporlar dönemi, vardiya kapanışı vardiyayı buna göre bulur.</summary>
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

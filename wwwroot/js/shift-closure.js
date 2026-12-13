@@ -66,6 +66,8 @@
                 }
 
                 downtimeInput.value = s.downtimeMinutes;
+                document.getElementById('fvBreak').value = s.breakMinutes;
+                document.getElementById('fvPlannedStop').value = s.plannedStopMinutes;
                 scrapInput.value = s.scrapUnits;
 
                 var prefix = (s.closedAs ? 'Revizyon (' + s.closedAs + '): ' : '') +

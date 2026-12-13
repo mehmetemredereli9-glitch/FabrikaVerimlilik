@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using FabrikaVerimlilik.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -20,14 +21,15 @@ public sealed class BlockedInPublicDemoAttribute : ActionFilterAttribute
     /// <summary>Bayrağın okunduğu tek yer. Development ortamı bunu tek başına AÇMAZ.</summary>
     public static bool IsPublicDemo(IConfiguration config) => config.GetValue<bool>("Demo:QuickLogin");
 
-    public override void OnActionExecuting(ActionExecutingContext context)
+    public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var services = context.HttpContext.RequestServices;
-        if (!IsPublicDemo(services.GetRequiredService<IConfiguration>()))
+        if (!IsPublicDemo(services.GetRequiredService<IConfiguration>())
+            || (DemoAccountCardsOnly && !await TargetsAccountCardAsync(context, services)))
+        {
+            await next();
             return;
-
-        if (DemoAccountCardsOnly && !TargetsAccountCard(context, services))
-            return;
+        }
 
         var tempData = services.GetRequiredService<ITempDataDictionaryFactory>().GetTempData(context.HttpContext);
         tempData["ErrorMessage"] = Message;
@@ -36,13 +38,13 @@ public sealed class BlockedInPublicDemoAttribute : ActionFilterAttribute
             : new RedirectToActionResult("Index", context.Controller is UsersController ? "Users" : "Home", null);
     }
 
-    private static bool TargetsAccountCard(ActionExecutingContext context, IServiceProvider services)
+    private static async Task<bool> TargetsAccountCardAsync(ActionExecutingContext context, IServiceProvider services)
     {
         // DeleteRecord her kayıt türünü siler; TogglePersonnel'de "entity" parametresi yoktur.
         if (context.ActionArguments.TryGetValue("entity", out var entity) && (entity as string)?.Trim() != "Personnel")
             return false;
 
         return context.ActionArguments.TryGetValue("id", out var value) && value is int id
-            && services.GetRequiredService<AppDbContext>().SystemUsers.Any(u => u.EmployeeId == id);
+            && await services.GetRequiredService<AppDbContext>().SystemUsers.AnyAsync(u => u.EmployeeId == id, context.HttpContext.RequestAborted);
     }
 }
