@@ -1,0 +1,55 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [ "**" ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        if: matrix.language == 'csharp'
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+          # Üçüncü taraf kütüphaneler (wwwroot/lib) bizim kodumuz değil.
+          config: |
+            paths-ignore:
+              - wwwroot/lib
+
+      - name: Derle
+        if: matrix.language == 'csharp'
+        run: |
+          dotnet build FabrikaVerimlilik.csproj -c Release
+          dotnet build tools/PlcSimulator/PlcSimulator.csproj -c Release
+          dotnet build tools/ErpSimulator/ErpSimulator.csproj -c Release
+          dotnet build tools/PilotRunner/PilotRunner.csproj -c Release
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

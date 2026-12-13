@@ -502,6 +502,10 @@ Testler gerçek veritabanına dokunmaz. GitHub Actions `main`'e her push'ta ve h
 **kod kapsamı raporu** üretir (özet çalıştırma sayfasında, HTML rapor `coverage-report` artifact'ında), paketleri
 güvenlik açıklarına karşı tarar ve Docker imajının derlendiğini doğrular.
 
+**Tarayıcı testleri (E2E):** `tests/FabrikaVerimlilik.E2E` (Playwright) dört rolün girişi, canlı bağlantı, operatör kaydı, vardiya kapanışı, SPC grafiği, menü, tema ve MFA sayfasını gerçek Chromium'da sınar; Playwright tarayıcısı kurulu değilse atlanır, CI'da ayrı "E2E" işinde koşar.
+
+**CodeQL:** `.github/workflows/codeql.yml` C# ve JavaScript kodunu `security-extended` sorgularıyla her push, PR ve haftada bir tarar.
+
 ## Veritabanı ve geçişler
 
 - EF Core 10 + SQLite (WAL modu, varsayılan) ya da PostgreSQL ([aşağıda](#postgresql)). SQLite bağlantı dizesi `appsettings.json` → `ConnectionStrings:DefaultConnection`.
@@ -590,7 +594,7 @@ Views/              Razor görünümleri
 wwwroot/            app.css (tema), js/ (site, theme, dashboard, live...), img/icons.svg, fonts/ (Inter), lib/ (Bootstrap, Chart.js, SignalR istemcisi)
 tests/              xUnit: servis testleri + Integration/ (uçtan uca, güvenlik)
 tools/              PlcSimulator (OPC UA makine simülatörü), ErpSimulator (sahte ERP), CI yardımcıları (kod kapsamı eşiği)
-.github/workflows/  CI
+.github/workflows/  CI (E2E dahil), CodeQL, pilot
 ```
 
 ## Tasarım kararları / Design decisions

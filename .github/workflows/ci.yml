@@ -30,6 +30,7 @@ jobs:
           dotnet restore tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj
           dotnet restore tools/PlcSimulator/PlcSimulator.csproj
           dotnet restore tools/ErpSimulator/ErpSimulator.csproj
+          dotnet restore tests/FabrikaVerimlilik.E2E/FabrikaVerimlilik.E2E.csproj
 
       - name: Uygulamayı derle (uyarı = hata)
         run: dotnet build FabrikaVerimlilik.csproj -c Release --no-restore -warnaserror
@@ -94,6 +95,7 @@ jobs:
           dotnet list tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj package --vulnerable --include-transitive 2>&1 | tee -a vulnerable.txt
           dotnet list tools/PlcSimulator/PlcSimulator.csproj package --vulnerable --include-transitive 2>&1 | tee -a vulnerable.txt
           dotnet list tools/ErpSimulator/ErpSimulator.csproj package --vulnerable --include-transitive 2>&1 | tee -a vulnerable.txt
+          dotnet list tests/FabrikaVerimlilik.E2E/FabrikaVerimlilik.E2E.csproj package --vulnerable --include-transitive 2>&1 | tee -a vulnerable.txt
           {
             echo "### NuGet güvenlik açığı taraması"
             echo '```'
@@ -109,6 +111,36 @@ jobs:
             echo "::error::Güvenlik verisi alınamadı; tarama doğrulanamadı."
             exit 1
           fi
+
+  # Gerçek tarayıcıda uçtan uca testler (Playwright + Chromium); uygulama gerçek bir Kestrel portunda açılır.
+  e2e:
+    name: E2E (tarayıcı testleri)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: E2E testlerini derle (uyarı = hata)
+        run: dotnet build tests/FabrikaVerimlilik.E2E/FabrikaVerimlilik.E2E.csproj -c Release -warnaserror
+
+      - name: Chromium kur
+        run: pwsh tests/FabrikaVerimlilik.E2E/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
+
+      - name: Tarayıcı testleri
+        env:
+          E2E_ARTIFACTS: ${{ github.workspace }}/e2e-artifacts
+        run: dotnet test tests/FabrikaVerimlilik.E2E/FabrikaVerimlilik.E2E.csproj -c Release --no-build --logger "console;verbosity=normal"
+
+      - name: Ekran görüntüsü ve trace dosyalarını sakla
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-hata
+          path: e2e-artifacts
 
   postgres:
     name: PostgreSQL entegrasyon testleri

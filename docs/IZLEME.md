@@ -10,7 +10,9 @@
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | İzler (trace), metrikler ve loglar OTLP ile gönderilir |
 
 `/metrics` yalnızca `Authorization: Bearer <Monitoring:Token>` ile yanıt verir, aksi halde 401. Kapalıyken uç hiç yoktur.
-Anahtarsız açmaya çalışırsanız uygulama açılışta hata verir. Prometheus ASP.NET Core exporter paketi henüz beta sürümdür.
+Anahtarsız açmaya çalışırsanız uygulama açılışta hata verir. Projedeki tek ön sürüm paket `OpenTelemetry.Exporter.Prometheus.AspNetCore`'dur: kararlı sürümü henüz
+yayımlanmadı. `/metrics` varsayılan kapalıdır ve anahtar ister. OTLP'ye geçmek çekme modelini, alarm kurallarını
+(`up`) ve pilot ölçümünü değiştireceği için paket kararlı sürümü çıkana kadar tutulur.
 
 ## Hazır yığın (Prometheus + Grafana)
 
