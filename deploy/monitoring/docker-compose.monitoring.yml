@@ -1,0 +1,33 @@
+# Ana dosyayla birlikte, depo kökünden çalıştırılır (yollar köke göredir):
+#   docker compose -f docker-compose.yml -f deploy/monitoring/docker-compose.monitoring.yml up --build
+# Gerekli ortam değişkenleri: FV_INITIAL_PASSWORD, FV_METRICS_TOKEN (en az 16 karakter), FV_GRAFANA_PASSWORD.
+services:
+  web:
+    environment:
+      Monitoring__Enabled: "true"
+      Monitoring__Token: ${FV_METRICS_TOKEN:?FV_METRICS_TOKEN en az 16 karakter olmali}
+      Backup__Enabled: "true"
+      Storage__BackupDirectory: /app/data/backups
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./deploy/monitoring/prometheus:/etc/prometheus:ro
+    secrets:
+      - metrics_token
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${FV_GRAFANA_PASSWORD:?FV_GRAFANA_PASSWORD ayarlayin}
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboard.json:/var/lib/grafana/dashboards/dashboard.json:ro
+
+secrets:
+  metrics_token:
+    environment: FV_METRICS_TOKEN
