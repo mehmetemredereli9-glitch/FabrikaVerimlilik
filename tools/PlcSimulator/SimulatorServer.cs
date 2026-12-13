@@ -1,5 +1,3 @@
-#pragma warning disable CS0618 // OPC UA kütüphanesinin 1.5 hattındaki eski işaretli yardımcıları
-
 using Opc.Ua;
 using Opc.Ua.Server;
 
@@ -68,73 +66,81 @@ public sealed class LineSimulator(string code, int unitsPerMinute)
     }
 }
 
+
 /// <summary>OPC UA sunucusu: standart sunucu + hat sinyallerini yayınlayan düğüm yöneticisi.</summary>
-public sealed class SimulatorServer(IReadOnlyList<LineSimulator> lines, string? user = null, string? password = null) : StandardServer
+public sealed class SimulatorServer : StandardServer, IAsyncNodeManagerFactory
 {
+    private readonly IReadOnlyList<LineSimulator> _lines;
+    private readonly string? _user;
+    private readonly string? _password;
+
+    public SimulatorServer(IReadOnlyList<LineSimulator> lines, ITelemetryContext telemetry,
+        string? user = null, string? password = null) : base(telemetry)
+    {
+        (_lines, _user, _password) = (lines, user, password);
+        AddNodeManager(this);
+    }
+
     public SimulatorNodeManager? NodeManager { get; private set; }
 
-    protected override MasterNodeManager CreateMasterNodeManager(IServerInternal server, ApplicationConfiguration configuration)
+    public ArrayOf<string> NamespacesUris => new[] { SimulatorNodeManager.NamespaceUri };
+
+    public ValueTask<IAsyncNodeManager> CreateAsync(IServerInternal server, ApplicationConfiguration configuration,
+        CancellationToken cancellationToken = default)
     {
-        NodeManager = new SimulatorNodeManager(server, configuration, lines);
-        return new MasterNodeManager(server, configuration, null, NodeManager);
+        NodeManager = new SimulatorNodeManager(server, configuration, _lines);
+        return ValueTask.FromResult<IAsyncNodeManager>(NodeManager);
     }
 
     protected override void OnServerStarted(IServerInternal server)
     {
         base.OnServerStarted(server);
-        server.SessionManager.ImpersonateUser += (_, args) =>
-        {
-            if (args.NewIdentity is not UserNameIdentityToken token)
-                return; // anonim: sunucunun varsayılan davranışı
-            if (user is null || token.UserName != user
-                || System.Text.Encoding.UTF8.GetString(token.DecryptedPassword ?? []) != password)
-                throw new ServiceResultException(StatusCodes.BadUserAccessDenied);
-            args.Identity = new UserIdentity(token);
-        };
+        // Kullanıcı adı/şifre denetimi; anonim giriş sunucunun varsayılan davranışında kalır.
+        server.IdentityRegistry.RegisterDefaultAuthenticators((token, _) =>
+            _user is not null && token.UserName == _user
+                && System.Text.Encoding.UTF8.GetString(token.DecryptedPassword ?? []) == _password
+                ? ValueTask.FromResult<IUserIdentity>(new UserIdentity(token))
+                : throw new ServiceResultException(StatusCodes.BadUserAccessDenied), null, null);
     }
 }
 
 /// <summary>Objects / Lines / HAT-01 ... altında her hat için Running, ProducedCount, StopReason değişkenleri.</summary>
-public sealed class SimulatorNodeManager : CustomNodeManager2
+public sealed class SimulatorNodeManager(IServerInternal server, ApplicationConfiguration configuration,
+    IReadOnlyList<LineSimulator> lines) : AsyncCustomNodeManager(server, configuration, NamespaceUri)
 {
     public const string NamespaceUri = "urn:FabrikaVerimlilik:PlcSimulator";
 
-    private readonly IReadOnlyList<LineSimulator> _lines;
+    private readonly Lock _lock = new();
     private readonly Dictionary<string, BaseDataVariableState> _variables = new();
 
-    public SimulatorNodeManager(IServerInternal server, ApplicationConfiguration configuration, IReadOnlyList<LineSimulator> lines)
-        : base(server, configuration, NamespaceUri)
+    public override async ValueTask CreateAddressSpaceAsync(IDictionary<NodeId, IList<IReference>> externalReferences,
+        CancellationToken cancellationToken = default)
     {
-        _lines = lines;
-    }
+        if (!externalReferences.TryGetValue(ObjectIds.ObjectsFolder, out var references))
+            externalReferences[ObjectIds.ObjectsFolder] = references = new List<IReference>();
 
-    public override void CreateAddressSpace(IDictionary<NodeId, IList<IReference>> externalReferences)
-    {
-        lock (Lock)
+        var root = Folder(null, "Lines");
+        root.AddReference(ReferenceTypeIds.Organizes, true, ObjectIds.ObjectsFolder);
+        references.Add(new NodeStateReference(ReferenceTypeIds.Organizes, false, root.NodeId));
+
+        lock (_lock)
         {
-            if (!externalReferences.TryGetValue(ObjectIds.ObjectsFolder, out var references))
-                externalReferences[ObjectIds.ObjectsFolder] = references = new List<IReference>();
-
-            var root = Folder(null, "Lines");
-            root.AddReference(ReferenceTypes.Organizes, true, ObjectIds.ObjectsFolder);
-            references.Add(new NodeStateReference(ReferenceTypes.Organizes, false, root.NodeId));
-
-            foreach (var line in _lines)
+            foreach (var line in lines)
             {
                 var folder = Folder(root, line.Code);
                 Variable(folder, $"{line.Code}.Running", "Running", DataTypeIds.Boolean, line.Running);
                 Variable(folder, $"{line.Code}.ProducedCount", "ProducedCount", DataTypeIds.Int64, line.ProducedCount);
                 Variable(folder, $"{line.Code}.StopReason", "StopReason", DataTypeIds.Int32, line.StopReason);
             }
-
-            AddPredefinedNode(SystemContext, root);
         }
+
+        await AddPredefinedNodeAsync(root, cancellationToken);
     }
 
     /// <summary>Simülasyonun son değerlerini OPC UA değişkenlerine yazar.</summary>
     public void Publish(IEnumerable<LineSimulator> lines)
     {
-        lock (Lock)
+        lock (_lock)
         {
             foreach (var line in lines)
             {
@@ -145,9 +151,9 @@ public sealed class SimulatorNodeManager : CustomNodeManager2
         }
     }
 
-    private void Set(string id, object value)
+    private void Set(string id, Variant value)
     {
-        if (!_variables.TryGetValue(id, out var variable) || Equals(variable.Value, value))
+        if (!_variables.TryGetValue(id, out var variable) || variable.Value == value)
             return;
         variable.Value = value;
         variable.Timestamp = DateTime.UtcNow;
@@ -159,7 +165,7 @@ public sealed class SimulatorNodeManager : CustomNodeManager2
         var folder = new FolderState(parent)
         {
             SymbolicName = name,
-            ReferenceTypeId = ReferenceTypes.Organizes,
+            ReferenceTypeId = ReferenceTypeIds.Organizes,
             TypeDefinitionId = ObjectTypeIds.FolderType,
             NodeId = new NodeId(name, NamespaceIndex),
             BrowseName = new QualifiedName(name, NamespaceIndex),
@@ -172,12 +178,12 @@ public sealed class SimulatorNodeManager : CustomNodeManager2
         return folder;
     }
 
-    private void Variable(NodeState parent, string id, string name, NodeId dataType, object value)
+    private void Variable(NodeState parent, string id, string name, NodeId dataType, Variant value)
     {
         var variable = new BaseDataVariableState(parent)
         {
             SymbolicName = name,
-            ReferenceTypeId = ReferenceTypes.Organizes,
+            ReferenceTypeId = ReferenceTypeIds.Organizes,
             TypeDefinitionId = VariableTypeIds.BaseDataVariableType,
             NodeId = new NodeId(id, NamespaceIndex),
             BrowseName = new QualifiedName(name, NamespaceIndex),

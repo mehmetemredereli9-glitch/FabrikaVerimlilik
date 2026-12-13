@@ -48,6 +48,13 @@ jobs:
           --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
           --collect:"XPlat Code Coverage"
 
+      # Başarısız testler Actions özetinde annotation olarak görünsün (log açmadan).
+      - name: Başarısız testleri listele
+        if: failure()
+        run: |
+          grep -ohE '<UnitTestResult [^>]*outcome="Failed"' TestResults/*.trx | grep -oE 'testName="[^"]*"' | sed 's/^/::error::Başarısız test /' || true
+          grep -ozE '<Message>[^<]*' TestResults/*.trx | tr '\0' '\n' | head -c 3000 | sed 's/^/::error::/' || true
+
       # Eşik: iş kuralları %80, veri katmanı %90, uygulama geneli %70 satır kapsamının altına düşerse derleme kırılır.
       - name: Kod kapsamı eşiği
         run: python3 tools/coverage_gate.py "TestResults/**/coverage.cobertura.xml"
@@ -130,6 +137,35 @@ jobs:
         env:
           FV_TEST_POSTGRES: "Host=localhost;Username=postgres;Password=ci-postgres;Database=postgres"
         run: dotnet test tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj -c Release --filter "FullyQualifiedName~PostgresTests"
+
+  # Bizim simülatörümüz değil: Microsoft'un endüstriyel OPC UA test sunucusu (opc-plc). GitHub "services" konteynere
+  # komut satırı argümanı veremediği için aynı konteyner bir adımda başlatılır. Sunucu tarafı istemci sertifikasını
+  # kabul eder (--aa); istemci (bizim connector) otomatik kabul KAPALI çalışır, sunucu sertifikası testte elle güvenilir yapılır.
+  opc-plc:
+    name: OPC UA entegrasyon testleri (opc-plc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: opc-plc sunucusunu başlat
+        run: |
+          docker run -d --name opcplc --hostname localhost -p 50000:50000 mcr.microsoft.com/iotedge/opc-plc:2.15.16 \
+            --pn=50000 --ph=localhost --aa --daa --du=fv-test --dc=fv-test-parola
+          for i in $(seq 1 30); do (echo > /dev/tcp/localhost/50000) 2>/dev/null && break; sleep 1; done
+
+      - name: opc-plc testleri
+        env:
+          FV_TEST_OPCPLC: "opc.tcp://localhost:50000"
+          FV_TEST_OPCPLC_CONTAINER: opcplc
+        run: dotnet test tests/FabrikaVerimlilik.Tests/FabrikaVerimlilik.Tests.csproj -c Release --filter "FullyQualifiedName~OpcPlcTests" --logger "console;verbosity=normal"
+
+      - name: opc-plc logları
+        if: always()
+        run: docker logs opcplc 2>&1 | tail -n 60
 
   docker:
     name: Docker imajı - temiz kurulum ve güvenlik taraması

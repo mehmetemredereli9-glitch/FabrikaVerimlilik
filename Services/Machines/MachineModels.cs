@@ -27,6 +27,12 @@ public sealed class MachineOptions
     /// <summary>true ise OPC UA aboneliği (subscription) kullanılır; varsayılan periyodik okuma.</summary>
     public bool UseSubscription { get; set; }
 
+    /// <summary>
+    /// Sinyal adı → PLC'deki düğüm (OPC UA NodeId). Ör. "HAT-01.ProducedCount": "nsu=urn:plc;s=Line1.Counter"
+    /// ya da "ns=3;s=StepUp". Eşlenmeyen sinyal NamespaceUri ad alanında kendi adıyla ({HAT}.Running) aranır.
+    /// </summary>
+    public Dictionary<string, string> Tags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Boşsa anonim bağlanılır.</summary>
     public string? Username { get; set; }
 

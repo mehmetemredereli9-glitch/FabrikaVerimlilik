@@ -1,7 +1,3 @@
-// OPC UA istemci kütüphanesinin (1.5.x) bazı yardımcıları yeni sürümde "eski" (Obsolete) olarak işaretli;
-// davranışları doğru ve 1.5 hattında destekleniyor. 2.x'e geçişte async karşılıklarıyla değiştirilecek.
-#pragma warning disable CS0618
-
 using Microsoft.Extensions.Options;
 using Opc.Ua;
 using Opc.Ua.Client;
@@ -20,6 +16,8 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
     private const int CertificateWarningDays = 30;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
+    // OPC UA kütüphanesinin kendi iç logları uygulamanın loguna gitmez; bağlantı olayları aşağıda ayrıca loglanır.
+    private readonly ITelemetryContext _telemetry = DefaultTelemetry.Create(_ => { });
     private readonly Dictionary<string, long> _lastCounts = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _badSignals = new(StringComparer.OrdinalIgnoreCase);
     private ApplicationConfiguration? _configuration;
@@ -78,13 +76,13 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
         if (!IsUsable(running))
             return null;
         return new MachineSnapshot(line,
-            Convert.ToBoolean(running.Value),
-            IsUsable(count) ? Convert.ToInt64(count.Value) : lastCount,
-            IsUsable(reason) ? Convert.ToInt32(reason.Value) : 0,
-            running.SourceTimestamp);
+            Convert.ToBoolean(running.WrappedValue.AsBoxedObject()),
+            IsUsable(count) ? Convert.ToInt64(count.WrappedValue.AsBoxedObject()) : lastCount,
+            IsUsable(reason) ? Convert.ToInt32(reason.WrappedValue.AsBoxedObject()) : 0,
+            (DateTime)running.SourceTimestamp);
     }
 
-    private static bool IsUsable(DataValue value) => StatusCode.IsGood(value.StatusCode) && value.Value is not null;
+    private static bool IsUsable(DataValue value) => StatusCode.IsGood(value.StatusCode) && !value.WrappedValue.IsNull;
 
     /// <summary>Kalite bozulduğunda ve düzeldiğinde bir kez log yazar (her okumada değil).</summary>
     private void LogQuality(string identifier, DataValue value)
@@ -102,13 +100,13 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
 
     private async Task<IList<DataValue>> ReadDirectAsync(Session session, IReadOnlyList<string> identifiers, CancellationToken cancellationToken)
     {
-        var nodes = new ReadValueIdCollection(identifiers.Select(id => new ReadValueId
+        var nodes = identifiers.Select(id => new ReadValueId
         {
-            NodeId = new NodeId(id, _namespaceIndex),
+            NodeId = NodeFor(id, session),
             AttributeId = Attributes.Value
-        }));
+        }).ToArray();
         var response = await session.ReadAsync(null, 0, TimestampsToReturn.Source, nodes, cancellationToken);
-        return response.Results;
+        return response.Results.ToArray()!;
     }
 
     /// <summary>
@@ -120,23 +118,23 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
     {
         if (_subscription is null)
         {
-            var subscription = new Subscription(session.DefaultSubscription)
+            var subscription = new Subscription(_telemetry, new SubscriptionOptions
             {
                 PublishingInterval = 1000,
                 KeepAliveCount = 5,
                 LifetimeCount = 100
-            };
+            });
             foreach (var id in identifiers)
             {
-                subscription.AddItem(new MonitoredItem(subscription.DefaultItem)
+                subscription.AddItem(new MonitoredItem(_telemetry, new MonitoredItemOptions
                 {
                     DisplayName = id,
-                    StartNodeId = new NodeId(id, _namespaceIndex),
+                    StartNodeId = NodeFor(id, session),
                     AttributeId = Attributes.Value,
                     SamplingInterval = 500,
                     QueueSize = 1,
                     DiscardOldest = true
-                });
+                }));
             }
             session.AddSubscription(subscription);
             await subscription.CreateAsync(cancellationToken);
@@ -148,10 +146,10 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
             throw new InvalidOperationException("OPC UA aboneliğinden veri gelmiyor.");
         }
 
-        var latest = _subscription.MonitoredItems.ToDictionary(item => item.DisplayName,
-            item => (item.LastValue as MonitoredItemNotification)?.Value);
+        var latest = _subscription.MonitoredItems.ToDictionary(item => item.DisplayName ?? string.Empty,
+            item => item.LastValue is MonitoredItemNotification notification ? notification.Value : default(DataValue?));
         return identifiers.All(id => latest.GetValueOrDefault(id) is not null)
-            ? identifiers.Select(id => latest[id]!).ToList()
+            ? identifiers.Select(id => (DataValue)latest[id]!).ToList()
             : await ReadDirectAsync(session, identifiers, cancellationToken);
     }
 
@@ -169,21 +167,21 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
         var identity = string.IsNullOrEmpty(settings.Username)
             ? new UserIdentity(new AnonymousIdentityToken())
             : new UserIdentity(settings.Username, System.Text.Encoding.UTF8.GetBytes(settings.Password ?? string.Empty));
-        var session = await Session.Create(_configuration, configured, false,
-            checkDomain: !settings.Security.AutoAcceptUntrustedCertificates && endpoint.SecurityMode != MessageSecurityMode.None,
-            "FabrikaVerimlilik MES", 60000, identity, null, cancellationToken);
+        var session = (Session)await new DefaultSessionFactory(_telemetry).CreateAsync(_configuration, configured, false,
+            !settings.Security.AutoAcceptUntrustedCertificates && endpoint.SecurityMode != MessageSecurityMode.None,
+            "FabrikaVerimlilik MES", 60000, identity, default, cancellationToken);
 
         var index = session.NamespaceUris.GetIndex(settings.NamespaceUri);
         if (index < 0)
         {
-            session.Dispose();
+            await session.DisposeAsync();
             throw new InvalidOperationException($"OPC UA sunucusunda '{settings.NamespaceUri}' ad alanı bulunamadı.");
         }
 
         _namespaceIndex = (ushort)index;
         _session = session;
         logger.LogInformation("OPC UA oturumu açıldı: {Endpoint} ({Mode}, {Policy})", endpoint.EndpointUrl,
-            endpoint.SecurityMode, SecurityPolicies.GetDisplayName(endpoint.SecurityPolicyUri));
+            endpoint.SecurityMode, endpoint.SecurityPolicyUri);
         return session;
     }
 
@@ -193,18 +191,23 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
         var url = new Uri(settings.Endpoint);
         var endpointConfiguration = EndpointConfiguration.Create(configuration);
         endpointConfiguration.OperationTimeout = 5000;
-        using var discovery = DiscoveryClient.Create(url, endpointConfiguration);
-        var endpoints = await discovery.GetEndpointsAsync(null, cancellationToken);
+        using var discovery = await DiscoveryClient.CreateAsync(configuration, url, endpointConfiguration, ct: cancellationToken);
+        var endpoints = (await discovery.GetEndpointsAsync(default, cancellationToken)).ToArray() ?? [];
 
         var endpoint = SelectEndpoint(endpoints, settings.Security.Mode)
             ?? throw new InvalidOperationException(
                 $"OPC UA sunucusunda güvenlik modu '{settings.Security.Mode}' için uygun uç nokta yok.");
 
         // Sunucu kendi makine adını bildirebilir; ulaşabildiğimiz adres ayardaki adrestir.
-        endpoint.EndpointUrl = new UriBuilder(endpoint.EndpointUrl) { Host = url.Host, Port = url.Port }.Uri.ToString();
+        endpoint.EndpointUrl = new UriBuilder(endpoint.EndpointUrl ?? settings.Endpoint) { Host = url.Host, Port = url.Port }.Uri.ToString();
         return endpoint;
     }
 
+    /// <summary>Sinyalin düğümü: Tags'te PLC etiketi verildiyse o, yoksa NamespaceUri ad alanında sinyal adı.</summary>
+    private NodeId NodeFor(string signal, Session session) =>
+        options.Value.Tags.TryGetValue(signal, out var tag)
+            ? ExpandedNodeId.ToNodeId(ExpandedNodeId.Parse(tag), session.NamespaceUris)
+            : new NodeId(signal, _namespaceIndex);
     /// <summary>İstenen moddaki uç noktalardan en güçlü politikalı olanı. SHA-1 kullanan eski politikalar seçilmez.</summary>
     public static EndpointDescription? SelectEndpoint(IEnumerable<EndpointDescription> endpoints, MachineSecurityMode mode)
     {
@@ -234,7 +237,7 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
     {
         var security = options.Value.Security;
         var pkiRoot = FullPath(security.PkiPath);
-        var application = new ApplicationInstance
+        var application = new ApplicationInstance(_telemetry)
         {
             ApplicationName = "FabrikaVerimlilik MES",
             ApplicationType = ApplicationType.Client
@@ -243,20 +246,22 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
         var builder = application
             .Build("urn:FabrikaVerimlilik:MES", "uri:FabrikaVerimlilik")
             .AsClient()
-            .AddSecurityConfiguration("CN=FabrikaVerimlilik MES", pkiRoot)
+            .AddSecurityConfiguration(ApplicationConfigurationBuilder.CreateDefaultApplicationCertificates(
+                "CN=FabrikaVerimlilik MES", CertificateStoreType.Directory, Path.Combine(pkiRoot, "own")), pkiRoot)
             .SetAutoAcceptUntrustedCertificates(security.AutoAcceptUntrustedCertificates);
 
-        var stores = application.ApplicationConfiguration.SecurityConfiguration;
+        var stores = application.ApplicationConfiguration!.SecurityConfiguration;
         if (!string.IsNullOrWhiteSpace(security.TrustedPath))
             stores.TrustedPeerCertificates.StorePath = FullPath(security.TrustedPath);
         if (!string.IsNullOrWhiteSpace(security.RejectedPath))
-            stores.RejectedCertificateStore.StorePath = FullPath(security.RejectedPath);
+            stores.RejectedCertificateStore!.StorePath = FullPath(security.RejectedPath);
 
-        var configuration = await builder.Create();
-        if (!await application.CheckApplicationInstanceCertificates(false))
+        var configuration = await builder.CreateAsync();
+        if (!await application.CheckApplicationInstanceCertificatesAsync(false))
             throw new InvalidOperationException("OPC UA uygulama sertifikası oluşturulamadı ya da geçersiz.");
 
-        var certificate = await configuration.SecurityConfiguration.ApplicationCertificate.Find(false);
+        using var certificate = await CertificateIdentifierResolver.ResolveAsync(configuration.SecurityConfiguration.ApplicationCertificate!,
+            null, false, null, _telemetry, CancellationToken.None);
         if (certificate is not null && certificate.NotAfter.ToUniversalTime() - DateTime.UtcNow < TimeSpan.FromDays(CertificateWarningDays))
             logger.LogWarning("OPC UA uygulama sertifikasının süresi {Date:yyyy-MM-dd} tarihinde doluyor; yenilenmeli ({Path})",
                 certificate.NotAfter, pkiRoot);
@@ -272,7 +277,8 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
             return;
         try
         {
-            _session.Close();
+            // shortcut: senkron bekleme; CloseSession çağrıları async yapılırsa await'e çevrilmeli.
+            _session.CloseAsync(5000, true, CancellationToken.None).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
@@ -286,6 +292,7 @@ public sealed class OpcUaMachineConnector(IOptions<MachineOptions> options, IHos
     {
         CloseSession();
         _gate.Dispose();
+        (_telemetry as IDisposable)?.Dispose();
         return ValueTask.CompletedTask;
     }
 }

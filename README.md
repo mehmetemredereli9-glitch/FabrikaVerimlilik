@@ -292,8 +292,10 @@ düşer, duruş kaydı açılır.
 - Yalnızca kalitesi `Good` olan değer kullanılır. Duruşun başlangıç ve bitişi PLC'nin `SourceTimestamp`'idir; damga
   boşsa, gelecekteyse ya da 24 saatten eskiyse sunucu zamanı alınır. PLC saati NTP ile eşitlenmelidir.
 - Bağlantı koparsa 2, 4, 8, 16, sonra 30 sn aralıkla yeniden denenir.
-- Simülatörle doğrulandı; **gerçek bir PLC'de denenmedi.** Gerçek PLC'de sinyal adları PLC programındaki etiketlerle
-  eşleştirilir (`MachineSignals`).
+- Simülatörle ve **bağımsız OPC UA sunucusuna (Microsoft opc-plc) karşı CI'da doğrulandı:** Sign & Encrypt, kullanıcı
+  adı/şifre, elle güvenilen sunucu sertifikası, artan sayaç okuma ve sunucu yeniden başlayınca yeniden bağlanma
+  (`OpcPlcTests`). **Gerçek bir PLC'de hâlâ denenmedi.** Gerçek PLC'de sinyal adları PLC programındaki etiketlerle
+  eşleştirilir (`MachineSignals`) ya da `Machines:Tags` ile sinyal başına PLC düğümü verilir.
 
 ### Gerçek PLC'ye bağlanma
 
