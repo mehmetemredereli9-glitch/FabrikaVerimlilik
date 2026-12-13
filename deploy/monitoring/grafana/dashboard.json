@@ -56,7 +56,11 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "axisSoftMax": 0.1
+          }
         },
         "overrides": []
       },
@@ -167,7 +171,20 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1800
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -219,7 +236,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(fv_shift_closures_total{result=\"closed\"}[24h]))",
+          "expr": "(sum(increase(fv_shift_closures_total{result=\"closed\"}[24h]))) or vector(0)",
           "legendFormat": "kapanış"
         }
       ]
