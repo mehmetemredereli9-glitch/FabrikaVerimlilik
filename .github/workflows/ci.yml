@@ -211,6 +211,35 @@ jobs:
         if: always()
         run: docker logs fv 2>&1 | tail -n 60
 
+      # İzleme yığını gerçekten çalışıyor mu (docs/IZLEME.md): Prometheus anahtarla /metrics okuyor, alarm
+      # kuralları yüklü, Grafana paneli hazır geliyor ve veri kaynağından sorgu dönüyor.
+      - name: İzleme yığını (Prometheus + Grafana)
+        env:
+          FV_INITIAL_PASSWORD: CiKurulum2026x
+          FV_METRICS_TOKEN: ci-izleme-anahtari-2026
+          FV_GRAFANA_PASSWORD: CiGrafana2026x
+          COMPOSE_FILE: docker-compose.yml:deploy/monitoring/docker-compose.monitoring.yml
+        run: |
+          docker rm -f fv
+          docker tag fabrikaverimlilik-mes:ci fabrikaverimlilik-mes:latest
+          trap 'docker compose logs --tail 40; docker compose down -v' EXIT
+          docker compose up -d --no-build
+
+          prom() { curl -sfG http://localhost:9090/api/v1/query --data-urlencode "query=$1" | jq -e "$2" > /dev/null; }
+          wait_for() { for i in $(seq 1 60); do "$@" && return 0; sleep 2; done; echo "Zaman aşımı: $*"; return 1; }
+
+          wait_for prom 'up{job="fabrikaverimlilik"}' '.data.result[0].value[1] == "1"'
+          for metric in fv_backup_age_seconds fv_backup_restore_test_success fv_alarms_open \
+              http_server_request_duration_seconds_count; do
+            wait_for prom "$metric" '.data.result | length > 0'
+          done
+          curl -sf http://localhost:9090/api/v1/rules | jq -e '[.data.groups[].rules[]] | length == 5 and all(.health != "err")'
+
+          grafana() { curl -sf -u "admin:$FV_GRAFANA_PASSWORD" "http://localhost:3000$1"; }
+          wait_for grafana /api/dashboards/uid/fabrikaverimlilik > /dev/null
+          grafana '/api/datasources/proxy/uid/prometheus/api/v1/query?query=up' | jq -e '.data.result | length > 0'
+          echo "### İzleme yığını: Prometheus /metrics okuyor, 5 alarm kuralı yüklü, Grafana paneli hazır" >> "$GITHUB_STEP_SUMMARY"
+
       # İmajdaki işletim sistemi paketleri ve .NET bağımlılıkları: düzeltmesi yayımlanmış KRİTİK açık varsa derleme kırılır.
       # Üçüncü taraf action etiketle değil commit SHA'sıyla sabitlenir: etiket sonradan başka koda taşınamaz
       # (tedarik zinciri saldırısına karşı). Dependabot SHA'yı yorumdaki sürümle birlikte günceller.

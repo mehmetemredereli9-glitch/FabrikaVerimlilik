@@ -25,6 +25,8 @@ Grafana http://localhost:3000 (kullanıcı `admin`, panel "FabrikaVerimlilik" ha
 http://localhost:9090/alerts. İkisi de yalnızca bu bilgisayardan erişilir. Makine ve ERP grafikleri ilgili özellik
 açıksa dolar. Alarm bildirimi (e-posta, Teams) için Alertmanager kurulmadı; kurulumda eklenmelidir.
 
+CI her push'ta bu yığını ayağa kaldırıp Prometheus'un veri okuduğunu ve panelin yüklendiğini kontrol eder.
+
 ## Ölçülenler
 
 Anlık değerler 15 saniyede bir tazelenir. Kapalı özelliğin (ERP, makine, yedek) ölçümü hiç üretilmez.
