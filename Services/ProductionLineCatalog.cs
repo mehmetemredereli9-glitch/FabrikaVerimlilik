@@ -16,22 +16,11 @@ public static class ProductionLineCatalog
 
     public static string Normalize(string? lineCode) => (lineCode ?? string.Empty).Trim().ToUpperInvariant();
 
-    public static List<string> ActiveCodes(AppDbContext db) =>
-        db.ProductionLines.AsNoTracking()
-            .Where(l => l.IsActive)
-            .Select(l => l.Code)
-            .ToList()
-            .Select(Normalize)
-            .Where(c => c.Length > 0)
-            .Distinct()
-            .OrderBy(c => c, StringComparer.Ordinal)
-            .ToList();
-
-    public static async Task<List<string>> ActiveCodesAsync(AppDbContext db) =>
+    public static async Task<List<string>> ActiveCodesAsync(AppDbContext db, CancellationToken cancellationToken = default) =>
         (await db.ProductionLines.AsNoTracking()
             .Where(l => l.IsActive)
             .Select(l => l.Code)
-            .ToListAsync())
+            .ToListAsync(cancellationToken))
         .Select(Normalize)
         .Where(c => c.Length > 0)
         .Distinct()

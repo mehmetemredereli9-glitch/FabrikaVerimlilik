@@ -124,8 +124,9 @@ public sealed class EnterpriseWeeklyScheduleService
         return d.AddDays(-offset);
     }
 
-    public EnterpriseScheduleBoardViewModel BuildBoard(
-        DateTime? weekStart, string? team = null, string? line = null, string? shiftCode = null, string? status = null)
+    public async Task<EnterpriseScheduleBoardViewModel> BuildBoardAsync(
+        DateTime? weekStart, string? team = null, string? line = null, string? shiftCode = null, string? status = null,
+        CancellationToken cancellationToken = default)
     {
         var monday = GetMonday(weekStart);
         var sunday = monday.AddDays(6);
@@ -137,22 +138,22 @@ public sealed class EnterpriseWeeklyScheduleService
         var selectedShift = Clean(shiftCode);
         var approvalStatus = string.IsNullOrWhiteSpace(status) ? "Onaylı" : status.Trim();
 
-        var roster = LoadRoster();
+        var roster = await LoadRosterAsync(cancellationToken);
         if (selectedTeam != All)
             roster = roster.Where(x => string.Equals(x.Team, selectedTeam, StringComparison.OrdinalIgnoreCase)).ToList();
         if (selectedLine != All)
             roster = roster.Where(x => string.Equals(x.Line, selectedLine, StringComparison.OrdinalIgnoreCase)).ToList();
 
         // Haftanın tüm değişiklikleri ve onaylı izinleri TEK sorguda (eskiden her personel için ayrı bağlantı açılıyordu).
-        var overrides = _db.ShiftAssignmentOverrides.AsNoTracking()
+        var overrides = (await _db.ShiftAssignmentOverrides.AsNoTracking()
             .Where(o => o.WorkDate >= firstDay && o.WorkDate <= lastDay)
-            .ToList()
+            .ToListAsync(cancellationToken))
             .GroupBy(o => (o.WorkDate, o.EmployeeCode.Trim().ToUpperInvariant()))
             .ToDictionary(g => g.Key, g => g.OrderByDescending(o => o.UpdatedAt).First());
 
-        var leaves = _db.LeaveRequestRecords.AsNoTracking()
+        var leaves = await _db.LeaveRequestRecords.AsNoTracking()
             .Where(l => l.Status == LeaveStatus.Approved && l.StartDate <= lastDay && l.EndDate >= firstDay)
-            .ToList();
+            .ToListAsync(cancellationToken);
 
         // Otomatik rotasyon önerisi: yalnızca tarihe ve personelin sicil koduna bağlıdır. Ekrandaki filtre,
         // listedeki sıra ya da yeni işe giren biri başkasının planını değiştirmez; haftalar kesintisiz devam eder.
@@ -266,10 +267,10 @@ public sealed class EnterpriseWeeklyScheduleService
 
     /// <summary>Bir personelin bir günkü vardiyasını elle belirler (aynı gün için varsa günceller).</summary>
     public async Task<ScheduleChangeResult> SaveOverrideAsync(DateOnly workDate, string? employeeCode, string? shiftCode,
-        double overtimeHours, string? note, AuditActor actor)
+        double overtimeHours, string? note, AuditActor actor, CancellationToken cancellationToken = default)
     {
         var code = (employeeCode ?? string.Empty).Trim().ToUpperInvariant();
-        var employee = await _db.EmployeeRecords.AsNoTracking().FirstOrDefaultAsync(e => e.Code.ToUpper() == code && e.IsActive);
+        var employee = await _db.EmployeeRecords.AsNoTracking().FirstOrDefaultAsync(e => e.Code.ToUpper() == code && e.IsActive, cancellationToken);
         if (employee is null)
             return new(false, $"'{code}' sicilli aktif personel bulunamadı.");
 
@@ -309,7 +310,7 @@ public sealed class EnterpriseWeeklyScheduleService
 
         _audit.Add(actor, AuditModule, "Günlük Vardiya / İzin Güncellendi",
             $"{workDate:dd.MM.yyyy} | {employee.Code} - {employee.FullName} → {normalizedShift} ({window}), FM: +{overtime.ToString("0.0", Tr)}s | Not: {cleanNote}");
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(cancellationToken);
 
         return new(true, $"{workDate:dd.MM.yyyy} tarihi için {employee.FullName} → {normalizedShift} ({window}) kaydedildi.");
     }
@@ -324,9 +325,10 @@ public sealed class EnterpriseWeeklyScheduleService
         return Cycle[((dayNumber + offset) % Cycle.Length + Cycle.Length) % Cycle.Length];
     }
 
-    public string BuildCleanEnterpriseCsv(DateTime? weekStart, string? team, string? line, string? shiftCode, string? status, AuditActor actor)
+    public async Task<string> BuildCleanEnterpriseCsvAsync(DateTime? weekStart, string? team, string? line, string? shiftCode, string? status, AuditActor actor,
+        CancellationToken cancellationToken = default)
     {
-        var board = BuildBoard(weekStart, team, line, shiftCode, status);
+        var board = await BuildBoardAsync(weekStart, team, line, shiftCode, status, cancellationToken);
         var sb = new StringBuilder();
         static string H(double v) => v.ToString("0.0", Tr);
 
@@ -345,7 +347,7 @@ public sealed class EnterpriseWeeklyScheduleService
 
         _audit.Add(actor, AuditModule, "Haftalık Vardiya Çizelgesi CSV İndirildi",
             $"Dönem: {board.WeekStartMonday:dd.MM.yyyy}-{board.WeekEndSunday:dd.MM.yyyy} | Ekip: {board.SelectedTeam} | Hat: {board.SelectedLine} | Personel: {board.Headcount}");
-        _db.SaveChanges();
+        await _db.SaveChangesAsync(cancellationToken);
 
         return sb.ToString();
     }
@@ -364,11 +366,11 @@ public sealed class EnterpriseWeeklyScheduleService
         return ShiftTypes.ContainsKey(c) ? ShiftTypes.Keys.First(k => string.Equals(k, c, StringComparison.OrdinalIgnoreCase)) : null;
     }
 
-    private List<(string Code, string Name, string Role, string Team, string Line)> LoadRoster()
+    private async Task<List<(string Code, string Name, string Role, string Team, string Line)>> LoadRosterAsync(CancellationToken cancellationToken)
     {
-        var employees = _db.EmployeeRecords.AsNoTracking().Where(e => e.IsActive).OrderBy(e => e.Id).ToList();
-        var teams = _db.ShiftTeams.AsNoTracking().ToList();
-        var defaultLine = ProductionLineCatalog.ActiveCodes(_db).FirstOrDefault() ?? ProductionLineCatalog.FallbackLineCode;
+        var employees = await _db.EmployeeRecords.AsNoTracking().Where(e => e.IsActive).OrderBy(e => e.Id).ToListAsync(cancellationToken);
+        var teams = await _db.ShiftTeams.AsNoTracking().ToListAsync(cancellationToken);
+        var defaultLine = (await ProductionLineCatalog.ActiveCodesAsync(_db, cancellationToken)).FirstOrDefault() ?? ProductionLineCatalog.FallbackLineCode;
 
         return employees.Select(e =>
         {

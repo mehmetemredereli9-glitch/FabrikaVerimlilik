@@ -39,9 +39,9 @@ public class SecurityController : Controller
             query = query.Where(x => x.CreatedAt < end);
         }
 
-        var total = await query.CountAsync();
+        var total = await query.CountAsync(HttpContext.RequestAborted);
         page = Math.Clamp(page, 1, Math.Max(1, (total + PageSize - 1) / PageSize));
-        var rows = await query.OrderByDescending(x => x.Id).Skip((page - 1) * PageSize).Take(PageSize).ToListAsync();
+        var rows = await query.OrderByDescending(x => x.Id).Skip((page - 1) * PageSize).Take(PageSize).ToListAsync(HttpContext.RequestAborted);
 
         return View(new SecurityEventsViewModel(rows, type, actor, from, to, new PageInfo(page, Math.Max(1, (total + PageSize - 1) / PageSize), total)));
     }

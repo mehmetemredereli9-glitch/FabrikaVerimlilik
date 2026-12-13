@@ -21,14 +21,9 @@ namespace FabrikaVerimlilik.Controllers;
 /// </summary>
 public abstract class PortalControllerBase : Controller
 {
-    protected readonly AppDbContext _db;
-    protected readonly AuditTrail _audit;
-
-    protected PortalControllerBase(AppDbContext db, AuditTrail audit)
-    {
-        _db = db;
-        _audit = audit;
-    }
+    /// <summary>İşlem sonucunu yeşil ya da kırmızı mesaj olarak gösterir.</summary>
+    protected void Flash(OperationResult result) =>
+        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
 
     /// <summary>
     /// Formdan gelen "geri dönülecek sayfa" adına göre yönlendirme. Sayfa başka bir modül
@@ -65,10 +60,6 @@ public abstract class PortalControllerBase : Controller
         return RedirectToAction(key, PortalPages[key]);
     }
 
-    /// <summary>Denetim izine kayıt ekler (kaydetme, çağıran action'ın SaveChanges'ına aittir).</summary>
-    protected void LogAudit(string module, string action, string detail) =>
-        _audit.Add(AuditActor.From(User), module, action, detail);
-
     /// <summary>Admin ya da Engineer olmayan kullanıcı (operatör / saha personeli).</summary>
     protected bool IsWorker => !User.IsInRole(AppRoles.Admin) && !User.IsInRole(AppRoles.Engineer);
 
@@ -87,16 +78,21 @@ public abstract class PortalControllerBase : Controller
     protected static string Normalize(string? value) => ListFilter.Normalize(value);
 
     protected static bool IsAll(string? value) => ListFilter.IsAll(value);
+}
 
-    private List<string>? _activeLineCodes;
+/// <summary>Sorguları henüz servise taşınmamış Portal controller'larının tabanı: veritabanı ve denetim izi.</summary>
+public abstract class PortalDbControllerBase : PortalControllerBase
+{
+    protected readonly AppDbContext _db;
+    protected readonly AuditTrail _audit;
 
-    /// <summary>Aktif üretim hatları (tek kaynak: ProductionLines). İstek başına bir kez okunur.</summary>
-    protected List<string> ActiveLineCodes() => _activeLineCodes ??= ProductionLineCatalog.ActiveCodes(_db);
+    protected PortalDbControllerBase(AppDbContext db, AuditTrail audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
 
-    /// <summary>Formda hat seçilmemişse kullanılacak hat: ilk aktif hat.</summary>
-    protected string DefaultLineCode() => ActiveLineCodes().FirstOrDefault() ?? ProductionLineCatalog.FallbackLineCode;
-
-    /// <summary>Boşsa varsayılan hatta düşer, değilse büyük harfe çevirir.</summary>
-    protected string CleanLineCode(string? lineCode) =>
-        string.IsNullOrWhiteSpace(lineCode) ? DefaultLineCode() : ProductionLineCatalog.Normalize(lineCode);
+    /// <summary>Denetim izine kayıt ekler (kaydetme, çağıran action'ın SaveChangesAsync'ine aittir).</summary>
+    protected void LogAudit(string module, string action, string detail) =>
+        _audit.Add(AuditActor.From(User), module, action, detail);
 }

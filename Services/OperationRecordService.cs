@@ -72,13 +72,34 @@ public sealed class OperationRecordService
     // ------------------------------------------------------------------
 
     /// <summary>CSV için: yalnızca dosyaya yazılan sütunlar okunur (arama anahtarları ve bağlar çekilmez).</summary>
-    public Task<List<OperationTaskRecord>> QueryAsync(OperationRecordFilter filter) => Query(filter)
+    public Task<(List<OperationTaskRecord> Items, PageInfo Page)> PageAsync(OperationRecordFilter filter, int page,
+        CancellationToken cancellationToken) => Query(filter).ToPageAsync(page, cancellationToken);
+
+    /// <summary>En yeni kayıtlar (operatör ekranı).</summary>
+    public Task<List<OperationTaskRecord>> RecentAsync(OperationRecordFilter filter, int count, CancellationToken cancellationToken) =>
+        Query(filter).Take(count).ToListAsync(cancellationToken);
+
+    /// <summary>Formlardaki hat listesi.</summary>
+    public Task<List<string>> ActiveLineCodesAsync(CancellationToken cancellationToken) =>
+        ProductionLineCatalog.ActiveCodesAsync(_db, cancellationToken);
+
+    /// <summary>CSV dışa aktarma: üretim verisinin dışarı alınması denetim izine yazılır.</summary>
+    public async Task<string> ExportCsvAsync(OperationRecordFilter filter, AuditActor actor, CancellationToken cancellationToken)
+    {
+        var list = await QueryAsync(filter, cancellationToken);
+        _audit.Add(actor, "Raporlama", "Duruş & Fire CSV İndirildi",
+            $"Kayıt sayısı: {list.Count}{(filter.From is null && filter.To is null ? string.Empty : $" | {filter.From:dd.MM.yyyy} - {filter.To:dd.MM.yyyy}")}{(filter.Shift is null ? string.Empty : $" | {filter.Shift}. vardiya")}");
+        await _db.SaveChangesAsync(cancellationToken);
+        return ToCsv(list);
+    }
+
+    public Task<List<OperationTaskRecord>> QueryAsync(OperationRecordFilter filter, CancellationToken cancellationToken = default) => Query(filter)
         .Select(r => new OperationTaskRecord
         {
             Code = r.Code, Category = r.Category, Title = r.Title, LineCode = r.LineCode,
             ImpactMinutesOrQty = r.ImpactMinutesOrQty, Owner = r.Owner, Status = r.Status, CreatedAt = r.CreatedAt
         })
-        .ToListAsync();
+        .ToListAsync(cancellationToken);
 
     /// <summary>Filtrelenmiş ve sıralanmış sorgu; ekran bunu sayfalar, CSV tamamını çeker.</summary>
     public IQueryable<OperationTaskRecord> Query(OperationRecordFilter filter)
@@ -135,23 +156,25 @@ public sealed class OperationRecordService
     // Kayıt işlemleri
     // ------------------------------------------------------------------
 
-    public async Task<OperationResult> AddAsync(OperationRecordInput input, IReadOnlyCollection<string> allowedCategories, AuditActor actor)
+    public async Task<OperationResult> AddAsync(OperationRecordInput input, IReadOnlyCollection<string> allowedCategories, AuditActor actor,
+        CancellationToken cancellationToken = default)
     {
         var record = new OperationTaskRecord { Status = Open, CreatedAt = _clock.UtcNowDateTime() };
-        var error = await ApplyAsync(record, input, allowedCategories, actor, isNew: true);
+        var error = await ApplyAsync(record, input, allowedCategories, actor, isNew: true, cancellationToken);
         if (error is not null)
             return new OperationResult(false, error);
 
         _db.OperationTaskRecords.Add(record);
         _audit.Add(actor, AuditModule(record.Category), "Kayıt Eklendi",
             $"{record.Code} ({record.LineCode}) - {record.Category}: {record.Title} | Değer: {record.ImpactMinutesOrQty}");
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(cancellationToken);
         return new OperationResult(true, $"{record.Code} kaydı eklendi.", record.Id);
     }
 
-    public async Task<OperationResult> UpdateAsync(int id, OperationRecordInput input, AuditActor actor)
+    public async Task<OperationResult> UpdateAsync(int id, OperationRecordInput input, AuditActor actor,
+        CancellationToken cancellationToken = default)
     {
-        var record = await _db.OperationTaskRecords.FirstOrDefaultAsync(r => r.Id == id);
+        var record = await _db.OperationTaskRecords.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (record is null)
             return new OperationResult(false, "Düzenlenecek kayıt bulunamadı.");
 
@@ -159,32 +182,32 @@ public sealed class OperationRecordService
         static string Snapshot(OperationTaskRecord r) =>
             $"Hat: {r.LineCode}, Tür: {r.Category}, Durum: {r.Status}, Değer: {r.ImpactMinutesOrQty}, Açıklama: {r.Title}";
         var before = Snapshot(record);
-        var error = await ApplyAsync(record, input, Categories, actor, isNew: false);
+        var error = await ApplyAsync(record, input, Categories, actor, isNew: false, cancellationToken);
         if (error is not null)
             return new OperationResult(false, error);
 
         _audit.Add(actor, AuditModule(record.Category), "Kayıt Güncellendi",
             $"{record.Code} | Önceki: {before} → Yeni: {Snapshot(record)}");
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(cancellationToken);
         return new OperationResult(true, $"{record.Code} kaydı güncellendi.", record.Id);
     }
 
-    public async Task<OperationResult> ToggleStatusAsync(int id, AuditActor actor)
+    public async Task<OperationResult> ToggleStatusAsync(int id, AuditActor actor, CancellationToken cancellationToken = default)
     {
-        var record = await _db.OperationTaskRecords.FirstOrDefaultAsync(r => r.Id == id);
+        var record = await _db.OperationTaskRecords.FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (record is null)
             return new OperationResult(false, "Kayıt bulunamadı.");
 
         var old = record.Status;
         record.Status = record.Status == Closed ? Open : Closed;
         _audit.Add(actor, AuditModule(record.Category), "Durum Değişti", $"{record.Code} - {record.Title} | {old} → {record.Status}");
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(cancellationToken);
         return new OperationResult(true, $"{record.Code} '{record.Status}' durumuna alındı.", record.Id);
     }
 
     /// <summary>Form değerlerini doğrular ve kayda yazar. Hata varsa kayda dokunmaz, mesaj döner.</summary>
     private async Task<string?> ApplyAsync(OperationTaskRecord record, OperationRecordInput input,
-        IReadOnlyCollection<string> allowedCategories, AuditActor actor, bool isNew)
+        IReadOnlyCollection<string> allowedCategories, AuditActor actor, bool isNew, CancellationToken cancellationToken)
     {
         var code = (input.Code ?? string.Empty).Trim().ToUpperInvariant();
         var category = Pick(input.Category, isNew ? allowedCategories.First() : record.Category, allowedCategories);
@@ -192,14 +215,14 @@ public sealed class OperationRecordService
         var title = (input.Title ?? string.Empty).Trim();
         var line = string.IsNullOrWhiteSpace(input.LineCode) && !isNew ? record.LineCode : ProductionLineCatalog.Normalize(input.LineCode);
         var owner = string.IsNullOrWhiteSpace(input.Owner) ? actor.DisplayName : input.Owner.Trim();
-        var validLines = await ProductionLineCatalog.ActiveCodesAsync(_db);
+        var validLines = await ProductionLineCatalog.ActiveCodesAsync(_db, cancellationToken);
 
         var error = Validate(code, category, status, title, line, input.ImpactMinutesOrQty, owner, allowedCategories, validLines);
         if (error is not null)
             return error;
 
         var duplicate = (await _db.OperationTaskRecords.AsNoTracking()
-                .Where(r => r.Id != record.Id).Select(r => r.Code).ToListAsync())
+                .Where(r => r.Id != record.Id).Select(r => r.Code).ToListAsync(cancellationToken))
             .Any(c => string.Equals(c.Trim(), code, StringComparison.OrdinalIgnoreCase));
         if (duplicate)
             return $"'{code}' kodlu kayıt zaten mevcut. Benzersiz bir kod girin.";
@@ -216,7 +239,7 @@ public sealed class OperationRecordService
              (record.LossClass == LossClasses.Planned) != (lossClass == LossClasses.Planned)))
         {
             var closure = await _db.ShiftClosures.AsNoTracking().Where(c => c.Id == closureId)
-                .Select(c => new { c.ShiftCode, c.IsLocked }).FirstOrDefaultAsync();
+                .Select(c => new { c.ShiftCode, c.IsLocked }).FirstOrDefaultAsync(cancellationToken);
             if (closure is { IsLocked: true })
             {
                 _metrics?.LockedRecordEditBlocked();

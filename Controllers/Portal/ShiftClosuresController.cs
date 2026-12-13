@@ -11,7 +11,7 @@ namespace FabrikaVerimlilik.Controllers;
 
 /// <summary>Vardiya sonu kapanış, OEE kilidi ve revizyon kontrolü. İş kuralları ShiftClosureService içinde.</summary>
 [Route("Portal/[action]")]
-public sealed class ShiftClosuresController : PortalControllerBase
+public sealed class ShiftClosuresController : PortalDbControllerBase
 {
     private readonly ShiftClosureService _shiftClosures;
     private readonly DatabaseBackupService _backup;
@@ -55,16 +55,17 @@ public sealed class ShiftClosuresController : PortalControllerBase
 
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
     public async Task<IActionResult> ShiftClosures(string? search, string? line, string? lockState,
-        DateOnly? from, DateOnly? to, int? shift, int page = 1)
+        DateOnly? from, DateOnly? to, int? shift, CancellationToken cancellationToken, int page = 1)
     {
-        var lines = ActiveLineCodes()
-            .Concat(_db.ShiftClosures.Select(x => x.LineCode).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
-        var (items, pager) = FilteredClosures(search, line, lockState, from, to, shift).ToPage(page);
+        var activeLines = await ProductionLineCatalog.ActiveCodesAsync(_db, cancellationToken);
+        var lines = activeLines
+            .Concat(await _db.ShiftClosures.Select(x => x.LineCode).Distinct().ToListAsync(cancellationToken)).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
+        var (items, pager) = await FilteredClosures(search, line, lockState, from, to, shift).ToPageAsync(page, cancellationToken);
 
         var duplicateCount = User.IsInRole(AppRoles.Admin)
-            ? DatabaseMaintenance.CountDuplicateShiftClosures(_db)
+            ? await DatabaseMaintenance.CountDuplicateShiftClosuresAsync(_db, cancellationToken)
             : 0;
-        var oeeTarget = await OeeTarget.LoadAsync(_db);
+        var oeeTarget = await OeeTarget.LoadAsync(_db, HttpContext.RequestAborted);
         var ids = items.Select(x => x.Id).ToList();
 
         // Her kapanışa bağlı duruş / fire kaydı sayısı (listede "3 kayıt" rozeti).
@@ -72,11 +73,11 @@ public sealed class ShiftClosuresController : PortalControllerBase
             .Where(r => r.ShiftClosureId != null && ids.Contains(r.ShiftClosureId.Value))
             .GroupBy(r => r.ShiftClosureId)
             .Select(g => new { g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.Key!.Value, x => x.Count);
+            .ToDictionaryAsync(x => x.Key!.Value, x => x.Count, cancellationToken);
 
         // Form varsayılanı: bitmiş (ya da 1 saat içinde bitecek) en son vardiya ve o vardiyanın kayıt önerisi.
         var window = ShiftCalendar.ToClose(this.Clock().UtcNowDateTime());
-        var firstLine = ActiveLineCodes().FirstOrDefault();
+        var firstLine = activeLines.FirstOrDefault();
         return View(new ShiftClosuresViewModel
         {
             Items = items,
@@ -85,7 +86,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
             Line = string.IsNullOrWhiteSpace(line) ? "Tümü" : line.Trim(),
             LockState = string.IsNullOrWhiteSpace(lockState) ? "Tümü" : lockState.Trim(),
             Lines = lines,
-            ActiveLines = ActiveLineCodes(),
+            ActiveLines = activeLines,
             DuplicateClosureCount = duplicateCount,
             OeeTarget = oeeTarget,
             LinkedCounts = linkedCounts,
@@ -100,7 +101,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
     /// </summary>
     [HttpGet]
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
-    public async Task<IActionResult> ShiftClosureSuggestion(string? line, DateOnly? date, int? shift)
+    public async Task<IActionResult> ShiftClosureSuggestion(string? line, DateOnly? date, int? shift, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(line) || date is null || shift is not { } no || !ShiftCalendar.IsValid(no))
             return BadRequest(new { error = "Hat, gün ve vardiya (1, 2 ya da 3) gereklidir." });
@@ -110,7 +111,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
         var closedAs = await _db.ShiftClosures.AsNoTracking()
             .Where(c => c.LineCode == lineCode && (c.ShiftCode == window.Code || (c.ShiftDate == window.Date && c.ShiftNo == window.ShiftNo)))
             .Select(c => new { c.ShiftCode, c.IsLocked, c.Id, c.Revision })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
         var s = await _shiftClosures.SuggestAsync(lineCode, window, closedAs?.Id);
         // Yeni kapanış hattın sıradaki açık iş emrine sayılır (ERP); formda bilgi olarak gösterilir.
         var workOrder = closedAs is null ? await WorkOrderService.ActiveForLineAsync(_db, lineCode) : null;
@@ -157,9 +158,9 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [HttpPost]
     [ValidateAntiForgeryToken]
     [BlockedInPublicDemo]
-    public async Task<IActionResult> CleanupDuplicateClosures()
+    public async Task<IActionResult> CleanupDuplicateClosures(CancellationToken cancellationToken)
     {
-        var duplicateCount = DatabaseMaintenance.CountDuplicateShiftClosures(_db);
+        var duplicateCount = await DatabaseMaintenance.CountDuplicateShiftClosuresAsync(_db, cancellationToken);
         if (duplicateCount == 0)
         {
             TempData["SuccessMessage"] = "Mükerrer vardiya kapanışı bulunmuyor.";
@@ -176,12 +177,12 @@ public sealed class ShiftClosuresController : PortalControllerBase
             return RedirectToAction(nameof(ShiftClosures));
         }
 
-        var removed = DatabaseMaintenance.RemoveDuplicateShiftClosures(_db);
-        var indexCreated = DatabaseMaintenance.EnsureShiftClosureUniqueIndex(_db);
+        var removed = await DatabaseMaintenance.RemoveDuplicateShiftClosuresAsync(_db, cancellationToken);
+        var indexCreated = await DatabaseMaintenance.EnsureShiftClosureUniqueIndexAsync(_db, cancellationToken);
 
         LogAudit("Veri Bütünlüğü", "Mükerrer Vardiya Kapanışları Temizlendi",
             $"{removed} tekrar kayıt silindi (her hat + vardiya için en son kayıt bırakıldı). {backup.Message}");
-        _db.SaveChanges();
+        await _db.SaveChangesAsync(cancellationToken);
 
         TempData["SuccessMessage"] = $"{removed} tekrar kayıt temizlendi. {backup.Message}" +
             (indexCreated ? " Aynı vardiya artık veritabanı seviyesinde de ikinci kez kaydedilemez." : string.Empty);
@@ -207,9 +208,9 @@ public sealed class ShiftClosuresController : PortalControllerBase
     [Authorize(Roles = AppRoles.Admin)]
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ToggleShiftLock(int id, string? reason)
+    public async Task<IActionResult> ToggleShiftLock(int id, string? reason, CancellationToken cancellationToken)
     {
-        var current = await _db.ShiftClosures.AsNoTracking().Where(x => x.Id == id).Select(x => (bool?)x.IsLocked).FirstOrDefaultAsync();
+        var current = await _db.ShiftClosures.AsNoTracking().Where(x => x.Id == id).Select(x => (bool?)x.IsLocked).FirstOrDefaultAsync(cancellationToken);
         if (current is null)
         {
             TempData["ErrorMessage"] = $"#{id} numaralı vardiya kapanış kaydı bulunamadı.";
@@ -236,9 +237,10 @@ public sealed class ShiftClosuresController : PortalControllerBase
 
     [HttpGet]
     [Authorize(Roles = AppRoles.AdminOrEngineer)]
-    public IActionResult ExportShiftClosuresCsv(string? search, string? line, string? lockState, DateOnly? from, DateOnly? to, int? shift)
+    public async Task<IActionResult> ExportShiftClosuresCsv(string? search, string? line, string? lockState, DateOnly? from, DateOnly? to, int? shift,
+        CancellationToken cancellationToken)
     {
-        var query = FilteredClosures(search, line, lockState, from, to, shift).ToList();
+        var query = await FilteredClosures(search, line, lockState, from, to, shift).ToListAsync(cancellationToken);
 
         string Esc(string? s) => CsvText.Cell(s);
         var sb = new System.Text.StringBuilder();
@@ -251,7 +253,7 @@ public sealed class ShiftClosuresController : PortalControllerBase
 
         var bytes = CsvText.ToExcelBytes(sb.ToString());
         LogAudit("Raporlama", "Vardiya Kapanış CSV İndirildi", $"Kayıt sayısı: {query.Count}");
-        _db.SaveChanges();
+        await _db.SaveChangesAsync(cancellationToken);
         return File(bytes, CsvText.ContentType, $"Vardiya_Kapanis_{this.Clock().FactoryNow():yyyyMMdd_HHmm}.csv");
     }
 }

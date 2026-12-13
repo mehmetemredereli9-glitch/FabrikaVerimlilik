@@ -24,9 +24,9 @@ public class ReportsController : Controller
     public async Task<IActionResult> Index(DateOnly? from, DateOnly? to, string? line, string? shift)
     {
         var filter = ShiftReportFilter.Create(from, to, line, shift, this.Clock().FactoryToday());
-        var oeeTarget = await OeeTarget.LoadAsync(_db);
+        var oeeTarget = await OeeTarget.LoadAsync(_db, HttpContext.RequestAborted);
         var report = await _reports.BuildAsync(filter);
-        return View(new ReportsViewModel(report, oeeTarget, await Analytics.BuildAsync(_db, report)));
+        return View(new ReportsViewModel(report, oeeTarget, await Analytics.BuildAsync(_db, report, HttpContext.RequestAborted)));
     }
 
     [HttpPost]
@@ -56,7 +56,7 @@ public class ReportsController : Controller
         // Üretim verisinin dışarı alınması denetim izine yazılır.
         _audit.Add(AuditActor.From(User), "Raporlama", "OEE Raporu CSV İndirildi",
             $"{filter.From:dd.MM.yyyy} - {filter.To:dd.MM.yyyy} | Hat: {filter.LineCode ?? "Tümü"} | Vardiya: {filter.ShiftName ?? "Tümü"} | {report.Closures.Count} kayıt");
-        await _db.SaveChangesAsync();
+        await _db.SaveChangesAsync(HttpContext.RequestAborted);
 
         var fileName = $"OEE_Raporu_{filter.From:yyyyMMdd}-{filter.To:yyyyMMdd}.csv";
         return File(CsvText.ToExcelBytes(ShiftReportService.ToCsv(report)), CsvText.ContentType, fileName);

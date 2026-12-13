@@ -133,9 +133,9 @@ public class PostgresTests
 
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
         Assert.True(await db.ShiftClosures.CountAsync() > 100);
-        Assert.Equal(0, DatabaseMaintenance.CountDuplicateShiftClosures(db));
-        Assert.Equal(0, DatabaseMaintenance.RemoveDuplicateShiftClosures(db));
-        Assert.True(DatabaseMaintenance.EnsureShiftClosureUniqueIndex(db));
+        Assert.Equal(0, await DatabaseMaintenance.CountDuplicateShiftClosuresAsync(db));
+        Assert.Equal(0, await DatabaseMaintenance.RemoveDuplicateShiftClosuresAsync(db));
+        Assert.True(await DatabaseMaintenance.EnsureShiftClosureUniqueIndexAsync(db));
     }
 
     [PostgresFact]

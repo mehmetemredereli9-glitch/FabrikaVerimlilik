@@ -1,87 +1,25 @@
-using System.Text;
-using FabrikaVerimlilik.Data;
-using FabrikaVerimlilik.Models.Entities;
-using FabrikaVerimlilik.Models.ViewModels;
 using FabrikaVerimlilik.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace FabrikaVerimlilik.Controllers;
 
-/// <summary>Personel listesi ve operatör / mühendis ekipleri. Yalnızca Admin.</summary>
+/// <summary>Personel listesi ve operatör / mühendis ekipleri. Yalnızca Admin. İş mantığı PersonnelService'te.</summary>
 [Route("Portal/[action]")]
-public sealed class PersonnelController : PortalControllerBase
+public sealed class PersonnelController(PersonnelService personnel) : PortalControllerBase
 {
-    public PersonnelController(AppDbContext db, AuditTrail audit)
-        : base(db, audit)
-    {
-    }
-
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult Personnel(string? search, string? status, string? team, string? role, int page = 1)
-    {
-        var allEmployees = _db.EmployeeRecords.AsNoTracking();
-        var teams = new[] { "A Ekibi", "B Ekibi", "C Ekibi", "Vardiya Liderleri", "Bak\u0131m Ekibi" }
-            .Concat(allEmployees.Select(x => x.TeamName).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
-        var roles = new[] { "Operat\u00f6r", "Vardiya M\u00fchendisi", "\u00dcretim \u015eefi", "Bak\u0131m Teknisyeni", "Kalite Kontrol Uzman\u0131", "Hat Lideri", "Depo & Lojistik" }
-            .Concat(allEmployees.Select(x => x.Role).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
-
-        var query = allEmployees;
-        query = query.Search(search, x => x.FullName, x => x.Code, x => x.Role, x => x.TeamName, x => x.Branch);
-        query = query.WhereEquals(team, x => x.TeamName);
-        query = query.WhereEquals(role, x => x.Role);
-        if (!string.IsNullOrWhiteSpace(status) && !IsAll(status))
-        {
-            var st = Normalize(status);
-            if (st == "aktif") query = query.Where(x => x.IsActive);
-            else if (st == "pasif") query = query.Where(x => !x.IsActive);
-        }
-
-        var (items, pager) = query.OrderBy(x => x.Id).ToPage(page);
-        return View(new PersonnelViewModel(items, pager, search ?? string.Empty,
-            string.IsNullOrWhiteSpace(status) ? "Tümü" : status.Trim(),
-            string.IsNullOrWhiteSpace(team) ? "Tümü" : team.Trim(),
-            string.IsNullOrWhiteSpace(role) ? "Tümü" : role.Trim(),
-            teams, roles));
-    }
+    public async Task<IActionResult> Personnel(string? search, string? status, string? team, string? role,
+        CancellationToken cancellationToken, int page = 1) =>
+        View(await personnel.ListAsync(search, status, team, role, page, cancellationToken));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult AddPersonnel(string code, string fullName, string role, string teamName, string branch)
+    public async Task<IActionResult> AddPersonnel(string code, string fullName, string role, string teamName, string branch,
+        CancellationToken cancellationToken)
     {
-        var cleanCode = InputRules.Code(code);
-        var cleanName = InputRules.Text(fullName);
-        var cleanRole = InputRules.TextOr(role, "Operatör");
-        var cleanTeam = InputRules.TextOr(teamName, "A Ekibi");
-        var cleanBranch = InputRules.TextOr(branch, "Merkez Fabrika");
-
-        if (InputRules.First(InputRules.CodeRule(cleanCode, "Personel sicil numarası"),
-                InputRules.NameRule(cleanName, "Personel adı soyadı")) is { } error)
-        {
-            TempData["ErrorMessage"] = error;
-            return RedirectToAction(nameof(Personnel));
-        }
-
-        if (_db.EmployeeRecords.Any(e => e.Code.Trim().ToUpper() == cleanCode))
-        {
-            TempData["ErrorMessage"] = $"'{cleanCode}' sicil numarası zaten kayıtlı! Aynı sicille ikinci personel eklenemez.";
-            return RedirectToAction(nameof(Personnel));
-        }
-
-        _db.EmployeeRecords.Add(new EmployeeRecord
-        {
-            Code = cleanCode,
-            FullName = cleanName,
-            Role = cleanRole,
-            TeamName = cleanTeam,
-            Branch = cleanBranch,
-            IsActive = true
-        });
-        LogAudit("Personel", "Yeni Personel Eklendi", $"{cleanCode} - {cleanName} ({cleanRole}, {cleanTeam})");
-        _db.SaveChanges();
-        TempData["SuccessMessage"] = $"{cleanCode} - {cleanName} personel listesine eklendi.";
+        Flash(await personnel.AddAsync(code, fullName, role, teamName, branch, AuditActor.From(User), cancellationToken));
         return RedirectToAction(nameof(Personnel));
     }
 
@@ -89,60 +27,23 @@ public sealed class PersonnelController : PortalControllerBase
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
     [BlockedInPublicDemo(DemoAccountCardsOnly = true)]
-    public IActionResult TogglePersonnel(int id)
+    public async Task<IActionResult> TogglePersonnel(int id, CancellationToken cancellationToken)
     {
-        var item = _db.EmployeeRecords.FirstOrDefault(x => x.Id == id);
-        if (item != null)
-        {
-            item.IsActive = !item.IsActive;
-            // Karta bağlı hesabın açık oturumu düşer; kart pasifken giriş de yapılamaz (UserAuthService).
-            foreach (var account in _db.SystemUsers.Where(u => u.EmployeeId == item.Id))
-                account.SecurityStamp = SystemUser.NewSecurityStamp();
-            LogAudit("Personel", item.IsActive ? "Personel Aktif Edildi" : "Personel Pasif Edildi", $"{item.Code} - {item.FullName}");
-            _db.SaveChanges();
-        }
+        await personnel.ToggleAsync(id, AuditActor.From(User), cancellationToken);
         return RedirectToAction(nameof(Personnel));
     }
 
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult Teams(string? search, string? line)
-    {
-        var all = _db.ShiftTeams.AsNoTracking();
-        var lines = ActiveLineCodes().Append("T\u00fcm Hatlar")
-            .Concat(all.Select(x => x.LineAssigned).Distinct().ToList()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct().OrderBy(x => x).ToList();
-
-        var query = all;
-        query = query.Search(search, x => x.Code, x => x.Name, x => x.Leader, x => x.LineAssigned);
-        if (!string.IsNullOrWhiteSpace(line) && !IsAll(line))
-        {
-            var ln = Normalize(line);
-            query = query.Where(x => ListFilter.Normalize(x.LineAssigned) == ln);
-        }
-
-        return View(new TeamsViewModel(query.OrderBy(x => x.Id).ToList(), search ?? string.Empty,
-            string.IsNullOrWhiteSpace(line) ? "Tümü" : line.Trim(), lines));
-    }
+    public async Task<IActionResult> Teams(string? search, string? line, CancellationToken cancellationToken) =>
+        View(await personnel.TeamsAsync(search, line, cancellationToken));
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = AppRoles.Admin)]
-    public IActionResult AddTeam(string code, string name, string leader, string lineAssigned, int memberCount)
+    public async Task<IActionResult> AddTeam(string code, string name, string leader, string lineAssigned, int memberCount,
+        CancellationToken cancellationToken)
     {
-        if (!string.IsNullOrWhiteSpace(code) && !string.IsNullOrWhiteSpace(name))
-        {
-            var team = new ShiftTeam
-            {
-                Code = code.Trim().ToUpperInvariant(),
-                Name = name.Trim(),
-                Leader = string.IsNullOrWhiteSpace(leader) ? "-" : leader.Trim(),
-                LineAssigned = string.IsNullOrWhiteSpace(lineAssigned) ? DefaultLineCode() : lineAssigned.Trim().ToUpperInvariant(),
-                MemberCount = memberCount <= 0 ? 5 : memberCount,
-                IsActive = true
-            };
-            _db.ShiftTeams.Add(team);
-            LogAudit("Ekipler", "Ekip Eklendi", $"{team.Code} - {team.Name} ({team.LineAssigned}) | Lider: {team.Leader}");
-            _db.SaveChanges();
-        }
+        await personnel.AddTeamAsync(code, name, leader, lineAssigned, memberCount, AuditActor.From(User), cancellationToken);
         return RedirectToAction(nameof(Teams));
     }
 }

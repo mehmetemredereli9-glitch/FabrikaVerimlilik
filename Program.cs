@@ -227,6 +227,8 @@ builder.Services.AddScoped<DatabaseBackupService>();
 if (FabrikaVerimlilik.Services.Backup.BackupOptions.AutomaticEnabled(builder.Configuration))
     builder.Services.AddHostedService<FabrikaVerimlilik.Services.Backup.BackupWorker>();
 builder.Services.AddScoped<LeaveService>();
+builder.Services.AddScoped<PersonnelService>();
+builder.Services.AddScoped<FacilityService>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Shift").Get<ShiftTimeOptions>() ?? new ShiftTimeOptions());
 builder.Services.AddScoped<ShiftClosureService>();
 builder.Services.AddScoped<RecordDeletionService>();
