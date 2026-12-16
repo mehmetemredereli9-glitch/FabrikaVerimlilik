@@ -29,7 +29,7 @@
     <!-- OPC UA 2.x dolaylı olarak açığı bilinen System.Text.Json 11.0.0 getiriyor; düzeltilmiş sürüm sabitlenir. -->
     <PackageReference Include="System.Text.Json" Version="11.0.1" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <!-- Tek ön sürüm paket: kararlı sürümü yok (gerekçe docs/IZLEME.md). -->
     <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.21.0-beta.1" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
