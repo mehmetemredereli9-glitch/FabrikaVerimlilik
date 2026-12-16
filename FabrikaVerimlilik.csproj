@@ -24,8 +24,8 @@
     <!-- PostgreSQL sağlayıcısı (Database:Provider = Postgres). Ana sürüm EF Core ile aynı olmalı (10.x). -->
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <!-- Makine bağlantısı (OPC UA istemcisi, OPC Foundation resmi .NET kütüphanesi). -->
-    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="2.0.3" />
-    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="2.0.3" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="2.0.4" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="2.0.4" />
     <!-- OPC UA 2.x dolaylı olarak açığı bilinen System.Text.Json 11.0.0 getiriyor; düzeltilmiş sürüm sabitlenir. -->
     <PackageReference Include="System.Text.Json" Version="11.0.1" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
